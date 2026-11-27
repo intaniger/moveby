@@ -73,14 +73,16 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 app steps out of rows 3 and 6, so Tiger confirms that their T3 holds.
 
 **Ordered (Tiger, 2026-11-28):** build rows 0 and 2, every phase, without a T5 stop. Each phase advances
-on its test gate, and its comprehension question goes into `D` (§5). Row 0 is `implemented`, on branch
-`rfc/moveby-bootstrap`. Row 2 is `implemented` on top of it, on branch `rfc/lib-core-and-layers`. Nothing is
-merged. Review the three in order: row 1, row 0, row 2.
+on its test gate, and its comprehension question goes into `D` (§5). Rows 0 and 2 are `implemented`.
+
+**Merged (Tiger, 2026-11-28):** rows 1, 0 and 2 are on `main`, by fast-forward, before review. Ship ran ahead
+of `approved`. A merge changes no status: each row stays `implemented`, and T8 and `D` are still owed. Review
+in this order: row 1 `4898a3d..08fe5ac`, row 0 `08fe5ac..c4288c6`, row 2 `c4288c6..a8a351a`.
 
 **Ready for T3 (no Open Question):** rows 4 `lib-layer-composer`, 5 `lib-world-objects`, 7
 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
 
-**Implemented (2026-11-28):** row 1 `lib-baseline-gate`, on branch `rfc/lib-baseline-gate`. Tiger
+**Implemented (2026-11-28):** row 1 `lib-baseline-gate`. Tiger
 ordered every phase built without a stop. Each phase advances on its test gate, and its comprehension
 question goes into the debt `D` (§5). `approved` needs `D = ∅`.
 
@@ -100,8 +102,9 @@ that matters is ported here by its own row, or dropped.
 
 **Order of Tiger, 2026-11-28 (row 2 before its prerequisites are `approved`).** The clearance rule
 (`_index.md` §4) holds row 2 until rows 0 and 1 are `approved`. Tiger ordered rows 0 and 2 built after
-reading that. So row 2 builds on the branches of rows 1 and 0, which are not merged. **The risk that
-stays:** a review fix to row 0 or row 1 forces a rebase of row 2.
+reading that. So row 2 was built on rows 1 and 0 before their review. All three are now on `main` (§3).
+**The risk that stays:** a review fix to row 0 or row 1 is a new commit on top of row 2, and must be checked
+against row 2.
 
 **Work with no row yet:**
 - `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it
