@@ -9,8 +9,10 @@
 use crate::consts::{MOCK_SEGMENTS, SEGMENT_LENGTH};
 use crate::contract::{
     AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells, validate_scenery, validate_text,
+    validate_field_atlas_cells, validate_text,
 };
+use crate::core::Core;
+use crate::scenery_layer::SceneryLayer;
 use crate::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
     split_segments_at, validate_lanes,
@@ -56,7 +58,11 @@ impl EngineTestExt for Engine {
         let track_length = samples[samples.len() - 1].arc_length;
         let field_spans = resolve_and_validate_fields(fields, track_length)
             .map_err(|e| JsError::new(e.code()))?;
-        Ok(Engine::from_samples(samples, 8.0, field_spans, None))
+        Ok(Engine::from_core(
+            Core::new(samples, 8.0),
+            field_spans,
+            None,
+        ))
     }
 
     /// The MOCK demo track WITH ATLAS-CELL field spans + their OWN atlas grid (v1.2, field-owned atlas) —
@@ -69,8 +75,13 @@ impl EngineTestExt for Engine {
         let track_length = samples[samples.len() - 1].arc_length;
         let field_spans = resolve_and_validate_fields(fields, track_length)
             .map_err(|e| JsError::new(e.code()))?;
-        validate_field_atlas_cells(&field_spans, Some(atlas)).map_err(|e| JsError::new(e.code()))?;
-        Ok(Engine::from_samples(samples, 8.0, field_spans, Some(atlas)))
+        validate_field_atlas_cells(&field_spans, Some(atlas))
+            .map_err(|e| JsError::new(e.code()))?;
+        Ok(Engine::from_core(
+            Core::new(samples, 8.0),
+            field_spans,
+            Some(atlas),
+        ))
     }
 
     /// The MOCK demo track WITH lane spans (`demo()` is the no-lane case) — runs the SAME lane pipeline as
@@ -88,7 +99,7 @@ impl EngineTestExt for Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        Ok(Engine::from_samples(samples, 8.0, Vec::new(), None))
+        Ok(Engine::from_core(Core::new(samples, 8.0), Vec::new(), None))
     }
 
     /// The MOCK demo track WITH scenery objects (`demo()` is the no-scenery case) — validates the config
@@ -97,11 +108,9 @@ impl EngineTestExt for Engine {
     /// straight at seg 0, the crest). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let track_length = samples[samples.len() - 1].arc_length;
-        let validated =
-            validate_scenery(scenery, track_length).map_err(|e| JsError::new(e.code()))?;
-        let mut engine = Engine::from_samples(samples, 8.0, Vec::new(), None);
-        engine.set_scenery(validated);
+        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
+        let layer = SceneryLayer::new(&engine.core, scenery).map_err(|e| JsError::new(e.code()))?;
+        engine.scenery = Some(layer);
         Ok(engine)
     }
 
@@ -136,7 +145,7 @@ impl EngineTestExt for Engine {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
         let track_length = samples[samples.len() - 1].arc_length;
         let validated = validate_text(text, track_length).map_err(|e| JsError::new(e.code()))?;
-        let mut engine = Engine::from_samples(samples, 8.0, Vec::new(), None);
+        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
         engine.set_text(validated);
         Ok(engine)
     }
@@ -164,13 +173,15 @@ impl EngineTestExt for Engine {
         self.field.as_ref().map_or(0, |field| field.vbuf.len())
     }
 
-    /// Refill the reused `scenery_vbuf`; return the float count — the NATIVE `cargo test` entry to the
+    /// Refill the scenery layer’s `vbuf`; return the float count — the NATIVE `cargo test` entry to the
     /// production refill path (`fill_scenery_and_view` is wasm-only: it returns a `js_sys` type). After it,
-    /// `scenery_vbuf[..n]` is this frame's billboard geometry. The field `fill_field_buffer` twin; plain
+    /// the layer's `vbuf[..n]` is this frame's billboard geometry. The field `fill_field_buffer` twin; plain
     /// impl ⇒ Rust-`pub` for `tests/`, off the JS surface (production uses the view).
     fn fill_scenery_buffer(&mut self) -> usize {
         self.refill_scenery();
-        self.scenery_vbuf.len()
+        self.scenery
+            .as_ref()
+            .map_or(0, |scenery| scenery.vbuf.len())
     }
 
     /// Pure `cargo test` seam for the text emit — the deterministic glyph-billboard verts the GL pass
@@ -201,7 +212,9 @@ impl EngineTestExt for Engine {
     /// (DCE'd from the shipped `.wasm` — production uploads via the zero-copy `fill_scenery_and_view`).
     fn scenery_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
-        self.emit_scenery_into(&mut buf);
+        if let Some(scenery) = &self.scenery {
+            scenery.emit(&self.core, &mut buf);
+        }
         buf
     }
 }

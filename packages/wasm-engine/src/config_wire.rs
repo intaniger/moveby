@@ -1075,7 +1075,7 @@ fn read_prop_anim(reader: &mut Reader, grain: Grain) -> Result<PropertyAnimation
         preset,
         response_distance,
         response_duration,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX], // derived state, filled by `set_scenery` (never on the wire)
+        boundaries: [(0.0, 0.0); KEYFRAMES_MAX], // derived state, filled by `SceneryLayer::new` (never on the wire)
     })
 }
 

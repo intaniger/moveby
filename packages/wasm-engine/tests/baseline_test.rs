@@ -518,7 +518,7 @@ fn reused_buffers_equal_their_allocating_twins() {
                 "field at s = {s}"
             );
             assert_eq!(
-                &bits(&engine.scenery_vbuf),
+                &bits(&engine.scenery.as_ref().unwrap().vbuf),
                 twin("scenery"),
                 "scenery at s = {s}"
             );
@@ -542,7 +542,10 @@ fn every_dwell_starts_its_time_animations_at_zero() {
             step(&mut engine, s, ASPECTS[0]);
             if matches!(segment, Segment::Dwell(_)) && segment != previous {
                 let clocks: Vec<f32> = engine
-                    .scenery_triggers
+                    .scenery
+                    .as_ref()
+                    .unwrap()
+                    .triggers
                     .iter()
                     .flat_map(|slot| {
                         [

@@ -339,7 +339,7 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
     // drive to d = −60 (the arm threshold): demo velocity 8 ⇒ update(5) ⇒ position 40, time 5.
     e.update(5.0);
     assert_eq!(
-        e.scenery_triggers[0].shape_t,
+        e.scenery.as_ref().unwrap().triggers[0].shape_t,
         Some(5.0),
         "arms exactly when d reaches at"
     );
@@ -361,7 +361,8 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
     // seek BACK before the trigger: d = −70 < −60 ⇒ the slot rewinds ⇒ parked at t0.
     e.seek(30.0);
     assert_eq!(
-        e.scenery_triggers[0].shape_t, None,
+        e.scenery.as_ref().unwrap().triggers[0].shape_t,
+        None,
         "seek before the trigger un-arms the track"
     );
     assert_eq!(
@@ -372,7 +373,7 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
     // seek forward across the trigger: re-arms at the CURRENT clock (8 s) — the owned re-trigger cost.
     e.seek(48.0);
     assert_eq!(
-        e.scenery_triggers[0].shape_t,
+        e.scenery.as_ref().unwrap().triggers[0].shape_t,
         Some(8.0),
         "crossing in via seek re-arms at now"
     );

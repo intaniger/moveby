@@ -77,31 +77,6 @@ macro_rules! zero_copy_pass {
             }
         }
     };
-    ($getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $max:ident, $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
-        impl Engine {
-            pub fn $getter(&self) -> usize {
-                self.$max * 4
-            }
-            pub fn $fill(&mut self) -> js_sys::Float32Array {
-                self.$refill();
-                debug_assert!(
-                    self.$vbuf.len() <= self.$max,
-                    "zero-copy emit exceeded its store ({} > {}): {}",
-                    self.$vbuf.len(),
-                    self.$max,
-                    $why
-                );
-                unsafe { js_sys::Float32Array::view(&self.$vbuf) }
-            }
-            pub(crate) fn $refill(&mut self) {
-                let mut buf = std::mem::take(&mut self.$vbuf);
-                buf.clear();
-                self.$emit(&mut buf);
-                self.$vbuf = buf;
-            }
-        }
-    };
     ($getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $ranges:ident, $max:ident, $emit:ident, $why:literal) => {
         #[wasm_bindgen]
         impl Engine {

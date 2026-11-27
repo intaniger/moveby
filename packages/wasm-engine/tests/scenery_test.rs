@@ -1708,11 +1708,15 @@ fn a_paused_update_arms_no_time_animation() {
     let mut e = engine_with_time_rotation(10.0, -15.0);
     e.set_paused(true);
     e.update(0.5);
-    assert_eq!(e.scenery_triggers[0].rotation_deg, None, "paused: unarmed");
+    assert_eq!(
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
+        None,
+        "paused: unarmed"
+    );
     e.set_paused(false);
     e.update(0.5);
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(0.5),
         "the first tick that plays arms it, at its own clock"
     );
@@ -1725,13 +1729,14 @@ fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
     e.core.position = 80.0;
     e.update(2.0); // time → 2.0; d = 80 − 100 = −20 < −10 ⇒ NOT armed
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg, None,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
+        None,
         "below the trigger: unarmed"
     );
     e.core.position = 95.0;
     e.update(0.0); // time stays 2.0; d = −5 ≥ −10 ⇒ ARM, recording the current self.time
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(2.0),
         "armed at self.time the frame d first crosses at"
     );
@@ -1743,27 +1748,31 @@ fn seek_reconciles_the_time_trigger_store() {
     e.set_velocity(0.0);
     e.core.position = 95.0;
     e.update(3.0); // time → 3.0; d = −5 ≥ −10 ⇒ armed at τ = 3.0
-    assert_eq!(e.scenery_triggers[0].rotation_deg, Some(3.0));
+    assert_eq!(
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
+        Some(3.0)
+    );
     e.seek(50.0); // back before the trigger (d = −50 < −10) ⇒ un-arm
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg, None,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
+        None,
         "seek back before the trigger un-arms"
     );
     e.seek(95.0); // forward across the trigger from unarmed ⇒ arm at the current time (still 3.0)
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(3.0),
         "seek across the trigger arms at now"
     );
     e.update(5.0); // time → 8.0, position held (velocity 0); already armed in-region ⇒ τ NOT re-stamped
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(3.0),
         "an in-region update keeps τ (no re-arm)"
     );
     e.seek(97.0); // a nudge within the armed region (d = −3 ≥ −10) ⇒ keep τ
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(3.0),
         "an in-region seek nudge holds τ"
     );
@@ -1989,11 +1998,12 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
     e.core.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
     e.update(1.0); // time → 1.0; arm object[1] at τ = 1.0 (arm loop walks ALL objects ⇒ absolute index)
     assert_eq!(
-        e.scenery_triggers[0].rotation_deg, None,
+        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
+        None,
         "object[0] has no spring ⇒ unarmed"
     );
     assert_eq!(
-        e.scenery_triggers[1].rotation_deg,
+        e.scenery.as_ref().unwrap().triggers[1].rotation_deg,
         Some(1.0),
         "object[1] armed at τ = 1.0 (absolute index 1)"
     );
@@ -2180,7 +2190,7 @@ fn from_parts_threads_validated_scenery_onto_the_engine() {
     let scenery = engine
         .scenery
         .expect("a declared scenery config must be stored on the engine");
-    let ss: Vec<f32> = scenery.objects.iter().map(|o| o.s).collect();
+    let ss: Vec<f32> = scenery.config.objects.iter().map(|o| o.s).collect();
     assert_eq!(
         ss,
         vec![20.0, 60.0, 100.0],
@@ -2487,7 +2497,7 @@ fn fill_scenery_buffer_is_byte_identical_to_scenery_buffer_and_fits_the_store() 
         "the reused buffer holds the same float count"
     );
     assert_eq!(
-        &engine.scenery_vbuf[..n],
+        &engine.scenery.as_ref().unwrap().vbuf[..n],
         &reference[..],
         "zero-copy refill must be byte-identical to the pure emit (one shared emit_scenery_into)"
     );

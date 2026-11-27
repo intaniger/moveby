@@ -294,6 +294,16 @@ and wasm results. The GL spy: 14 pass, and `tsc` is green.
 - The layer's fields lost their `field_` prefix (`spans`, `vbuf`, `ranges`, `atlas_ranges`, `max_floats`,
   `atlas`).
 
+**Phase 3 (2026-11-28).** `scenery_layer.rs`. Gate green: 322 passed in both flavors, the goldens
+unchanged, core `.wasm` 145 422 bytes (+0.66 %), same clippy and wasm results. `.js` is byte-identical.
+`.d.ts` differs in one line of one doc comment: `near_plane` named `emit_scenery_into`, and now names
+`SceneryLayer::emit`.
+
+- `SceneryLayer::new` validates (O-codes) and sizes every per-object store. `set_scenery` is gone.
+- `from_parts` now builds the `Core` first, because a layer is checked against it. `from_samples` became
+  `from_core`. The checks keep their order.
+- The time-trigger pair is `SceneryLayer::arm` and `SceneryLayer::reconcile`.
+
 **Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
 `approved` needs every one passed.
 
@@ -301,6 +311,8 @@ and wasm results. The GL spy: 14 pass, and `tsc` is green.
   the start. What does its first `update` now do that it did not do before, and why?
 - **D6 (Phase 2).** A config declares `fieldsAtlas` with `cols: 0` and no field span. Does it build? Name
   the function that decides, and say why `FieldLayer::new` cannot be that function.
+- **D7 (Phase 3).** A time animation is armed. The caller pauses, seeks back before the trigger, then calls
+  `update`. What does the slot hold, and which two functions decide it?
 
 ---
 

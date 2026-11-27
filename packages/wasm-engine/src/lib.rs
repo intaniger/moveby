@@ -62,6 +62,7 @@ pub mod geometry;
 mod macros;
 pub mod polyline;
 mod road_layer;
+mod scenery_layer;
 mod spring;
 pub mod test_ext;
 pub mod track;

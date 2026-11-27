@@ -44,7 +44,7 @@ impl RoadLayer {
     pub(crate) fn emit(&self, core: &Core, buf: &mut Vec<f32>) {
         // project-in-shader: the FINAL per-vertex projection moved to GLSL (road.vert.glsl's per-vertex
         // branchless step()), and the dash anchor moved to `Engine::dash_anchor()`. But the WHOLE-QUAD
-        // near-clip DECISION stays here, same as scenery's `emit_scenery_into` (see below) — a GLSL vertex
+        // near-clip DECISION stays here, same as `SceneryLayer::emit` — a GLSL vertex
         // invocation sees only its own corner, never its quad's siblings, so it structurally cannot express
         // "drop the whole quad if any corner is unsafe": on a sharp bend the per-frame camera `forward` is
         // fixed and does not track the curve, so far down a tight turn one side's `cz = dot(ray, forward)`
@@ -99,7 +99,7 @@ impl RoadLayer {
             let top_right = top.edge(1.0);
             let top_left = top.edge(-1.0);
 
-            // Authoritative per-corner behind-camera cull (the scenery `emit_scenery_into` precedent,
+            // Authoritative per-corner behind-camera cull (the `SceneryLayer::emit` precedent,
             // feedback_near_clip_cull_needs_per_corner.md, adapted per
             // feedback_dont_mirror_fix_across_asymmetric_passes.md): drop the WHOLE quad if ANY of its 4
             // corners has `cz < CULL_MIN_CZ` — deliberately CULL_MIN_CZ (1e-4), NOT NEAR_PLANE (0.25).

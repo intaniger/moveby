@@ -5,13 +5,13 @@
 use crate::camera::Camera;
 use crate::config_wire;
 use crate::consts::{
-    CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, SEGMENT_LENGTH,
-    TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
+    CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SEGMENT_LENGTH, TEXT_FLOATS_PER_VERTEX,
+    VERTS_PER_QUAD_INDEXED,
 };
 use crate::contract::{
-    AtlasGrid, Driver, FieldSpan, LaneSpan, PropKind, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
-    SceneryConfig, SceneryObject, ShapeVar, TextAnimation, TextConfig, TextPropKind, TextShape,
-    resolve_and_validate_fields, validate_field_atlas_cells, validate_scenery, validate_text,
+    AtlasGrid, FieldSpan, LaneSpan, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, SceneryConfig,
+    ShapeVar, TextAnimation, TextConfig, TextPropKind, TextShape, resolve_and_validate_fields,
+    validate_field_atlas_cells, validate_text,
 };
 // `EngineConfig` is named only in the studio-only `Engine::new` (JS-object constructor); gate the import
 // so the lean flavor has no unused-import warning (engine-build-flavors RFC).
@@ -20,11 +20,12 @@ use crate::contract::EngineConfig;
 use crate::core::Core;
 use crate::expr::{eval_expr, span_over};
 use crate::field_layer::FieldLayer;
-use crate::geometry::{GlyphQuad, grid_cell_uv, layout};
+use crate::geometry::{GlyphQuad, layout};
 use crate::macros::{push_quad4, zero_copy_pass};
 use crate::polyline;
 use crate::road_layer::RoadLayer;
-use crate::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
+use crate::scenery_layer::SceneryLayer;
+use crate::spring::{chain_boundaries, eval_chain, s_reach};
 use crate::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
     split_segments_at, validate_lanes,
@@ -44,42 +45,16 @@ pub struct Engine {
     /// The textured ground (field_layer.rs). `None` when the track has no field spans.
     #[wasm_bindgen(skip)]
     pub field: Option<FieldLayer>,
-    /// The validated, s-sorted scenery objects (engine-scenery-objects.v1), or `None` when no scenery is
-    /// declared. `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so `tests/` can assert the result.
+    /// The roadside billboards and their animation state (scenery_layer.rs). `None` when the track
+    /// declares no scenery.
     #[wasm_bindgen(skip)]
-    pub scenery: Option<SceneryConfig>,
-    /// Reused per-frame SCENERY vertex scratch for the zero-copy billboard upload (`fill_scenery_and_view`),
-    /// sized once by `set_scenery` to `max_scenery_floats`, so it never reallocates ⇒ the `Float32Array::view`
-    /// keeps a stable backing pointer (the field `field_vbuf` twin). `#[wasm_bindgen(skip)] pub`: not a JS
-    /// type; Rust-public so `tests/` can assert against it.
-    #[wasm_bindgen(skip)]
-    pub scenery_vbuf: Vec<f32>,
-    /// `N_objects · VERTS_PER_QUAD_INDEXED · SCENERY_FLOATS_PER_VERTEX` — the scenery's per-frame worst case,
-    /// computed once by `set_scenery`. Sizes `scenery_vbuf` AND the GL scenery store (`max_scenery_draw_bytes`).
-    /// 0 ⇒ no scenery declared (the `from_samples` default), so the renderer skips the whole pass.
-    max_scenery_floats: usize,
-    /// Per-object arm-slots for `time`-driven springs (scenery-object-animation.v1.3 Design §7b) — the ONE
-    /// runtime animation state. Index-parallel to `scenery`'s s-sorted objects, sized ONCE by `set_scenery`
-    /// (no per-frame alloc), all `None` until `update` arms a slot; `seek` reconciles it. Empty when no
-    /// scenery. `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so `tests/` can assert the arm state.
-    #[wasm_bindgen(skip)]
-    pub scenery_triggers: Vec<PropTriggers>,
-    /// v1.4 — the max |rendered_s − anchor_s| over `s`-animated objects, computed once in `set_scenery`. The
-    /// scenery cull widens its anchor-keyed binary-search window by this so an object whose `s` spring moves
-    /// it INTO view (anchor outside, rendered inside) isn't wrongly culled ("fixed anchor, render moves",
-    /// §6.12). 0 when no `s` animation ⇒ no widening (byte-identical cull).
-    max_s_displacement: f32,
-    /// emit-hotpath-bounds §② — direct-address table `sprite id → palette index` (into `scenery.sprites`),
-    /// built ONCE by `set_scenery` so the per-frame billboard emit joins each object to its sprite in O(1)
-    /// instead of an O(P) linear scan. Sized to the atlas grid (`cols·rows`); `u32::MAX` marks an empty cell.
-    /// Empty when no scenery. Private engine state.
-    scenery_sprite_index: Vec<u32>,
+    pub scenery: Option<SceneryLayer>,
     /// The validated + laid-out text labels (engine-text.v1), or `None` when no text is declared. Glyph
     /// LAYOUT runs once here (set_text); per frame the emit only places + projects. Private engine state.
     text: Option<TextData>,
     /// Reused per-frame TEXT vertex scratch for the zero-copy glyph upload (`fill_text_and_view`), sized
     /// once by `set_text` to `max_text_floats`, so it never reallocates ⇒ the `Float32Array::view` keeps a
-    /// stable backing pointer (the scenery `scenery_vbuf` twin). `#[wasm_bindgen(skip)] pub`: not a JS type;
+    /// stable backing pointer (the scenery layer's `vbuf` twin). `#[wasm_bindgen(skip)] pub`: not a JS type;
     /// Rust-public so `tests/` can assert against it.
     #[wasm_bindgen(skip)]
     pub text_vbuf: Vec<f32>,
@@ -98,52 +73,6 @@ pub struct Engine {
     /// computed once by `set_text`. The emit's anchor-keyed cull window widens by this so a label whose `s`
     /// spring moved it into view isn't dropped ("fixed anchor, render moves"). 0 ⇒ no `s`-animation.
     text_max_s_displacement: f32,
-}
-
-/// The per-object `time`-driver arm-slots — one `Option<f32>` per animatable property (`None` = unarmed,
-/// `Some(τ)` = armed at `self.core.time == τ`; Design §7b). Mirrors `SceneryAnimation`'s fields so `get`/`set`
-/// stay a by-kind `match` (OQ4); `Default` (all `None`) is a distance-only / un-animated object's resting
-/// state — one scalar per armed property, NOT an `(x, v)` integrator. `pub` fields: the `tests/` idiom.
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
-pub struct PropTriggers {
-    pub rotation_deg: Option<f32>,
-    pub pitch_deg: Option<f32>,
-    pub roll_deg: Option<f32>,
-    pub scale: Option<f32>,
-    pub lateral: Option<f32>,
-    pub elevation_m: Option<f32>,
-    pub s: Option<f32>,
-    /// v1.6 shape — the shared `t` track's arm slot (a TIME-driven `t` only; the ONE slot the RFC's
-    /// Design §5 adds, the v1.3 pattern verbatim). NOT a `PropKind`: the track is per-OBJECT (shared by
-    /// its bindings), not per-prop, so it sits beside the by-kind seven with its own arm/reconcile guard.
-    pub shape_t: Option<f32>,
-}
-
-impl PropTriggers {
-    /// This property's arm time (`None` = unarmed). The by-kind read (OQ4), mirroring `SceneryAnimation::get`.
-    fn get(&self, kind: PropKind) -> Option<f32> {
-        match kind {
-            PropKind::RotationDeg => self.rotation_deg,
-            PropKind::PitchDeg => self.pitch_deg,
-            PropKind::RollDeg => self.roll_deg,
-            PropKind::Scale => self.scale,
-            PropKind::Lateral => self.lateral,
-            PropKind::ElevationM => self.elevation_m,
-            PropKind::S => self.s,
-        }
-    }
-    /// Arm (`Some(τ)`) or un-arm (`None`) this property's slot.
-    fn set(&mut self, kind: PropKind, value: Option<f32>) {
-        match kind {
-            PropKind::RotationDeg => self.rotation_deg = value,
-            PropKind::PitchDeg => self.pitch_deg = value,
-            PropKind::RollDeg => self.roll_deg = value,
-            PropKind::Scale => self.scale = value,
-            PropKind::Lateral => self.lateral = value,
-            PropKind::ElevationM => self.elevation_m = value,
-            PropKind::S => self.s = value,
-        }
-    }
 }
 
 /// A label after construction-time layout (engine-text.v1 §1/§8): its road placement params + `u_color` +
@@ -181,13 +110,15 @@ zero_copy_pass!(
     "road.vbuf is sized to this track's densest window and only clear()+refilled, so it never reallocates"
 );
 zero_copy_pass!(
+    optional scenery,
     max_scenery_draw_bytes,
     fill_scenery_and_view,
     refill_scenery,
-    scenery_vbuf,
-    max_scenery_floats,
-    emit_scenery_into,
-    "set_scenery sized the store for every declared object, and the cull only DROPS objects"
+    vbuf,
+    [],
+    max_floats,
+    emit,
+    "SceneryLayer::new sized the store for every declared object, and the cull only DROPS objects"
 );
 zero_copy_pass!(
     optional field,
@@ -213,32 +144,23 @@ zero_copy_pass!(
 
 #[wasm_bindgen]
 impl Engine {
-    /// Build an Engine from an integrated sample table: the core, the road layer and, when there are field
-    /// spans, the field layer, each with its store sized. Scenery and text are set after. Private —
-    /// `Vec<TrackPoint>` is not a JS type, so this is not exported.
-    pub(crate) fn from_samples(
-        samples: Vec<TrackPoint>,
-        velocity: f32,
+    /// Assemble an Engine around a core: the road layer and, when there are field spans, the field layer,
+    /// each with its store sized. Scenery and text are set by the caller. Private — `Core` is not a JS
+    /// type, so this is not exported.
+    pub(crate) fn from_core(
+        core: Core,
         field_spans: Vec<FieldSpan>,
         fields_atlas: Option<AtlasGrid>,
     ) -> Engine {
-        let core = Core::new(samples, velocity);
         let road = RoadLayer::new(&core);
         let field = FieldLayer::new(&core, field_spans, fields_atlas);
         Engine {
             core,
             road,
             field,
-            // Scenery is set by `set_scenery` (from_parts / demo_with_scenery) AFTER validation, which
-            // also sizes the two below together; `demo`/`from_samples` carry no scenery (0 ⇒ pass skipped).
-            scenery: None,
-            scenery_vbuf: Vec::new(),
-            max_scenery_floats: 0,
-            scenery_triggers: Vec::new(), // sized by `set_scenery` to the object count (the scenery_vbuf twin)
-            max_s_displacement: 0.0, // computed by `set_scenery` from the `s`-animation specs (cull margin)
-            scenery_sprite_index: Vec::new(), // built by `set_scenery` (sprite id → palette index, §②)
+            scenery: None, // set by the caller: a layer is validated against the core before it exists here
             // Text is set by `set_text` (from_parts / demo_with_text) AFTER validation + layout, which sizes
-            // the store below; `demo`/`from_samples` carry no text (0 ⇒ pass skipped).
+            // the store below; `demo`/`from_core` carry no text (0 ⇒ pass skipped).
             text: None,
             text_vbuf: Vec::new(),
             text_ranges: Vec::new(),
@@ -316,7 +238,9 @@ impl Engine {
             return; // transport paused — hold position AND time (seek still scrubs position)
         }
         self.core.advance(dt);
-        self.arm_time_triggers(); // level-triggered arming of time-driven springs (Design §7c)
+        if let Some(scenery) = &mut self.scenery {
+            scenery.arm(&self.core); // level-triggered arming of time-driven springs (Design §7c)
+        }
     }
 
     pub fn position(&self) -> f32 {
@@ -332,7 +256,9 @@ impl Engine {
     /// seam. A pure position setter (CQS command); the next `update` resumes the auto-drive from here.
     pub fn seek(&mut self, meters: f32) {
         self.core.seek(meters);
-        self.reconcile_time_triggers(); // re-derive the time-driver arm store for the new position (Design §7d)
+        if let Some(scenery) = &mut self.scenery {
+            scenery.reconcile(&self.core); // re-derive the arm store for the new position (Design §7d)
+        }
     }
 
     /// Transport: pause / resume the auto-drive. Paused holds position; `seek` still scrubs.
@@ -398,7 +324,7 @@ impl Engine {
 
     /// The near-clip margin (`NEAR_PLANE`, consts.rs) for the scenery vertex shader's `u_nearPlane`
     /// uniform — the shader's per-vertex `step(u_nearPlane, cz)` defense-in-depth twin of the
-    /// authoritative per-corner cull `emit_scenery_into` already applies before emitting a card at all
+    /// authoritative per-corner cull `SceneryLayer::emit` already applies before emitting a card at all
     /// (a GLSL vertex invocation can't see its quad's sibling corners, so it can't reject "if ANY corner
     /// is unsafe" — only flag its OWN). Sent as a uniform, not a GLSL literal, for the same reason
     /// `camera_depth()` is (OQ4) — a `NEAR_PLANE` tune in Rust can't silently desync from the shader.
@@ -466,12 +392,6 @@ impl Engine {
     }
 }
 
-/// One scenery card's per-frame sort-order entry (`emit_scenery_into`'s `order`): the cz sort/cull key,
-/// the object's absolute index, the object itself, its resolved `TrackPoint`, its shared `t` value (if
-/// any), and its resolved `lateral` — the last three carried forward so the build pass below never
-/// re-resolves what the sort pass already computed (both are pure, so a second call would be redundant).
-type SceneryOrderEntry<'a> = (f32, usize, &'a SceneryObject, TrackPoint, Option<f32>, f32);
-
 impl Engine {
     /// The dep-free construction CORE. `new(config)` calls this after decoding the JS config; the
     /// `cargo test` suites call it DIRECTLY with plain Rust args, so the JS boundary never enters the test
@@ -517,202 +437,32 @@ impl Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total_length);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        // Validate against the now-known track length, atomic + in order: field spans (E1–E4) then the
-        // scenery config (O1–O5). Each typed error maps to its short stable JS code (apps/studio translates
-        // it, like ELEV_MISMATCH). BOTH validate BEFORE any engine exists (samples still owned here).
-        let track_length = samples[samples.len() - 1].arc_length;
-        let field_spans = resolve_and_validate_fields(fields, track_length)
+        // velocity (dev-toggle): 30 m/s here; 16.666667 ≈ 60 km/h is the deployed-route value.
+        let core = Core::new(samples, 10.0);
+        // The checks run atomically and IN THIS ORDER, which decides the code a config with two faults
+        // reports: field spans (E1–E4), the scenery config (O-codes), text (T-codes), and the field atlas
+        // (E5/E6) last. Each typed error maps to its short stable JS code (apps/studio translates it, like
+        // ELEV_MISMATCH). Nothing is handed out before all of them pass.
+        let field_spans = resolve_and_validate_fields(fields, core.track_length())
             .map_err(|e| JsError::new(e.code()))?;
         let scenery = scenery
-            .map(|s| validate_scenery(s, track_length).map_err(|e| JsError::new(e.code())))
+            .map(|config| SceneryLayer::new(&core, config).map_err(|e| JsError::new(e.code())))
             .transpose()?;
         let text = text
-            .map(|t| validate_text(t, track_length).map_err(|e| JsError::new(e.code())))
+            .map(|t| validate_text(t, core.track_length()).map_err(|e| JsError::new(e.code())))
             .transpose()?;
         // E5/E6 (v1.2, field-owned atlas) — an ATLAS-CELL field span (`sprite` set) samples `fields_atlas`,
         // its OWN grid (independent of `scenery`) — so it needs one declared, that grid's own dims must be
         // sane, and its `cell_span` block must fit it (D-P2-b: also rejects sprite-set-without-atlas, the
-        // §5 delta). No dependency on `scenery`/`validate_scenery` any more — `validate_field_atlas_cells`
-        // checks `fields_atlas`'s own dims itself (E6).
+        // §5 delta). It runs even with no field span: a declared grid is checked on its own.
         validate_field_atlas_cells(&field_spans, fields_atlas)
             .map_err(|e| JsError::new(e.code()))?;
-        // velocity (dev-toggle): 30 m/s here; 16.666667 ≈ 60 km/h is the deployed-route value.
-        let mut engine = Engine::from_samples(samples, 10.0, field_spans, fields_atlas);
-        if let Some(s) = scenery {
-            engine.set_scenery(s); // validated + s-sorted; sizes the zero-copy store + stores it
-        }
+        let mut engine = Engine::from_core(core, field_spans, fields_atlas);
+        engine.scenery = scenery;
         if let Some(t) = text {
             engine.set_text(t); // validated + glyph-sorted; lays out + sizes the zero-copy store + stores it
         }
         Ok(engine)
-    }
-
-    /// Store the validated, s-sorted scenery config AND size its zero-copy upload store — the SINGLE site
-    /// for the `scenery` ↔ `max_scenery_floats` ↔ `scenery_vbuf` invariant (§1: state confined behind one
-    /// seam), shared by `from_parts` (the JS path) and `demo_with_scenery` (the `tests/` path). The store
-    /// is sized to the per-frame worst case `N_objects · VERTS_PER_QUAD_INDEXED · SCENERY_FLOATS_PER_VERTEX`
-    /// (every declared object visible at once — quad-index-buffer Phase 5: scenery emits 4 unique
-    /// corners/object via `push_quad4!`, not 6), so `scenery_vbuf` never reallocates ⇒ the
-    /// `fill_scenery_and_view` `unsafe` view's backing pointer is stable (the field `field_vbuf` twin).
-    /// This is also OQ1's resolved capacity formula — the fail-loud Uint16 guard (Phase 6, JS) is what
-    /// actually protects this count against the 16,383-quad index cap; this sizing is unaffected by it.
-    pub(crate) fn set_scenery(&mut self, mut validated: SceneryConfig) {
-        self.max_scenery_floats =
-            validated.objects.len() * VERTS_PER_QUAD_INDEXED * SCENERY_FLOATS_PER_VERTEX;
-        self.scenery_vbuf = Vec::with_capacity(self.max_scenery_floats);
-        // One arm-slot record per object (Design §7b) — sized ONCE here, index-parallel to the s-sorted
-        // objects, all `None`; only `update`/`seek` mutate it. Distance-only objects never touch their slot.
-        self.scenery_triggers = vec![PropTriggers::default(); validated.objects.len()];
-        // scenery-animation-keyframes — precompute each animated chain's per-boundary state ONCE (the pure fn
-        // of the immutable spec; the `max_s_displacement`/`sprite_index` construction-time-derived-state grain,
-        // NOT per-frame state — so emit stays `&self`). `eval_chain` then reads `boundaries` `&self` per frame.
-        // The v1 two-state (`n = 1`) gets `boundaries[0] = (from, 0)` — no carry — so it stays byte-identical.
-        for obj in validated.objects.iter_mut() {
-            if let Some(anim) = &mut obj.animate {
-                for kind in PropKind::ALL {
-                    if let Some(spring) = anim.get_mut(kind) {
-                        spring.boundaries = chain_boundaries(spring);
-                    }
-                }
-            }
-        }
-        // v1.4 — the cull margin for `s`-animated objects: the max |rendered-s − anchor| so the anchor-keyed
-        // emit window still catches an object whose rendered `s` moved it into view. Generalized to the keyframe
-        // chain by SAMPLING `eval_chain` over the reachable driver range (`s_reach`) — a `reach + swing` analytic
-        // pad is a v0 = 0 bound INVALID under carried momentum (`scenery-shape-equation`: "chain-sampled"). Read
-        // AFTER the boundary fill above — `eval_chain` reads the precomputed `boundaries`. 0 ⇒ no `s`-animation.
-        self.max_s_displacement = validated
-            .objects
-            .iter()
-            .filter_map(|o| Some(s_reach(o.animate.as_ref()?.s.as_ref()?, o.s)))
-            .fold(0.0_f32, f32::max);
-        // v1.6 — a SHAPED `s` also renders off its anchor: widen by `max |f(vᵢ) − s|` over the same
-        // per-source grid O10 already validated finite (§4 — one sweep, two facts: `span_over` is the
-        // sampler behind `finite_over`, re-run here for its extrema). The `t` span is exact (`u ∈ [0,1]`,
-        // loop or one-shot — no overshoot); `position` spans the whole track. Single-channel (O10) means
-        // no object carries BOTH an `s` spring and an `s` shape, but different objects may — the shared
-        // `fold(max)` covers the fleet either way. 0 ⇒ no widening (byte-identical cull).
-        // NOTE (fleet-global saturation, named honestly): the margin is ONE global f32, so a single
-        // track-spanning shaped `s` (e.g. a position-sourced binding whose extrema reach track scale)
-        // admits EVERY object into the per-frame order pass — the sort/project-cull then runs O(N_total),
-        // not O(in-window). Same structural property as the v1.4 `s_reach` (a big spring widens the whole
-        // fleet's window); correct-by-over-admission, profiler-gated: per-OBJECT margins are the future
-        // fix if a real scene ever pays for it.
-        let track_length = self.core.track_length();
-        let shape_reach = validated
-            .objects
-            .iter()
-            .filter_map(|o| {
-                let shape = o.shape.as_ref()?;
-                let binding = shape.s.as_ref()?;
-                let (lo, hi, n) = match binding.x {
-                    ShapeVar::T => {
-                        let range = shape.t.as_ref()?.range; // O10 pairing ⇒ Some for every T binding
-                        (range[0], range[1], SHAPE_DOMAIN_SAMPLES)
-                    }
-                    ShapeVar::Position => (0.0, track_length, SHAPE_POSITION_SAMPLES),
-                };
-                let (min, max) = span_over(&binding.program, lo, hi, n)?; // Some — O10 validated finite
-                Some((min - o.s).abs().max((max - o.s).abs()))
-            })
-            .fold(0.0_f32, f32::max);
-        self.max_s_displacement = self.max_s_displacement.max(shape_reach);
-        // emit-hotpath-bounds §② — the sprite-id → palette-index direct-address table (CLRS 11.1), built
-        // ONCE so the per-frame emit's sprite join is O(1), not an O(P) `find()` scan. O2 bounds every id <
-        // cols·rows and forbids duplicates ⇒ the table is exact; `u32::MAX` marks a grid cell with no sprite.
-        let cell_count = (validated.atlas.cols * validated.atlas.rows) as usize;
-        let mut sprite_index = vec![u32::MAX; cell_count];
-        for (i, sp) in validated.sprites.iter().enumerate() {
-            sprite_index[sp.sprite as usize] = i as u32;
-        }
-        self.scenery_sprite_index = sprite_index;
-        self.scenery = Some(validated);
-    }
-
-    /// ARM every `time`-driven spring whose approach distance has reached its trigger (Design §7c). Folded
-    /// into `update` AFTER the position/time advance — a `&mut self` step the `&self` emit cannot do.
-    /// Level-triggered (the CONDITION `d ≥ at` while unarmed, not the edge) ⇒ robust to frame pacing; the
-    /// `is_none()` guard leaves an already-armed in-region prop alone (it keeps settling). A no-op with no
-    /// scenery / no time props. (Disjoint-field borrow: `scenery` borrows `self.scenery`, the slot writes
-    /// `self.scenery_triggers` — different fields, with `position`/`time` copied out first.)
-    fn arm_time_triggers(&mut self) {
-        let Some(scenery) = &self.scenery else {
-            return;
-        };
-        let (position, time) = (self.core.position, self.core.time);
-        for (i, obj) in scenery.objects.iter().enumerate() {
-            let d = position - obj.s;
-            // v1.6 shape — the shared `t` track's arm: the SAME level-triggered rule as a per-prop
-            // spring (time-driven ∧ unarmed ∧ d ≥ at ⇒ stamp the clock), on the track's own slot.
-            // Checked BEFORE the `animate` guard below — a shape-only object has no `animate`.
-            if let Some(param) = obj.shape.as_ref().and_then(|shape| shape.t.as_ref())
-                && matches!(param.driver, Driver::Time)
-                && self.scenery_triggers[i].shape_t.is_none()
-                && d >= param.at
-            {
-                self.scenery_triggers[i].shape_t = Some(time);
-            }
-            let Some(anim) = &obj.animate else { continue };
-            for kind in PropKind::ALL {
-                let Some(spring) = anim.get(kind) else {
-                    continue;
-                };
-                // time chains are single-keyframe (O8: n ≥ 2 ⇒ distance), so keyframes[0].at IS the arm threshold.
-                if matches!(spring.driver, Driver::Time)
-                    && self.scenery_triggers[i].get(kind).is_none()
-                    && d >= spring.keyframes[0].at
-                {
-                    self.scenery_triggers[i].set(kind, Some(time));
-                }
-            }
-        }
-    }
-
-    /// RECONCILE the trigger store after a `seek` jumped `position` without advancing `time` (Design §7d):
-    /// `d < at` ⇒ un-arm (seeking back before the trigger rewinds it); `d ≥ at` & unarmed ⇒ arm at the
-    /// current `self.core.time` (crossed in via the seek); `d ≥ at` & already armed ⇒ KEEP `τ` (an in-region
-    /// nudge must NOT re-stamp the clock and snap a settling spring back to `from`). Deterministic given the
-    /// update/seek history — but a crossing `seek` RE-TRIGGERS rather than replays (the owned scrub cost).
-    fn reconcile_time_triggers(&mut self) {
-        let Some(scenery) = &self.scenery else {
-            return;
-        };
-        let (position, time) = (self.core.position, self.core.time);
-        for (i, obj) in scenery.objects.iter().enumerate() {
-            let d = position - obj.s;
-            // v1.6 shape — reconcile the shared `t` track's slot by the SAME three-way rule as a
-            // per-prop spring (before the `animate` guard: a shape-only object has no `animate`).
-            if let Some(param) = obj.shape.as_ref().and_then(|shape| shape.t.as_ref())
-                && matches!(param.driver, Driver::Time)
-            {
-                let slot = self.scenery_triggers[i].shape_t;
-                self.scenery_triggers[i].shape_t = if d < param.at {
-                    None // seeked back before the trigger ⇒ rewind (re-triggers on re-approach)
-                } else if slot.is_none() {
-                    Some(time) // crossed in via the seek ⇒ arm at the current clock
-                } else {
-                    slot // in-region nudge ⇒ KEEP τ (never re-stamp a running sweep)
-                };
-            }
-            let Some(anim) = &obj.animate else { continue };
-            for kind in PropKind::ALL {
-                let Some(spring) = anim.get(kind) else {
-                    continue;
-                };
-                if !matches!(spring.driver, Driver::Time) {
-                    continue;
-                }
-                let slot = self.scenery_triggers[i].get(kind);
-                let reconciled = if d < spring.keyframes[0].at {
-                    None
-                } else if slot.is_none() {
-                    Some(time)
-                } else {
-                    slot
-                };
-                self.scenery_triggers[i].set(kind, reconciled);
-            }
-        }
     }
 
     /// Lay out every label's glyph quads (ONCE, deterministically — §13) AND size text's zero-copy upload
@@ -729,7 +479,7 @@ impl Engine {
     /// product as the old `dx_px · (height_m/lineHeight) · (resolved/height_m)` — same 3 factors, different
     /// grouping. The per-frame emit only places + projects.  The store is sized to the per-frame worst case
     /// (every label's every glyph visible at once), so `text_vbuf` never reallocates ⇒ the `fill_text_and_view`
-    /// `unsafe` view's backing pointer is stable (the scenery `scenery_vbuf` twin).
+    /// `unsafe` view's backing pointer is stable (the scenery layer's `vbuf` twin).
     pub(crate) fn set_text(&mut self, validated: TextConfig) {
         let font = &validated.font;
         let labels: Vec<LaidLabel> = validated
@@ -738,7 +488,7 @@ impl Engine {
             .map(|label| {
                 let mpp = 1.0 / font.line_height; // canonical unit — see the doc comment above
                 let quads = layout(&label.text, &font.glyphs, font.base, mpp);
-                // §8 — precompute each animated chain's per-boundary state ONCE (the set_scenery grain: a pure
+                // §8 — precompute each animated chain's per-boundary state ONCE (the `SceneryLayer::new` grain: a pure
                 // fn of the immutable spec, so emit stays &self). The n=1 two-state gets boundaries[0]=(from,0),
                 // byte-identical. TextAnimation is Copy ⇒ this copies the spec off the config.
                 let mut animate = label.animate;
@@ -798,328 +548,6 @@ impl Engine {
         self.text = Some(TextData { labels });
     }
 
-    /// Emit this frame's textured billboards. Reads the validated, s-sorted `scenery.objects`, culls them
-    /// to the visible window (a binary-search slice — the road/field idiom), builds each card on the road
-    /// frame (`base = C(s) + N(s)·lateral`, `base.y = sample(s).center.y + elevation`, size = `worldSize ·
-    /// scale`), with its horizontal axis YAWED about world-up by `rotationDeg` (h = right·cos α + tangent·sin
-    /// α; α=0 ⇒ down-road facing, the byte-identical baseline), projects its 4 corners with the SAME
-    /// `Camera::project` the road uses (`w = 1`, Arch B), and writes the field's `·scale` perspective-UV
-    /// payload (the fragment divides it back).
-    ///
-    /// Cards draw BACK-TO-FRONT (far→near) so the alpha blend (depthMask off) composites correctly. The
-    /// sort key is `cz = (base − eye)·forward` — the buffer's OWN depth metric (`forward.y = 0` ⇒
-    /// height-independent), NOT Euclidean distance, which disagrees at large lateral offset on a bend
-    /// (contract guar. 6). `total_cmp` + a STABLE sort ⇒ equal-depth cards keep s-order ⇒ deterministic (§11).
-    /// A card whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) — the `s`-window above is
-    /// only an arc-length PROXY for camera distance; this is the actual camera-relative bound, using the
-    /// SAME `cz` already computed for the sort key. A card whose RENDERED `s` has fallen more than
-    /// `CULL_PAST_MARGIN_M` behind the player is also dropped (object-far-cull.md near/"past" cull
-    /// amendment) — a road-position guard `cz` can't express, since a behind-in-`s` card can still have
-    /// `cz > 0` on a bend.
-    pub(crate) fn emit_scenery_into(&self, buf: &mut Vec<f32>) {
-        let Some(scenery) = &self.scenery else {
-            return; // no scenery declared ⇒ byte-identical road + field baseline (contract 6.1)
-        };
-        let Some((w_lo, w_hi, _, _)) = self.core.visible_window() else {
-            return; // player past the track end → nothing visible
-        };
-
-        // Cull to the visible window — the s-sorted objects make this a binary-search slice (the road /
-        // field walk). Strict bounds: a card exactly at an edge would project off-screen / unstably.
-        // Widen the anchor-keyed window by the max `s`-animation displacement so an object whose rendered `s`
-        // moved it INTO view (anchor outside, rendered inside) is still emitted (§6.12). 0 ⇒ no widening
-        // (byte-identical to v1.3). The extra objects this admits get culled in the build below — behind
-        // the camera via `Camera::project`'s CULL_MIN_CZ, or beyond it via CULL_MAX_CZ (object-far-cull.md).
-        let margin = self.max_s_displacement;
-        let lo = scenery.objects.partition_point(|o| o.s <= w_lo - margin);
-        let hi = scenery.objects.partition_point(|o| o.s < w_hi + margin);
-        if lo >= hi {
-            return; // nothing in this frame's window
-        }
-
-        let cam = self.core.camera_at(&self.core.sample(self.core.position));
-
-        // Back-to-front order (contract guar. 6). One small per-frame Vec over the in-view slice (bounded
-        // by N_objects, small) — the same shape as emit_field_into's per-frame `ids` sort, and NOT the
-        // zero-copy `scenery_vbuf` (that stays alloc-free). Each entry carries its TrackPoint AND its
-        // resolved `lateral` (the shape_t/lp precedent, extended — `resolve_prop` is pure and deterministic
-        // at a fixed (position, time, triggers), so re-calling it in the build loop below would recompute
-        // the IDENTICAL value; carrying it here removes that redundant per-object call) so the card build
-        // below need not re-derive either. cz is height-independent, so base.y here is immaterial to
-        // the key; it is the true foot point for clarity.
-        let mut order: Vec<SceneryOrderEntry> = scenery.objects[lo..hi]
-            .iter()
-            .enumerate()
-            .filter_map(|(wi, obj)| {
-                let index = lo + wi; // absolute index — `scenery.objects` ↔ `scenery_triggers` (Design §4/§7)
-                // v1.6 — the shared `t` track is resolved ONCE per object per frame and carried in the
-                // order tuple (the lp precedent), so every binding — sort pass AND build pass — reads
-                // the SAME parametric value (guarantee 13).
-                let shape_t = self.resolve_shape_t(obj, index);
-                // The RENDERED position: `s`-animation springs it from the authored anchor `obj.s`. The
-                // driver reads the ANCHOR (resolve_prop ⇒ d = position − obj.s), so `s` never self-references;
-                // `sample` clamps an off-track rendered s. Cull/sort/build all use this lp (v1.4, §6.12).
-                let rendered_s = self.resolve_prop(obj, index, PropKind::S, obj.s, shape_t);
-                // Near/"past" cull (object-far-cull.md amendment): drop an object whose RENDERED `s` has
-                // fallen more than CULL_PAST_MARGIN_M behind the player — "you have driven past it". Reads
-                // rendered_s, never the authored anchor `obj.s`, so a spring/shape swinging the drawn
-                // position back behind the player is caught even when its anchor is still ahead. `cz`
-                // alone can't express "past" (a behind-in-`s` object can have cz > 0 on a bend), so this
-                // is a road-position check, independent of the cz far-cull below.
-                if rendered_s < self.core.position - CULL_PAST_MARGIN_M {
-                    return None;
-                }
-                let lp = self.core.sample(rendered_s);
-                // Animated `lateral` is resolved next: it (and only it) perturbs the cz sort key — forward.y
-                // = 0 makes elevation cz-immaterial, and rotation/scale move only corner offsets (Design §4).
-                // Carried forward in the tuple below so the build loop doesn't re-resolve it (see above).
-                let lateral =
-                    self.resolve_prop(obj, index, PropKind::Lateral, obj.lateral, shape_t);
-                let base = Vec3 {
-                    x: lp.center.x + lp.right_x() * lateral,
-                    y: lp.center.y + obj.elevation_m, // cz-immaterial (forward.y = 0); the constant foot point
-                    z: lp.center.z + lp.right_z() * lateral,
-                };
-                Some((cam.depth(base), index, obj, lp, shape_t, lateral))
-            })
-            // Camera-relative far cull (object-far-cull.md) AND near-clip cull: a card whose foot sits
-            // closer than NEAR_PLANE has `scale = CAMERA_DEPTH / cz` blow up (cz→0⁺ ⇒ scale→∞) in the
-            // vertex shader — NOT caught by its `step(1e-4, cz)` safety net (1e-4, tuned for the pure
-            // behind-camera case, far too permissive for this). A sound but INCOMPLETE pre-filter: see
-            // the authoritative per-corner check below (a wide/rotated card's corner can dip inside
-            // NEAR_PLANE even when its foot clears it — this catches the common case cheaply).
-            .filter(|entry| entry.0 >= NEAR_PLANE && entry.0 <= CULL_MAX_CZ)
-            .collect();
-        order.sort_by(|a, b| b.0.total_cmp(&a.0)); // descending cz: farthest card emitted first
-
-        for (_, index, obj, lp, shape_t, lateral) in &order {
-            // Resolve each animatable property at the current (position, time, trigger store) — the constant
-            // path when un-animated (guar. 12). `lateral` was already resolved for the cz sort above and is
-            // carried in the order tuple (not re-resolved — `resolve_prop` is pure, so a second call would
-            // return the identical value; Design §4).
-            let lateral = *lateral;
-            let rotation_deg = self.resolve_prop(
-                obj,
-                *index,
-                PropKind::RotationDeg,
-                obj.rotation_deg,
-                *shape_t,
-            );
-            // O5: gate on the RESOLVED scale (Tiger's call) — the live, per-frame value, not
-            // `obj.scale` frozen at authoring time. `obj.scale == 0` is legitimate "starts hidden," but
-            // if `animate.scale` is also declared (a pop-in), the object must stop being skipped the
-            // moment the spring carries it away from 0 — checking the declared field would keep it
-            // hidden FOREVER, since `resolve_prop`'s spring arm never even reads `obj.scale` again once
-            // a spring exists. Gating here, after resolve_prop, reflects "is it visible RIGHT NOW", the
-            // only question that matters while the player is actually driving past it.
-            let scale = self.resolve_prop(obj, *index, PropKind::Scale, obj.scale, *shape_t);
-            if scale == 0.0 {
-                continue;
-            }
-            let elevation_m =
-                self.resolve_prop(obj, *index, PropKind::ElevationM, obj.elevation_m, *shape_t);
-            let pitch_deg =
-                self.resolve_prop(obj, *index, PropKind::PitchDeg, obj.pitch_deg, *shape_t);
-            let roll_deg =
-                self.resolve_prop(obj, *index, PropKind::RollDeg, obj.roll_deg, *shape_t);
-            // Join to the object's sprite (its world size + UV cell) via the §② direct-address table —
-            // O(1), replacing the old O(P) `sprites.iter().find()`. O3 (validate_scenery) guarantees the
-            // sprite is declared, so this never misses; the two `else continue` are the fail-loud-not-panic
-            // backstop (§3 — no panic in the per-frame hot path), never hit: an out-of-grid id, or an
-            // empty-cell SENTINEL (`u32::MAX`) indexing past `sprites`, both fall through to `continue`.
-            let Some(&pi) = self.scenery_sprite_index.get(obj.sprite as usize) else {
-                continue;
-            };
-            let Some(sprite) = scenery.sprites.get(pi as usize) else {
-                continue;
-            };
-            // The ½-texel-inset UV rect of the sprite's grid cell: [u0, v0, u1, v1] = left, top, right,
-            // bottom (v = 0 is the atlas TOP — unflipped upload, §4). ST2's `grid_cell_uv`.
-            let [u0, v0, u1, v1] = grid_cell_uv(obj.sprite, sprite.cell_span, &scenery.atlas);
-
-            // Scaled world extents: half the width along the card's horizontal axis, full height along world up.
-            let half_w = sprite.world_size[0] * scale * 0.5;
-            let height = sprite.world_size[1] * scale;
-            let base_y = lp.center.y + elevation_m; // ride the graded surface (+ optional lift)
-
-            // 3-axis rotation (v1.4, guar. 10): YAW about world-up, PITCH about the card's right axis, ROLL
-            // about its facing normal. The card's local frame is ê_x = right = N(s), ê_y = world-up, ê_z =
-            // tangent = T(s) (the facing). `rotate` turns a local offset (vx along right, vy up, vz facing) by
-            // roll → pitch → yaw; we rotate the local card axes — (1,0,0) = right, (0,1,0) = up — then map them
-            // to world via the frame → right'/up'. A corner is foot + lx·right' + ly·up' (lx the half-width,
-            // ly the height), pivoting about the base foot-center. At pitch = roll = 0 this collapses to the
-            // v1.1 yaw formula BYTE-for-byte (rotate ⇒ right' = right·cy + tangent·sy, up' = world-up).
-            let (sy, cy) = rotation_deg.to_radians().sin_cos();
-            let (sp, cp) = pitch_deg.to_radians().sin_cos();
-            let (sr, cr) = roll_deg.to_radians().sin_cos();
-            let rotate = |vx: f32, vy: f32, vz: f32| {
-                let (x1, y1, z1) = (cr * vx - sr * vy, sr * vx + cr * vy, vz); // roll about ê_z (facing)
-                let (x2, y2, z2) = (x1, cp * y1 - sp * z1, sp * y1 + cp * z1); // pitch about ê_x (right)
-                (cy * x2 - sy * z2, y2, sy * x2 + cy * z2) // yaw about ê_y (up)
-            };
-            let (ax, ay, az) = rotate(1.0, 0.0, 0.0); // rotated card-RIGHT, in (ê_x, ê_y, ê_z) coords
-            let (bx, by, bz) = rotate(0.0, 1.0, 0.0); // rotated card-UP
-            // Map the rotated local axes to world via the frame (ê_x = right, ê_y = up, ê_z = tangent).
-            let (rx, rz, tx, tz) = (lp.right_x(), lp.right_z(), lp.tangent_x(), lp.tangent_z());
-            let right_w = Vec3 {
-                x: ax * rx + az * tx,
-                y: ay,
-                z: ax * rz + az * tz,
-            };
-            let up_w = Vec3 {
-                x: bx * rx + bz * tx,
-                y: by,
-                z: bx * rz + bz * tz,
-            };
-            let foot_x = lp.center.x + rx * lateral; // base foot-center (the v1.4 pivot)
-            let foot_z = lp.center.z + rz * lateral;
-            // Pivot the WHOLE 3-axis rotation about `rotationOrigin` (guar. 10). Rotating a rigid card about a
-            // pivot P only TRANSLATES each corner by Δ = how far P's chosen local point moved under R:
-            //   corner = corner_v14 + px·(N(s) − right_w) + py·(up − up_w)
-            // where corner_v14 = foot + lx·right_w + ly·up_w is the v1.4 (foot-pivot) corner and (px, py) is
-            // the origin in card-LOCAL metres. At zero rotation right_w = N(s) and up_w = up EXACTLY (the
-            // `rotate` closure returns (1,0,0)/(0,1,0) with no rounding) ⇒ Δ = 0 ⇒ byte-identical for ANY
-            // origin (the pivot moves only a ROTATED card); at the default [0.5,0], px = py = 0 ⇒ Δ = 0 ⇒ the
-            // v1.4 emit byte-for-byte. Adding Δ LAST keeps corner_v14 the untouched v1.4 sum (sum + 0.0 == sum).
-            let [origin_x, origin_y] = obj.rotation_origin; // [0,1]×[0,1], validated (O11)
-            let px = (origin_x - 0.5) * 2.0 * half_w; // originX 0.5 = center ⇒ px 0; 0/1 = ∓half_w (card edges)
-            let py = origin_y * height; // originY 0 = foot ⇒ py 0; 1 = top
-            // Δ = px·(right_unrot − right_w) + py·(up_unrot − up_w). right_unrot = N(s) = (rx, 0, rz);
-            // up_unrot = world-up = (0, 1, 0). Once per card (not per corner) — +6 mul / +6 add, negligible.
-            let dx = px * (rx - right_w.x) + py * (0.0 - up_w.x);
-            let dy = px * (0.0 - right_w.y) + py * (1.0 - up_w.y);
-            let dz = px * (rz - right_w.z) + py * (0.0 - up_w.z);
-            // A world corner at half-width offset `lx` (along right') and height `ly` (along up'), pivoted.
-            let corner = |lx: f32, ly: f32| Vec3 {
-                x: foot_x + lx * right_w.x + ly * up_w.x + dx,
-                y: base_y + lx * right_w.y + ly * up_w.y + dy,
-                z: foot_z + lx * right_w.z + ly * up_w.z + dz,
-            };
-            let off_l = -half_w; // left edge of the card (along right')
-            let off_r = half_w; // right edge
-
-            // project-in-shader: no per-corner PROJECTION here anymore — the vertex shader projects the
-            // raw world-space corners (its behind-camera safety net is the per-vertex branchless step(),
-            // the road/field twin). But the near-clip DECISION stays in Rust (the RFC's own architecture:
-            // Rust resolves the cz-dependent decisions — the sort key, the far/"past" culls above — GPU
-            // only does the final per-vertex projection). It has to: a GLSL vertex invocation sees ONE
-            // vertex, not its quad's siblings, so it structurally cannot express "drop the WHOLE card if
-            // ANY corner is unsafe" — only Rust, which builds all 4 corners together, can. Skipping this
-            // would let a wide/rotated card blow up `scale = CAMERA_DEPTH / cz` in the shader for just
-            // the one corner whose cz dipped inside NEAR_PLANE (the foot-only sort-pass filter above is
-            // sound but incomplete — see `feedback_near_clip_cull_needs_per_corner.md`), splaying the
-            // quad into a screen-spanning wedge instead of vanishing.
-            let bl = corner(off_l, 0.0);
-            let br = corner(off_r, 0.0);
-            let tl = corner(off_l, height);
-            let tr = corner(off_r, height);
-            if [bl, br, tl, tr].iter().any(|c| cam.depth(*c) < NEAR_PLANE) {
-                continue;
-            }
-
-            // record = [cornerX, cornerY, cornerZ, u, v] — WORLD-SPACE + RAW (unscaled) u/v; the shader
-            // projects the corner and multiplies u/v by its own computed `scale` (the field ÷scale idiom,
-            // OQ7 — same math, only relocated CPU → GPU). TOP corners carry v0 (atlas top), BOTTOM v1
-            // (atlas bottom) — the unflipped upload, unchanged.
-            let vert = |corner: Vec3, u: f32, v: f32| [corner.x, corner.y, corner.z, u, v];
-            // quad-index-buffer Phase 5: 4 unique corners (BL,BR,TR,TL) via push_quad4! — TOP corners
-            // carry v0 (atlas top), BOTTOM v1 (unflipped).
-            push_quad4!(
-                buf,
-                &vert(bl, u0, v1),
-                &vert(br, u1, v1),
-                &vert(tr, u1, v0),
-                &vert(tl, u0, v0),
-            );
-        }
-    }
-
-    /// The object's shared parameter value `t` for this frame, or `None` when it declares no `t` track —
-    /// resolved ONCE per object per frame in the emit walk and THREADED to every `resolve_prop` call
-    /// (guarantee 13: two+ bindings on one `t` read the SAME value — that shared value is what makes
-    /// the pair a parametric point `(x(t), y(t))`). The sweep is LINEAR in the driver (Design §5):
-    /// `raw = (drv − at)/over`; parked at `t0` before the trigger; then one-shot `min(raw, 1)` — holds
-    /// `t1` — or `looped` `rem_euclid(1)` — wraps, `u ∈ [0, 1)`, seamless iff the curve is closed (OQ6).
-    /// Distance (the default) reads the approach distance ⇒ pure in `position`, scrub-exact; time reads
-    /// the v1.3 arm slot (`shape_t`, stamped by update/seek) — the 6.2 wall-clock carve-out. `&self` (pure).
-    fn resolve_shape_t(&self, obj: &SceneryObject, index: usize) -> Option<f32> {
-        let param = obj.shape.as_ref()?.t.as_ref()?;
-        let raw = match param.driver {
-            Driver::Distance => (self.core.position - obj.s - param.at) / param.over,
-            Driver::Time => self.scenery_triggers[index]
-                .shape_t
-                .map_or(0.0, |armed_at| (self.core.time - armed_at) / param.over),
-        };
-        let u = if raw <= 0.0 {
-            0.0 // before the trigger ⇒ parked at t0 (both modes)
-        } else if param.looped {
-            // LOOP: wraps forever — u ∈ [0, 1). `rem_euclid` births NaN from an INFINITE raw: O10
-            // bounds the distance driver at construction, but the TIME driver's clock is unbounded,
-            // so a wall-clock sweep can outgrow f32 under an O10-legal tiny `over`. Saturate to t1
-            // (the one-shot arm's own saturation), never emit NaN (§7 — no silent garbled card).
-            let wrapped = raw.rem_euclid(1.0);
-            if wrapped.is_finite() { wrapped } else { 1.0 }
-        } else {
-            raw.min(1.0) // ONE-SHOT: holds t1 after one sweep (inf raw saturates here too)
-        };
-        Some(param.range[0] + u * (param.range[1] - param.range[0]))
-    }
-
-    /// The animated value of one scenery property at the current `(self.core.position, self.core.time, trigger store)`,
-    /// or its constant `konst` when the property is not animated (engine-scenery-objects.v1.3 guar. 12). The
-    /// closed-form `spring::eval` does the math; this just picks the driving variable: distance ⇒ approach
-    /// distance `d = position − s`; time ⇒ `self.core.time − τ_trigger` (or `from` while unarmed). `&self` (pure).
-    /// `shape_t` is the per-object memoized track value from `resolve_shape_t` (v1.6, guarantee 13).
-    fn resolve_prop(
-        &self,
-        obj: &SceneryObject,
-        index: usize,
-        kind: PropKind,
-        konst: f32,
-        shape_t: Option<f32>,
-    ) -> f32 {
-        // v1.6 — the shape channel is the OUTERMOST rule (Design §5): a shaped positional prop is
-        // DERIVED, y = f(variable). Single-channel (O10) bars animate/oscillate on a shaped prop, so
-        // returning here never skips a live spring/LFO below.
-        if let Some(binding) = obj.shape.as_ref().and_then(|shape| shape.get(kind)) {
-            let v = match binding.x {
-                // O10 pairs every x:"t" binding with a t spec ⇒ shape_t is Some here; the konst return
-                // is the fail-soft never-hit backstop (§3: no panic on the per-frame hot path — the
-                // sprite-index `else continue` precedent).
-                ShapeVar::T => match shape_t {
-                    Some(t) => t,
-                    None => return konst,
-                },
-                ShapeVar::Position => self.core.position,
-            };
-            let y = eval_expr(&binding.program, v);
-            // The OQ1 dev-build tripwire for the documented between-samples residual (a pole the O10
-            // 257/1025-point sampler missed). Compiled out of the release .wasm — no shipped panic path.
-            debug_assert!(
-                y.is_finite(),
-                "shape f(v) went non-finite between domain samples"
-            );
-            return y;
-        }
-        // base = the spring's value (or the authored constant) — engine-scenery-objects.v1.3.
-        let base = match obj.animate.as_ref().and_then(|a| a.get(kind).as_ref()) {
-            Some(spring) => match spring.driver {
-                Driver::Distance => eval_chain(spring, self.core.position - obj.s),
-                Driver::Time => self.scenery_triggers[index]
-                    .get(kind)
-                    .map_or(spring.from, |t0| eval_chain(spring, self.core.time - t0)),
-            },
-            None => konst,
-        };
-        // + the idle-oscillation OFFSET (C1 compose, scenery-idle-oscillation). No oscillator on this prop ⇒
-        // return `base` EXACTLY — a `base + 0.0` would flip a `-0.0` base to `+0.0`, a byte change that would
-        // break the byte-identical-when-absent baseline; so we branch, not add zero.
-        match obj.oscillate.as_ref().and_then(|o| o.get(kind)) {
-            Some(spec) => base + eval_oscillation(spec, self.core.time),
-            None => base,
-        }
-    }
-
     /// The shared parameter-track value `t` for a shaped label's `x:"t"` bindings, or `None` if it has no
     /// `t` track (§8 — the scenery `resolve_shape_t` twin, DISTANCE-ONLY: `raw = (position − anchor_s −
     /// at)/over`, parked at `t0` before the trigger, then one-shot `min(raw,1)` (holds `t1`) or `looped`
@@ -1176,7 +604,7 @@ impl Engine {
     /// Emit this frame's glyph billboards (engine-text.v1, 1.1.0 road-only). ONE draw group: ROAD-anchored
     /// (the scenery frame `R = N(s)`, no flip), blended + depth-TESTED, cz-sorted back-to-front. Layout ran
     /// at construction (set_text); here we resolve the §8 distance springs, place + project + emit. A label
-    /// whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) — the scenery `emit_scenery_into`
+    /// whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) — the `SceneryLayer::emit`
     /// twin: the `s`-window below is only an arc-length proxy for camera distance, not the bound itself. A
     /// label whose RENDERED `s` has fallen more than `CULL_PAST_MARGIN_M` behind the player is also
     /// dropped (object-far-cull.md near/"past" cull amendment) — a road-position guard `cz` can't express.

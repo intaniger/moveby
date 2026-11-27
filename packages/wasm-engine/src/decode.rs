@@ -336,7 +336,7 @@ impl PropertyAnimation {
     ///
     /// The JS array length is checked BEFORE decoding its elements, so a hostile config cannot allocate an
     /// unbounded `Vec` (the `scenery-repeat-primitive` proven-bound discipline; the fixed array caps it too).
-    /// Unused slots `[n..]` stay canonically zeroed (`PartialEq`); `boundaries` are filled later in `set_scenery`.
+    /// Unused slots `[n..]` stay canonically zeroed (`PartialEq`); `boundaries` are filled later in `SceneryLayer::new`.
     fn decode(v: &JsValue) -> Result<Self, JsError> {
         let cfg = opt_object(v, "config")?;
         let cfg = cfg.as_ref();

@@ -271,7 +271,7 @@ pub struct Keyframe {
 /// chasing each `keyframes[k].value` on `[at_k, at_{k+1})` while **carrying `(value, velocity)` across each
 /// boundary** for C¹ momentum. The v1 `from/to/at` two-state is the **`n = 1` chain** (`from`, one keyframe
 /// `{at, to}`) — desugared at decode, byte-identical. `pub` fields: the `tests/` idiom. Evaluated by
-/// `spring::eval_chain`; the per-boundary `boundaries` table is precomputed once by `set_scenery`.
+/// `spring::eval_chain`; the per-boundary `boundaries` table is precomputed once by `SceneryLayer::new`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PropertyAnimation {
     /// `Distance` (default) | `Time`. A multi-keyframe chain (`n ≥ 2`) is **distance-only** (O8; the time
@@ -293,7 +293,7 @@ pub struct PropertyAnimation {
     /// settle scale in SECONDS (the `time` driver). default 1.0.
     pub response_duration: f32,
     /// PRECOMPUTED per-boundary spring state `(bₖ, ḃₖ)` = (value, velocity in `du`-units) at each `at_k`, the
-    /// forward carry from `(from, 0)` — filled ONCE by `set_scenery` (a pure fn of the immutable spec, the
+    /// forward carry from `(from, 0)` — filled ONCE by `SceneryLayer::new` (a pure fn of the immutable spec, the
     /// `max_s_displacement` construction-time-derived-state grain; DO_AND_DONTS "per-frame read ⇒ load-bearing
     /// memoization"). Zeroed at decode; only `boundaries[..n]` are live. Read `&self` per frame by `eval_chain`.
     pub boundaries: [(f32, f32); KEYFRAMES_MAX],
@@ -356,7 +356,7 @@ impl SceneryAnimation {
         }
     }
 
-    /// Mutable by-kind hook (the `get` twin) — `set_scenery` fills each chain's precomputed `boundaries`
+    /// Mutable by-kind hook (the `get` twin) — `SceneryLayer::new` fills each chain's precomputed `boundaries`
     /// through it (`chain_boundaries`), iterating `PropKind::ALL` rather than naming all 7 fields.
     pub(crate) fn get_mut(&mut self, kind: PropKind) -> &mut Option<PropertyAnimation> {
         match kind {
