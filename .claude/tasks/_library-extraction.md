@@ -1,0 +1,97 @@
+# Library extraction board — moveby
+
+> **This repository's board (decision 54, Tiger 2026-11-28):** "target for extractions are at
+> ~/works/moveby entirely". The engine and the binding were copied here from interactive-resume at
+> `663e262` (this repository's `59fcd30`), with fresh history and the same paths. All extraction work
+> happens here. This file is the **single source of truth for the scheduling state of the RFCs below**:
+> status · priority · phase · dependencies · write-sets. Their RFC docs hold prose only.
+>
+> **The rules come from interactive-resume** (`CLAUDE.md` here names each file): the lifecycle FSM
+> (`.claude/RFC_LIFECYCLE.md`), the sector legend and the clearance rule (`.claude/tasks/_index.md` §1,
+> §4). The decision list stays in `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
+
+## 1. The epic
+
+Extract the engine and the binding, with the scene language, into one library: **moveby**, published as
+`@i7r/moveby` from this repository (decision 54).
+
+**The shape: reshape the copy first, package last.**
+- **Stage 0** makes the copy build and test on its own (`moveby-bootstrap`).
+- **Stage A** keeps every frame byte-identical to interactive-resume at `663e262`. Row 1 builds the gate
+  that proves it.
+- **Stage B** moves objects and signs to world `x`, `y`, `z` (decisions 18–20, 30, 34–36), and gives the
+  camera its side and height offsets on the route (decisions 25–27).
+- **Stage C** adds the scene language and its `scene.wasm`.
+- **Stage D** adds the road file, the build command and the package. Then the two consumers in
+  interactive-resume, `studio-preview` and `resume-on-moveby`, switch to the package.
+
+Two rows are outside this repository: ride's many-export change (`~/works/ride`), and the two consumers.
+
+## 2. The board
+
+`Prio` orders this epic only (0 = first). `OQ` lists the Open Questions that block T3. Each one is a row in
+`10-decisions.md`, and a card on the Decision Queue (https://claude.ai/artifact/LXBAhm3hJMU1hm1SQxJWHd).
+
+| RFC | Status | Prio | Phase | Writes | Depends-on | OQ (blocks T3) |
+|-----|--------|------|-------|--------|-----------|----------------|
+| moveby-bootstrap | proposed | 0 | — (K=2) | **tooling, no engine sector:** root `package.json` (bun workspace, `bun@1.3.10`) + `bun.lock`; `packages/engine-binding/tsconfig.json`; root `bunfig.toml` (`.glsl` as text); the GL spy copied to `packages/engine-binding/tests/` and made green again (red at `663e262`: 4 pass, 10 fail) | — | **None** — ready for T3 |
+| lib-baseline-gate | **accepted** | 1 | — (K=2) | **test files only, no engine sector:** `packages/wasm-engine/tests/baseline_test.rs` (new) + `tests/fixtures/{home,track}.bin` (copies) + `tests/fixtures/baseline/*.txt` (golden digests) | — | **None** — T3 ✓ 2026-11-28; begins when Tiger says so |
+| lib-core-and-layers | proposed | 2 | — (K=4) | projection, scenery, text, vram-buffer, caller — `engine.rs` → new `core.rs` + `road_layer.rs` + `field_layer.rs` + `scenery_layer.rs` + `text_layer.rs`; `macros.rs` (`$layer` arg); `tests/` field paths. Byte-identical, no bless. | lib-baseline-gate · moveby-bootstrap | **None** (decision 31) — ready for T3 |
+| lib-tagged-track | **accepted** | 3 | — (K=3) | decode, caller — `config_wire.rs` (v5 `[tag][ver][len][payload]` sections, ascending), `WIRE_SECTION`/`WIRE_ROUTE`; migrates the test fixture copies (the resume's two files stay v4 in interactive-resume, decision 54); 2 messages for the binding's table. Same frames, no bless. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
+| lib-layer-composer | proposed | 4 | — (K=4) | caller, vram-buffer, texture — new `engine-binding/src/scene.ts` (`createScene` + 6 factories incl. `backdrop()` (decision 32), fixed slots, listed ⇔ declared; the frame keeps the depth clear), `Engine.layers()` getter, passes disable their attribs, `scenary.ts`→`scenery.ts`, `MovebyError` + per-layer messages (incl. `SCENE_VALUE`); GL-spy golden (the two app callers switch in interactive-resume's consumer RFCs, decision 54) | lib-core-and-layers · lib-tagged-track | **None** (decisions 32, 33) — ready for T3 |
+| lib-world-objects | proposed | 5 | — (K=3) | scenery, text, projection — a value-driven **placed object/label** path beside the road-frame path (world basis, `cz`-only cull, one shared `cz` sort, shared `emit_card` tail), SCENERY/TEXT section v2; Rust `set_values` only (JS entry = F1, later); yaw clockwise (decision 34); the `SCENE_VALUE` check (decision 36). Road-frame path byte-identical, no bless. | lib-core-and-layers | **None** (decisions 34–36) — ready for T3 |
+| lib-route-camera | **accepted** | 6 | — (K=2) | projection, caller — two camera offsets in `Core` (`camera_x` = 0, `camera_y` = `CAMERA_HEIGHT` by default) + `set_camera_offset(x, y)`; eye = `C(s) + N(s)·x + (0, y, 0)` at `s = position`, forward = `T(s)` (decisions 25–27); integrator removed (velocity/paused). The apps change when they switch (decision 54). Defaults = today's camera: **no bless**. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
+| scene-grammar | proposed | 7 | — (K=4) | **no engine sector:** `packages/moveby-scene` (decision 54): Langium `Moveby` grammar importing ride's rules, checks (`SCENE_CAMERA/KIND/ASSET/PROPERTY/NAME/POSITION`), lowering to plain ride, `track.d.ts` + STATE section + SCENERY/TEXT v2 placed entries | ext: ride grammar (read only) · lib-world-objects (record shape) | **None** (decisions 38–41, 54) — ready for T3 |
+| scene-handoff-spike | **accepted** | 8 | — (K=2) | **no engine sector:** `.claude/research/scene-handoff-spike/` (hand-written `.wat` modules + page + harness) + `.claude/research/scene-handoff-spike-<date>.md`. Measures per-property calls vs one batch vs shared memory, and imported vs in-module `sin`. | — | **None** — T3 ✓ 2026-11-28. F1 was chosen before it ran (decision 42): keep, narrow or drop is Tiger's call |
+| scene-wasm-handoff | proposed | 9 | — (K=4) | scenery, text, caller — compile lowered ride → `scene.wasm` (one export per lowered fn); `loadTrack(trackBytes, sceneBytes)` + `SCENE_EXPORT`; `createScene<SceneState>` + `scene.draw(state)` + `STATE_FIELD`; `seek(state.position)` + `set_camera_offset`; F1 = (2): `fill` + one copy (decision 42); `SCENE_VALUE` | lib-world-objects · lib-route-camera · lib-layer-composer · scene-grammar · scene-handoff-spike · ext: ride-many-exports | OQ1 who writes `fill` (rec.: ride's backend; grows `ride-many-exports`) |
+| road-file | proposed | 10 | — (K=4) | decode, sample-table — `road.schema.json` + reader (7 codes) + the Rust encoder as build-only WASM (G2, decision 44); ROUTE section v2 (form 1 points as numbers, form 2 segments → `TrackSegment` + the shared vertical smoothing); change lists → `LaneSpan`/`FieldSpan`; one-time extraction of the 2 committed roads (same frames, no bless) | lib-tagged-track | **None** (decisions 44, 45) — ready for T3 |
+| moveby-build | proposed | 11 | — (K=3) | **no engine sector:** the `moveby build <scene.moveby> <road.json> <atlas file> [--out] [--watch]` command (scene + road required, decision 28; the atlas file, decision 46) + a pure `build()` core, beside the scene compiler; diagnostics `file:line:col CODE message`, exit 1/2, atomic writes, `fs.watch` + 50 ms debounce | scene-grammar · scene-wasm-handoff · road-file | OQ1 the third input file: its name, and when it is needed (rec.: `atlas.json`; only with assets, signs or field tiles) |
+| lib-package | proposed | 13 | — (K=4) | **packaging, no engine sector** (comments only, Phase 3): `@i7r/moveby`, from this repository (decision 54) — prebuilt core `.wasm` (M1), shaders inlined, compiled JS + `.d.ts`, `bin: moveby`, no React, atlas by URL; smoke projects (Vite + plain HTML) from the packed tarball; stops at `npm publish --dry-run` | lib-layer-composer · scene-wasm-handoff · moveby-build | OQ1 how the package gets ride (rec.: bundle ride into the `moveby` command) |
+| *external:* ride-many-exports | *outside this repository (`~/works/ride`)* | — | — | — (no write here) | — | grows by `fill` if `scene-wasm-handoff` OQ1 = (a) |
+| *external:* the consumers — `studio-preview` (12), `resume-on-moveby` (14) | *`~/works/interactive-resume`, its own board* | — | — | — (no write here) | lib-package | — |
+
+## 3. Dependency picture
+
+```
+ STAGE 0   0 moveby-bootstrap (the copy builds and tests here; the GL spy green again)
+
+ STAGE A   1 lib-baseline-gate ─► 2 lib-core-and-layers (also 0) ─┬─► 3 lib-tagged-track ─► 4 lib-layer-composer (also 2)
+ STAGE B                                                         ├─► 5 lib-world-objects
+                                                                 └─► 6 lib-route-camera
+
+ STAGE C   5 ─► 7 scene-grammar ◄── ext: ride grammar (read only)
+           8 scene-handoff-spike (no deps; measurement only)
+           4, 5, 6, 7, 8 + ext: ride-many-exports ─► 9 scene-wasm-handoff
+
+ STAGE D   3 ─► 10 road-file
+           7, 9, 10 ─► 11 moveby-build
+           4, 9, 11 ─► 13 lib-package ─► interactive-resume: 12 studio-preview, 14 resume-on-moveby
+```
+
+**Accepted (T3, Tiger 2026-11-28):** rows 1 `lib-baseline-gate`, 3 `lib-tagged-track`, 6 `lib-route-camera`,
+8 `scene-handoff-spike`. Rows 1 and 8 begin (T4) when Tiger says so. Decision 54 took the app steps out of
+rows 3 and 6, so Tiger confirms that their T3 holds.
+
+**Ready for T3 (no Open Question):** rows 0 `moveby-bootstrap`, 2 `lib-core-and-layers`, 4
+`lib-layer-composer`, 5 `lib-world-objects`, 7 `scene-grammar`, 10 `road-file`.
+
+**Waiting for an answer:** row 9 `scene-wasm-handoff` (Q24, who writes `fill`), row 11 `moveby-build` (Q23,
+the third file's name), row 13 `lib-package` (Q25, how the package gets ride), row 8's purpose (Q26).
+
+## 4. Collisions, drift and unowned work
+
+**Collisions with interactive-resume's feature board: none.** The two repositories share no files
+(decision 54). The history (LC1–LC3, waiver LW1) stays in interactive-resume's
+`.claude/tasks/_library-extraction.md`.
+
+**Drift, accepted with decision 54.** Engine and binding fixes that land in interactive-resume after
+`663e262` are not in this copy. Known: `project-in-shader` (in progress); the in-review rows
+`roadside-objects`, `adjustable-lanes`, `scenery-object-rotation`, `object-far-cull`; LC2's text port. A fix
+that matters is ported here by its own row, or dropped.
+
+**Work with no row yet:**
+- `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it
+  belongs here.
+- The library-side cleanup after the resume switches: the road-frame object and label paths, the springs,
+  `expr.rs`'s evaluator and parser, `decode.rs`, ROUTE v1, `seek`, `update` and `time`. Until decision 54,
+  `resume-on-moveby` Decision 7 deleted them.
