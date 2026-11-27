@@ -192,7 +192,7 @@ the content, independent of the goldens:
 
 | Option | Cost | Verdict |
 |---|---|---|
-| **Digest per frame and part (chosen)** | about 0.8 MB of text (4 400 lines of about 180 characters) | a failure names the frame and the part |
+| **Digest per frame and part (chosen)** | about 1.2 MB of text (5 306 lines of about 230 characters) | a failure names the frame and the part |
 | Full value dumps committed | about 20 MB of binary | too large for the repo |
 | One digest for the whole run | a few bytes | a failure says "something changed" only |
 | A tolerance (for example 1e-6) | none | lets a real change pass. Stage A promises the same bits. |
@@ -204,7 +204,8 @@ the content, independent of the goldens:
 
 ### Phase 1 — the harness and the goldens
 
-1. Copy the two app `.bin` files to `tests/fixtures/`. Add a test that checks the copies decode.
+1. Copy the two app `.bin` files to `tests/fixtures/`. Every golden test decodes and builds from the
+   copies, and fails if it cannot.
 2. Write `baseline_test.rs`: the FNV-1a digest, the three-part script, the frame reader, the golden
    compare, `BASELINE_BLESS`, and `BASELINE_DUMP`.
 3. Choose the three dwell positions per track from its decoded config. Write them as named constants
@@ -218,9 +219,9 @@ the content, independent of the goldens:
 
 ### Phase 2 — prove that the gate can fail
 
-1. Add `baseline_detects_a_moved_object`: build `track.bin`'s config with one object's `s` moved by
-   0.01 m, re-encode it with `config_wire::encode`, run script A, and assert that at least one frame's
-   scenery digest differs from the golden.
+1. Add `baseline_detects_a_moved_object`. First the control: re-encode `track.bin` with nothing changed,
+   and require every part of the forward ride to match. Then move one static object's `s` by 0.01 m,
+   re-encode, and require that the `scenery` part differs and no other part does.
 2. Add `baseline_detects_a_changed_aspect`: run one frame at aspect 16/9 + 1e-6. Assert that the camera
    digest differs.
 3. Record in the test file's header which RFCs may bless and why (only Stage B and later, by name).
@@ -269,6 +270,11 @@ the content, independent of the goldens:
 
 ## Constraints
 
+- **What a later RFC may change in the gate.** Only how the file reaches the engine: a field path, or a
+  call that an RFC removes. `lib-core-and-layers` moves `vbuf`, `field_vbuf`, `scenery_vbuf`, `text_vbuf`
+  and `scenery_triggers`, which two tests read. `lib-route-camera` removes `set_paused` and
+  `set_velocity`, which `step` calls. The positions the script visits, the values a frame records,
+  `digest`, the guards and the golden files stay. A review of those RFCs checks this.
 - **Capture the baseline before the first edit** (`feedback_capture_output_baseline_before_first_edit.md`).
   Phase 1 must land before `lib-core-and-layers` touches `src/`.
 - **Guard the external invariant, not self-consistency**
@@ -283,21 +289,20 @@ the content, independent of the goldens:
 
 ## Sub-tasks
 
-**ST1 — the digest.**
+**ST1 — the digest.** FNV-1a, 64-bit, over each list's length and then its raw 32-bit words. It is stable
+across Rust releases, unlike `DefaultHasher`. One part can hold more than one list.
 
 ```rust
-// FNV-1a, 64-bit. Stable across Rust releases, unlike DefaultHasher.
-fn fnv1a(values: &[f32]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in (values.len() as u64).to_le_bytes() {
-        h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    for v in values {
-        for b in v.to_bits().to_le_bytes() {
-            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+fn digest(lists: &[Vec<u32>]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for list in lists {
+        let length = (list.len() as u64).to_le_bytes();
+        let words = list.iter().flat_map(|word| word.to_le_bytes());
+        for byte in length.into_iter().chain(words) {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
-    h
+    hash
 }
 ```
 
@@ -305,9 +310,9 @@ fn fnv1a(values: &[f32]) -> u64 {
 `seek(s)`, `set_aspect(a)`, `update(1.0 / 60.0)`. Then the four `fill_*_buffer` calls, then the reads in
 the table above.
 
-**ST3 — the golden compare.** Parse the golden file into `Vec<FrameDigests>`. Compare in order. On the
-first difference, print `track aspect frame part expected actual`, write the dump if `BASELINE_DUMP=1`,
-and fail.
+**ST3 — the golden compare.** Compare line by line while the replay runs. On the first different line,
+name the track, aspect, frame, segment and `s`, then the first different `part=…` token. Write the dump if
+`BASELINE_DUMP=1`, and fail. With no golden file, fail. Only `BASELINE_BLESS=1` writes one.
 
 ---
 

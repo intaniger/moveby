@@ -24,6 +24,11 @@
 //! lib-route-camera, road-file, scene-wasm-handoff and lib-package each say "no bless". So a red gate is
 //! a defect until an RFC says otherwise.
 //!
+//! **What a later RFC may change here.** Only how this file reaches the engine: a field path
+//! (`lib-core-and-layers` moves the fields two tests read), or a call that an RFC removes
+//! (`lib-route-camera` removes `set_paused` and `set_velocity`). The positions the script visits, the
+//! values a frame records, `digest`, the guards and the golden files stay.
+//!
 //! On a failure, `BASELINE_DUMP=1` writes that frame's values to `target/baseline-dump/`.
 //!
 //! The digests are exact `f32` bits. `sin`, `cos` and `exp` come from the platform's math library, so
