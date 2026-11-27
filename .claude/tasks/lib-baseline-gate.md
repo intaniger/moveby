@@ -254,8 +254,9 @@ the content, independent of the goldens:
 - **The JS side.** The GL call sequence of the passes is not in this gate. `lib-layer-composer` pins it
   with the existing GL-spy test style (`apps/studio/tests/webgl-buffer-upload.test.mts`).
 - **Pixels.** The gate stops at the engine's outputs. The shaders do not change in Stage A.
-- **Stage B equality.** `lib-world-objects` changes outputs on purpose (`lib-route-camera` does not: its defaults are today's camera). Each one
-  states its own gate and blesses the goldens in its own commit.
+- **Stage B equality.** No RFC on the board changes the road-frame output today: `lib-world-objects` and
+  `lib-route-camera` both say "no bless". An RFC that does change an output states its own gate, and
+  blesses the goldens in its own commit.
 - **The MOCK demo track.** The existing tests already pin it.
 
 ---
@@ -316,12 +317,24 @@ and fail.
 `cargo test --test baseline_test`: 4 passed in both flavors, unblessed, 16 s. Full suite: 318 passed,
 0 failed, in both flavors. Clippy names nothing in the new file.
 
+**Phase 2 (2026-11-28).** `cargo test --test baseline_test`: 6 passed in both flavors. Full suite:
+320 passed, 0 failed, in both flavors. Manual mutation: `NEAR_PLANE` 0.25 → 0.251 turned 4 tests red.
+Both golden tests named `road` at aspect 16/9, frame 0, and both can-fail tests failed at their control.
+The change was reverted, and `src/` has no change.
+
+**A finding for `lib-tagged-track`.** `encode(decode(track.bin))` is not byte-identical (22 139 bytes
+against 22 140). Every frame of the forward ride is identical. `home.bin` is byte-identical. So a
+byte compare is the wrong gate for a fixture migration, and this gate is the right one.
+
 **Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
 `approved` needs every one passed.
 
 - **D1 (Phase 1).** In script A, `seek` moves from s = 775 to s = 780. Object 45 has s = 791 and
   `at` = −15. Which call arms it, `seek` or `update`? Is the stamped clock from before or after
   `time += dt`?
+- **D2 (Phase 2).** `baseline_detects_a_moved_object` first runs the re-encoded track with nothing
+  moved. Delete that control. Name one way the test could then pass although the gate cannot see the
+  move.
 
 ---
 

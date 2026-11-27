@@ -18,6 +18,12 @@
 //! disarms them all, and the dwell starts them at zero.
 //!
 //! Rewrite the goldens ("bless"): `BASELINE_BLESS=1 cargo test --test baseline_test`.
+//!
+//! **Who may bless.** Only an RFC that changes the output by design, in its own commit. No RFC on the
+//! board does (2026-11-28): lib-core-and-layers, lib-tagged-track, lib-layer-composer, lib-world-objects,
+//! lib-route-camera, road-file, scene-wasm-handoff and lib-package each say "no bless". So a red gate is
+//! a defect until an RFC says otherwise.
+//!
 //! On a failure, `BASELINE_DUMP=1` writes that frame's values to `target/baseline-dump/`.
 //!
 //! The digests are exact `f32` bits. `sin`, `cos` and `exp` come from the platform's math library, so
@@ -31,7 +37,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use wasm_engine::{Driver, Engine, EngineConfig, EngineTestExt, SceneryObject, decode_config};
+use wasm_engine::{
+    Driver, Engine, EngineConfig, EngineTestExt, SceneryObject, decode_config, encode_config,
+};
 
 /// One track the gate rides. `bin` is a byte copy of an interactive-resume file at `663e262`.
 struct Ride {
@@ -238,7 +246,8 @@ fn lists<'a>(parts: &'a [Part], name: &str) -> &'a [Vec<u32>] {
     &found.expect("every frame has this part").lists
 }
 
-/// The four GL store sizes. The binding reads them once, and builds a pass only when its size is not 0.
+/// The four GL store sizes. The binding reads them once. It builds the field, scenery and text passes
+/// only when their size is not 0.
 fn stores(engine: &Engine) -> Part {
     let sizes = [
         engine.max_draw_bytes(),
@@ -509,8 +518,9 @@ fn reused_buffers_equal_their_allocating_twins() {
     }
 }
 
-/// A dwell is there to watch time-driven animations from their start. This holds only because of the
-/// Rewind frame. The golden replay cannot show it: oscillators move in the first track dwell either way.
+/// A dwell is there to watch time-driven animations from their start. The Rewind frame makes that true
+/// whatever ran before it. The golden replay cannot show it: without the rewind, oscillators still move
+/// in the first track dwell.
 #[test]
 fn every_dwell_starts_its_time_animations_at_zero() {
     for ride in [&HOME, &TRACK] {
@@ -554,4 +564,94 @@ fn every_dwell_starts_its_time_animations_at_zero() {
             previous = segment;
         }
     }
+}
+
+// ── The gate can fail ────────────────────────────────────────────────────────
+//
+// The two tests below change one input and require a difference. Each first runs the unchanged input as
+// a control, so a stale golden cannot make them pass. A bless rewrites the golden files while tests run
+// in parallel, so under `BASELINE_BLESS=1` they do nothing.
+
+/// The golden lines of a run of `steps` at one aspect.
+fn lines_of(bin: &[u8], aspect: f32, steps: &[(Segment, f32)]) -> Vec<String> {
+    let mut lines = Vec::with_capacity(steps.len());
+    replay(bin, aspect, steps, |index, _, _, parts| {
+        lines.push(golden_line(aspect, index, parts));
+    });
+    lines
+}
+
+/// The names of the parts that differ anywhere between two runs of golden lines.
+fn differing_parts<'a>(golden: &'a [String], run: &[String]) -> BTreeSet<&'a str> {
+    assert_eq!(golden.len(), run.len(), "the runs have different lengths");
+    let mut names = BTreeSet::new();
+    for (was, now) in golden.iter().zip(run) {
+        assert_eq!(was.split(' ').count(), now.split(' ').count(), "{now}");
+        let changed = was.split(' ').zip(now.split(' ')).filter(|(a, b)| a != b);
+        names.extend(changed.filter_map(|(a, _)| a.split('=').next()));
+    }
+    names
+}
+
+#[test]
+fn baseline_detects_a_moved_object() {
+    if is_on("BASELINE_BLESS") {
+        return;
+    }
+    let mut config = decode_config(TRACK.bin).expect("the fixture decodes");
+    let length = open(TRACK.bin).track_length();
+    let mut steps = script(&config, length, TRACK.dwells);
+    steps.retain(|step| step.0 == Segment::Forward);
+    // The forward ride at the first aspect is the first block of the golden file.
+    let golden = read_golden(&golden_path(TRACK.name)).1;
+    let golden = &golden[..steps.len()];
+
+    // Control: re-encoding gives different bytes, so it must be shown to give the same frames.
+    let unmoved = encode_config(&config).expect("the config encodes");
+    assert_eq!(
+        differing_parts(golden, &lines_of(&unmoved, ASPECTS[0], &steps)),
+        BTreeSet::new(),
+        "re-encoding alone changed the frames"
+    );
+
+    // Move one object that nothing animates by 1 cm.
+    let objects = &mut config
+        .scenery
+        .as_mut()
+        .expect("track.bin has scenery")
+        .objects;
+    let index = objects
+        .iter()
+        .position(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none())
+        .expect("track.bin has a static object");
+    let before = objects[index].s;
+    objects[index].s += 0.01;
+    let moved = encode_config(&config).expect("the moved config encodes");
+    let read_back = decode_config(&moved).expect("the moved bytes decode");
+    let after = read_back.scenery.expect("scenery survives").objects[index].s;
+    assert_ne!(before, after, "the wire format lost the 1 cm move");
+
+    assert_eq!(
+        differing_parts(golden, &lines_of(&moved, ASPECTS[0], &steps)),
+        BTreeSet::from(["scenery"]),
+        "a moved object must change the scenery part and no other"
+    );
+}
+
+#[test]
+fn baseline_detects_a_changed_aspect() {
+    if is_on("BASELINE_BLESS") {
+        return;
+    }
+    let golden = read_golden(&golden_path(TRACK.name)).1;
+    let golden = &golden[..1];
+    let first = [(Segment::Forward, 0.0)];
+
+    let same = lines_of(TRACK.bin, ASPECTS[0], &first);
+    assert_eq!(differing_parts(golden, &same), BTreeSet::new(), "control");
+
+    let wider = ASPECTS[0] + 1e-6;
+    assert_ne!(wider, ASPECTS[0], "the step is below f32 precision");
+    let changed = lines_of(TRACK.bin, wider, &first);
+    assert!(differing_parts(golden, &changed).contains("camera"));
 }

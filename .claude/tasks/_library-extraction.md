@@ -35,7 +35,7 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 | RFC | Status | Prio | Phase | Writes | Depends-on | OQ (blocks T3) |
 |-----|--------|------|-------|--------|-----------|----------------|
 | moveby-bootstrap | proposed | 0 | — (K=2) | **tooling, no engine sector:** root `package.json` (bun workspace, `bun@1.3.10`) + `bun.lock`; `packages/engine-binding/tsconfig.json`; root `bunfig.toml` (`.glsl` as text); the GL spy copied to `packages/engine-binding/tests/` and made green again (red at `663e262`: 4 pass, 10 fail) | — | **None** — ready for T3 |
-| lib-baseline-gate | **in-progress:2** | 1 | 2 of 2 | **test files only, no engine sector:** `packages/wasm-engine/tests/baseline_test.rs` (new) + `tests/fixtures/{home,track}.bin` (copies) + `tests/fixtures/baseline/*.txt` (golden digests) | — | **None** — T3 ✓ · T4 ✓ · Phase 1 T5 ✓ (test; question deferred, D1) 2026-11-28 |
+| lib-baseline-gate | **implemented** | 1 | 2 of 2 | **test files only, no engine sector:** `packages/wasm-engine/tests/baseline_test.rs` (new) + `tests/fixtures/{home,track}.bin` (copies) + `tests/fixtures/baseline/*.txt` (golden digests) | — | **None** — built 2026-11-28, both phases test-gated; questions D1, D2 owed (§5). Review (T8) waits for Tiger |
 | lib-core-and-layers | proposed | 2 | — (K=4) | projection, scenery, text, vram-buffer, caller — `engine.rs` → new `core.rs` + `road_layer.rs` + `field_layer.rs` + `scenery_layer.rs` + `text_layer.rs`; `macros.rs` (`$layer` arg); `tests/` field paths. Byte-identical, no bless. | lib-baseline-gate · moveby-bootstrap | **None** (decision 31) — ready for T3 |
 | lib-tagged-track | **accepted** | 3 | — (K=3) | decode, caller — `config_wire.rs` (v5 `[tag][ver][len][payload]` sections, ascending), `WIRE_SECTION`/`WIRE_ROUTE`; migrates the test fixture copies (the resume's two files stay v4 in interactive-resume, decision 54); 2 messages for the binding's table. Same frames, no bless. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
 | lib-layer-composer | proposed | 4 | — (K=4) | caller, vram-buffer, texture — new `engine-binding/src/scene.ts` (`createScene` + 6 factories incl. `backdrop()` (decision 32), fixed slots, listed ⇔ declared; the frame keeps the depth clear), `Engine.layers()` getter, passes disable their attribs, `scenary.ts`→`scenery.ts`, `MovebyError` + per-layer messages (incl. `SCENE_VALUE`); GL-spy golden (the two app callers switch in interactive-resume's consumer RFCs, decision 54) | lib-core-and-layers · lib-tagged-track | **None** (decisions 32, 33) — ready for T3 |
@@ -76,7 +76,7 @@ rows 3 and 6, so Tiger confirms that their T3 holds.
 `lib-layer-composer`, 5 `lib-world-objects`, 7 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13
 `lib-package`.
 
-**Begun (T4, Tiger 2026-11-28):** row 1 `lib-baseline-gate`, on branch `rfc/lib-baseline-gate`. Tiger
+**Implemented (2026-11-28):** row 1 `lib-baseline-gate`, on branch `rfc/lib-baseline-gate`. Tiger
 ordered every phase built without a stop. Each phase advances on its test gate, and its comprehension
 question goes into the debt `D` (§5). `approved` needs `D = ∅`.
 
@@ -108,4 +108,5 @@ Questions that Tiger deferred. Each RFC holds the full text. `approved` needs th
 | # | RFC | Phase | About |
 |---|-----|-------|-------|
 | D1 | lib-baseline-gate | 1 | which call arms a time animation, and with which clock |
+| D2 | lib-baseline-gate | 2 | what the moved-object test's control protects against |
 
