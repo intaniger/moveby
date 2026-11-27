@@ -204,7 +204,6 @@ The existing readers do not change. Only the frame around them changes.
 - **Byte-identical frames** (`lib-baseline-gate`): only the file bytes change.
 - **Error codes cross the seam as codes** (`feedback_wasm_seam_error_codes.md`); the studio owns the
   messages until `lib-layer-composer` moves them.
-- **LC1** (`_library-extraction.md` §4) parks this RFC until Tiger rules.
 
 ---
 

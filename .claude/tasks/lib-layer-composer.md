@@ -242,7 +242,6 @@ defaults (decision 33).
 - **Each pass restores the GL state it changes** (Foundations §7).
 - **Run the real gates:** `tsc --noEmit` and eslint, not only `bun test`
   (`feedback_scoped_commit_in_shared_tree.md`).
-- **LC1** (`_library-extraction.md` §4) parks this RFC until Tiger rules.
 
 ---
 
