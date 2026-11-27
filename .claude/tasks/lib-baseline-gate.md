@@ -12,7 +12,7 @@ The moveby epic reshapes the engine in place before it moves anything (`_library
 step must keep every frame exactly the same. Today no test proves that over real content. This RFC adds
 one test file. It drives the engine through a fixed script over the two committed tracks, `home.bin` and
 `track.bin`. It records a digest of every value the render passes read, for every frame. It compares each
-later run against those digests, bit for bit. The cost: about 0.8 MB of committed digest text, and one
+later run against those digests, bit for bit. The cost: about 1.2 MB of committed digest text, and one
 rule. A step may rewrite the digests ("bless") only when its own RFC says that its output changes by
 design.
 
@@ -106,10 +106,12 @@ The test reads exactly what the binding reads (`webgl.ts:99-194` and the five pa
 | road extras | `dash_anchor` | the dash phase uniform |
 | backdrop | `horizon_ndc_y`, `sky_parallax` | the ground/sky split and the cloud offset |
 | state | `position`, `time` | proves the script itself replayed the same way |
+| stores | the four `max_*_draw_bytes`, frame 0 of each aspect only | the binding sizes each GL store from them, and builds a pass only when the size is not 0 |
 
 The `fill_*` call comes first because the range getters read the caches that a fill writes. The
-allocating twin then gives the content. An existing test pins that the two are equal
-(`fill_vertex_buffer`'s contract, `test_ext.rs:122-125`).
+allocating twin then gives the content. The GPU gets the reused buffer, not the twin. Older tests pin
+that the two are equal for road, scenery and text. None pinned the field. So this file pins all four,
+on every frame of both forward rides (`reused_buffers_equal_their_allocating_twins`).
 
 ### The script
 
@@ -118,19 +120,32 @@ allocating twin then gives the content. An existing test pins that the two are e
     for each aspect in [16/9, 9/16]:                        landscape desktop · portrait phone
       fresh engine from the bytes
       A  forward ride   s = 0, 5, 10, … , track_length       dt = 1/60 per frame
-      B  dwell          at 3 fixed s values, 180 frames each  time advances, position holds
+      B  three dwells   one rewind frame at s = 0, then one position held
       C  back scrub     s = track_length, … , 0 in 50 m steps reconcile_time_triggers on the way back
       each frame:  set_paused(false) · set_velocity(0) · seek(s) · set_aspect(a) · update(1/60)
                    then read every part above
 ```
 
 - **A** covers every window along both routes, and every position-driven animation.
-- **B** lets time-driven springs and the `t` track run to the end (Design §7c). For each track, Phase 1
-  picks the three `s` values from its decoded config: positions of time-armed objects where they exist.
+- **B** lets time-driven springs and the `t` track run from zero to their end (Design §7c).
 - **C** covers `seek` backwards, which re-derives the arm store (`engine.rs:405-408`).
 
-At 5 m steps the script has about 1 100 frames per track and aspect (A about 500, B 540, C about 50).
-That is about 4 400 frames in all.
+**Why B needs a rewind.** A arms every time-driven animation. `seek` keeps the clock of an animation that
+stays armed (`engine.rs:965-971`). So a dwell after A could show animations that already finished. The
+rewind to s = 0 disarms them all, because every arm point (`s + at`) of both tracks is past 0.
+
+**How long a dwell holds.** The longest duration of a time-driven animation armed there, plus 60 frames,
+and never less than 180 frames (3 s). One shape sweep of `track.bin` takes 8.6 s, so 180 frames alone
+would stop in the middle of it.
+
+| Track | Dwell s | Frames | What runs there |
+|---|---|---|---|
+| `track.bin` | 156 | 240 | objects 8, 10: springs of 3 s and 2 s, and oscillation |
+| `track.bin` | 777 | 576 | objects 45, 46: a 0.3 s spring, sweeps of 1.7 s and 8.6 s. No oscillator in view |
+| `track.bin` | 2244 | 180 | objects 188, 192: springs of 1.5 s and 1 s. No oscillator ahead |
+| `home.bin` | 0, 5, 10 | 180 each | no time spring exists. Objects 3 and 4 oscillate at s = 14.99 and 15 |
+
+The script has 2 278 frames for `home.bin` and 3 028 for `track.bin`: 5 306 in all.
 
 ### The digest and the golden file
 
@@ -138,15 +153,19 @@ That is about 4 400 frames in all.
   its output may change between Rust releases.
 - The input is `f32::to_bits` of each value, in buffer order, plus the buffer length. Two buffers with
   the same values in a different order give different digests.
-- One golden file per track: `tests/fixtures/baseline/home.txt` and `track.txt`. One line per frame:
+- One golden file per track: `tests/fixtures/baseline/home.txt` and `track.txt`. Its `#` header names the
+machine and the compiler that recorded it. One line per frame:
 
 ```
-  # aspect  frame  part=len:digest …
-  1.7778  0412  road=1920:9f3a…  field=640:…  fieldRanges=6:…  sceneryV=…  text=…  camera=…  backdrop=…  state=…
+  aspect frame  part=values:digest …
+  1.7778 0412   road=…  field=…  fieldRanges=…  scenery=…  text=…  camera=…  backdrop=…  state=…
 ```
 
-- On a failure, the test names the first frame and the first part that differ. It does not stop at a
-  hash only. With `BASELINE_DUMP=1` it also writes that frame's full values to `target/baseline-dump/`.
+- On a failure, the test names the first frame and the first part that differ, and both platforms. With
+  `BASELINE_DUMP=1` it also writes that frame's full values to `target/baseline-dump/`.
+- **The digests belong to one platform.** `sin`, `cos` and `exp` come from the platform's math library.
+  The goldens were recorded on macOS arm64 with rustc 1.94.0. Another platform or toolchain can differ
+  with no engine change. This was not tried.
 
 ### The inputs
 
@@ -163,7 +182,11 @@ the content, independent of the goldens:
 - In script A, at least one frame of `track.bin` has text vertices, and at least one frame of each track
   has scenery and field vertices.
 - The road buffer is non-empty on every frame of script A where `s < track_length`.
-- The golden file has exactly the expected number of lines.
+- The scenery digest changes inside every dwell.
+- On the first frame of every dwell, each armed animation carries that frame's clock
+  (`every_dwell_starts_its_time_animations_at_zero`). The golden replay alone cannot show this: with the
+  rewind removed it still passes, because oscillators move in the first dwell.
+- The golden file has exactly as many lines as the script has frames.
 
 ### Options considered
 
@@ -212,17 +235,17 @@ the content, independent of the goldens:
 
 ### Functional
 
-- [ ] The test replays one fixed call sequence per track and aspect, and gives the same digests on every
+- [x] The test replays one fixed call sequence per track and aspect, and gives the same digests on every
       run.
-- [ ] It records every value that `SceneRenderer.render` and the five passes read from the engine.
-- [ ] It fails on any single-bit change in any recorded value, and names the frame and the part.
-- [ ] It runs in both build flavors: default (studio) and `--no-default-features` (core).
+- [x] It records every value that `SceneRenderer.render` and the five passes read from the engine.
+- [x] It fails on any single-bit change in any recorded value, and names the frame and the part.
+- [x] It runs in both build flavors: default (studio) and `--no-default-features` (core).
 
 ### Non-functional
 
-- [ ] No new crate dependency.
-- [ ] No change to any file under `src/`.
-- [ ] Debug-mode run time below 60 s on Tiger's machine.
+- [x] No new crate dependency.
+- [x] No change to any file under `src/`.
+- [x] Debug-mode run time below 60 s on Tiger's machine (16 s).
 
 ---
 
@@ -284,6 +307,21 @@ the table above.
 **ST3 — the golden compare.** Parse the golden file into `Vec<FrameDigests>`. Compare in order. On the
 first difference, print `track aspect frame part expected actual`, write the dump if `BASELINE_DUMP=1`,
 and fail.
+
+---
+
+## Build notes
+
+**Phase 1 (2026-11-28).** Goldens blessed once, in the default flavor, with `src/` unchanged.
+`cargo test --test baseline_test`: 4 passed in both flavors, unblessed, 16 s. Full suite: 318 passed,
+0 failed, in both flavors. Clippy names nothing in the new file.
+
+**Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
+`approved` needs every one passed.
+
+- **D1 (Phase 1).** In script A, `seek` moves from s = 775 to s = 780. Object 45 has s = 791 and
+  `at` = −15. Which call arms it, `seek` or `update`? Is the stamped clock from before or after
+  `time += dt`?
 
 ---
 
