@@ -772,10 +772,18 @@ fn shape_expr_rejects_at_the_decode_boundary() {
         EngineConfig::decode(&parse(&with_expr("((s"))).is_err(),
         "unbalanced"
     );
-    let too_many = format!("1{}", "+1".repeat(32)); // 65 tokens — one past the cap
+    // One `1`, then `+1` pairs: an odd token count. `pairs` pairs make the first odd count past the cap.
+    let pairs = wasm_engine::expr::MAX_TOKENS.div_ceil(2);
+    let too_many = format!("1{}", "+1".repeat(pairs));
     assert!(
         EngineConfig::decode(&parse(&with_expr(&too_many))).is_err(),
         "token cap"
+    );
+    // The control: one pair less is inside the cap, so the rejection above is the cap and not the shape.
+    let within = format!("1{}", "+1".repeat(pairs - 1));
+    assert!(
+        EngineConfig::decode(&parse(&with_expr(&within))).is_ok(),
+        "one pair under the cap decodes"
     );
     assert!(
         EngineConfig::decode(&parse(&with_expr("s/1000"))).is_ok(),
