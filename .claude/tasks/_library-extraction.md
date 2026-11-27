@@ -43,11 +43,11 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 | lib-route-camera | **accepted** | 6 | — (K=2) | projection, caller — two camera offsets in `Core` (`camera_x` = 0, `camera_y` = `CAMERA_HEIGHT` by default) + `set_camera_offset(x, y)`; eye = `C(s) + N(s)·x + (0, y, 0)` at `s = position`, forward = `T(s)` (decisions 25–27); integrator removed (velocity/paused). The apps change when they switch (decision 54). Defaults = today's camera: **no bless**. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
 | scene-grammar | proposed | 7 | — (K=4) | **no engine sector:** `packages/moveby-scene` (decision 54): Langium `Moveby` grammar importing ride's rules, checks (`SCENE_CAMERA/KIND/ASSET/PROPERTY/NAME/POSITION`), lowering to plain ride, `track.d.ts` + STATE section + SCENERY/TEXT v2 placed entries | ext: ride grammar (read only) · lib-world-objects (record shape) | **None** (decisions 38–41, 54) — ready for T3 |
 | scene-handoff-spike | **accepted** | 8 | — (K=2) | **no engine sector:** `.claude/research/scene-handoff-spike/` (hand-written `.wat` modules + page + harness) + `.claude/research/scene-handoff-spike-<date>.md`. Measures per-property calls vs one batch vs shared memory, and imported vs in-module `sin`. | — | **None** — T3 ✓ 2026-11-28. F1 was chosen before it ran (decision 42): keep, narrow or drop is Tiger's call |
-| scene-wasm-handoff | proposed | 9 | — (K=4) | scenery, text, caller — compile lowered ride → `scene.wasm` (one export per lowered fn); `loadTrack(trackBytes, sceneBytes)` + `SCENE_EXPORT`; `createScene<SceneState>` + `scene.draw(state)` + `STATE_FIELD`; `seek(state.position)` + `set_camera_offset`; F1 = (2): `fill` + one copy (decision 42); `SCENE_VALUE` | lib-world-objects · lib-route-camera · lib-layer-composer · scene-grammar · scene-handoff-spike · ext: ride-many-exports | OQ1 who writes `fill` (rec.: ride's backend; grows `ride-many-exports`) |
+| scene-wasm-handoff | proposed | 9 | — (K=4) | scenery, text, caller — compile lowered ride → `scene.wasm` (one export per lowered fn); `loadTrack(trackBytes, sceneBytes)` + `SCENE_EXPORT`; `createScene<SceneState>` + `scene.draw(state)` + `STATE_FIELD`; `seek(state.position)` + `set_camera_offset`; F1 = (2): `fill` + one copy (decision 42); `SCENE_VALUE` | lib-world-objects · lib-route-camera · lib-layer-composer · scene-grammar · scene-handoff-spike · ext: ride-many-exports | **None** (decision 57) — ready for T3 |
 | road-file | proposed | 10 | — (K=4) | decode, sample-table — `road.schema.json` + reader (7 codes) + the Rust encoder as build-only WASM (G2, decision 44); ROUTE section v2 (form 1 points as numbers, form 2 segments → `TrackSegment` + the shared vertical smoothing); change lists → `LaneSpan`/`FieldSpan`; one-time extraction of the 2 committed roads (same frames, no bless) | lib-tagged-track | **None** (decisions 44, 45) — ready for T3 |
 | moveby-build | proposed | 11 | — (K=3) | **no engine sector:** the `moveby build <scene.moveby> <road.json> [atlas.json] [--out] [--watch]` command (scene + road required, decision 28; `atlas.json` only when used, decisions 46, 55) + a pure `build()` core, beside the scene compiler; diagnostics `file:line:col CODE message`, exit 1/2, atomic writes, `fs.watch` + 50 ms debounce | scene-grammar · scene-wasm-handoff · road-file | **None** (decision 55) — ready for T3 |
 | lib-package | proposed | 13 | — (K=4) | **packaging, no engine sector** (comments only, Phase 3): `@i7r/moveby`, from this repository (decision 54) — prebuilt core `.wasm` (M1), shaders inlined, compiled JS + `.d.ts`, `bin: moveby`, no React, atlas by URL, ride's compiler bundled into `bin: moveby` (decision 56); smoke projects (Vite + plain HTML) from the packed tarball; stops at `npm publish --dry-run` | lib-layer-composer · scene-wasm-handoff · moveby-build | **None** (decision 56) — ready for T3 |
-| *external:* ride-many-exports | *outside this repository (`~/works/ride`)* | — | — | — (no write here) | — | grows by `fill` if `scene-wasm-handoff` OQ1 = (a) |
+| *external:* ride-many-exports | *outside this repository (`~/works/ride`)* | — | — | — (no write here) | — | also emits `fill` (decision 57) |
 | *external:* the consumers — `studio-preview` (12), `resume-on-moveby` (14) | *`~/works/interactive-resume`, its own board* | — | — | — (no write here) | lib-package | — |
 
 ## 3. Dependency picture
@@ -73,9 +73,11 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 rows 3 and 6, so Tiger confirms that their T3 holds.
 
 **Ready for T3 (no Open Question):** rows 0 `moveby-bootstrap`, 2 `lib-core-and-layers`, 4
-`lib-layer-composer`, 5 `lib-world-objects`, 7 `scene-grammar`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
+`lib-layer-composer`, 5 `lib-world-objects`, 7 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13
+`lib-package`.
 
-**Waiting for an answer:** row 9 `scene-wasm-handoff` (Q24, who writes `fill`), and row 8's purpose (Q26).
+**Waiting for an answer:** row 8's purpose (Q26). Row 9 also waits for `ride-many-exports`, outside this
+repository.
 
 ## 4. Collisions, drift and unowned work
 

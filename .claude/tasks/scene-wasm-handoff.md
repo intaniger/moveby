@@ -48,7 +48,7 @@ not cover, so a page must load only a `scene.wasm` that the build made.
 **What ride must give first.** ride's `wasm-backend` RFC (`proposed` on ride's board, uncommitted in
 `~/works/ride`) compiles a program to one export, `main(s, t, …)`. A scene needs one export per lowered
 function, with the state fields as parameters in order. That change is `ride-many-exports`, an external
-row on `_library-extraction.md`. This RFC does not start before ride ships it.
+row on `_library-extraction.md`. It also emits `fill` (decision 57). This RFC does not start before ride ships it.
 
 **The weaker check.** The browser checks that `scene.wasm` is valid WebAssembly. ride's two proofs (no
 recursion, total functions) run in ride's compiler, not on the module
@@ -64,7 +64,7 @@ cost claim comes from the spike's protocol, not from this RFC.
 ## Decision
 
 1. **Compile.** The scene compiler calls ride's many-export backend on the lowered text, with the export
-   list = every lowered name, and the parameters = the STATE fields in order.
+   list = every lowered name, the parameters = the STATE fields in order, and `fill` (decision 57).
 2. **`loadTrack(trackBytes, sceneBytes)`** builds the engine from the track, then compiles and
    instantiates `scene.wasm`. It checks that every function named by the assets, the placed entries and the
    camera exists, with one `f32` parameter per STATE field and one `f32` result. A mismatch gives `SCENE_EXPORT`.
@@ -75,8 +75,8 @@ cost claim comes from the spike's protocol, not from this RFC.
    TypeScript type already rejects them in page code, and a runtime check would allocate each frame.
 4. **The hand-off is F1 = (2)** (decision 42). `scene.wasm` exports `fill(<state fields>)`. It calls each
    lowered function and writes the results, in the track's order, into its own memory. The library then
-   copies that block into the engine's value store with one `TypedArray.set`. Who writes `fill` is Open
-   Question 1.
+   copies that block into the engine's value store with one `TypedArray.set`. ride's WebAssembly backend
+   emits `fill` beside the per-function exports (decision 57).
 5. **The library keeps no reference to the record.** It copies the numbers it needs, then returns.
 6. **A track with no STATE section** keeps the Stage A form, `scene.draw()`, with the host moving the
    road-frame objects by `seek` and `update`. This form exists only until `resume-on-moveby`.
@@ -169,15 +169,7 @@ cost claim comes from the spike's protocol, not from this RFC.
 
 ## Open Questions
 
-1. **Who writes `fill`?** F1 = (2) needs a `fill` export that calls every lowered function and writes the
-   results into `scene.wasm`'s memory. ride's language has no memory writes, so a code generator must add
-   it. (a) ride's wasm backend emits `fill` beside the per-function exports. (b) moveby's build adds
-   `fill` to the module that ride makes, with a WebAssembly rewrite tool. (c) moveby's build writes a
-   second small module that imports `scene.wasm`'s functions and exports `fill`. **Recommendation:** (a).
-   The export list and the parameters are already `ride-many-exports`' job, and `fill` is one more
-   generated export in the same place. The cost: the external row `ride-many-exports` grows, and that
-   work is in `~/works/ride`, outside this repository. (b) adds a build tool. (c) adds a third file to
-   load, against decision 43.
+*None.* ride's WebAssembly backend emits `fill` (decision 57).
 
 ---
 
