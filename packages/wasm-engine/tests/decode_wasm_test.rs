@@ -867,3 +867,16 @@ fn engine_new_accepts_a_parametric_shape() {
         "the parametric pair builds end-to-end"
     );
 }
+
+/// A track built from a JS object reports its layers like a track from a file (lib-layer-composer).
+#[wasm_bindgen_test]
+fn js_object_track_reports_its_layers() {
+    let layers = |json: &str| Engine::new(parse(json)).expect("builds").layers();
+    assert_eq!(
+        layers(r#"{ "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@" }"#),
+        [1]
+    );
+    let with_lanes = r#"{ "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+        "laneSpans": [{ "start": 0.0, "end": 100.0, "laneCount": 2 }] }"#;
+    assert_eq!(layers(with_lanes), [1, 2]);
+}

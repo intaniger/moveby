@@ -20,6 +20,9 @@ pub struct RoadLayer {
     /// densest-window sweep every frame tanked dev FPS). Sizes both `vbuf` (above) and the GL store
     /// (`max_draw_bytes`), so neither reallocates nor overflows.
     pub(crate) max_floats: usize,
+    /// Did the track declare lane spans? `from_parts` bakes the spans into the samples and drops them, so
+    /// this is the one trace of the declaration (`Engine::layers`).
+    pub(crate) declares_lanes: bool,
 }
 
 impl RoadLayer {
@@ -30,6 +33,7 @@ impl RoadLayer {
         RoadLayer {
             vbuf: Vec::with_capacity(max_floats),
             max_floats,
+            declares_lanes: false, // set by `from_parts`, which holds the spans
         }
     }
 

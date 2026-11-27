@@ -50,8 +50,17 @@ export const BYTES_AT_CAP_STRIDE5 = 16383 * 80
 // draw contract. `maxFieldBytes` 0 ⇒ road-only baseline (no field program); > 0 ⇒ the field pass runs.
 // `maxSceneryBytes` 0 ⇒ no scenery program is compiled (the gate); > 0 ⇒ the scenery program is built
 // and the pass runs once an atlas is registered (engine-scenery-objects.v1 ST3 / Appendix A).
-export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0) {
+export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0, lanes = false) {
   return {
+    // The track's section tags, from the same sizes as the stores below, so the two cannot disagree.
+    layers: () =>
+      new Uint8Array([
+        1, // ROUTE
+        ...(lanes ? [2] : []),
+        ...(maxFieldBytes > 0 ? [3] : []),
+        ...(maxSceneryBytes > 0 ? [4] : []),
+        ...(maxTextBytes > 0 ? [5] : []),
+      ]),
     update: () => {}, // render() calls engine.update(dt); the GL-spy pins only upload+draw, so a no-op stands in
     set_aspect: () => {}, // render() reports the live canvas aspect; the GL-spy pins upload+draw, so a no-op stands in
     depth_bounds: () => new Float32Array([100, 1]),

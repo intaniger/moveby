@@ -5,7 +5,7 @@
 //! leaves live in geometry.rs, the construction schema + validators in contract.rs, the test-only API in
 //! test_ext.rs.
 
-use crate::config_wire;
+use crate::config_wire::{self, SectionTag};
 use crate::consts::SEGMENT_LENGTH;
 use crate::contract::{
     AtlasGrid, FieldSpan, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
@@ -167,6 +167,25 @@ impl Engine {
             cfg.scenery,
             cfg.text,
         )
+    }
+
+    /// The layers this track declares, as the track file's section tags, ascending: 1 ROUTE (always),
+    /// 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT. A track built from a JS object answers the same way. The
+    /// binding compares this list with the layers a page lists.
+    pub fn layers(&self) -> Vec<u8> {
+        let optional = [
+            (SectionTag::Lanes, self.road.declares_lanes),
+            (SectionTag::Field, self.field.is_some()),
+            (SectionTag::Scenery, self.scenery.is_some()),
+            (SectionTag::Text, self.text.is_some()),
+        ];
+        let declared = optional
+            .into_iter()
+            .filter_map(|(tag, declared)| declared.then_some(tag));
+        std::iter::once(SectionTag::Route)
+            .chain(declared)
+            .map(|tag| tag as u8)
+            .collect()
     }
 
     /// Total HORIZONTAL arc length of the loaded track (metres) — the upper bound of any field
@@ -405,6 +424,7 @@ impl Engine {
         validate_field_atlas_cells(&field_spans, fields_atlas)
             .map_err(|e| JsError::new(e.code()))?;
         let mut engine = Engine::from_core(core, field_spans, fields_atlas); // the road and the field
+        engine.road.declares_lanes = !lane_spans.is_empty();
         engine.scenery = scenery;
         engine.text = text;
         Ok(engine)

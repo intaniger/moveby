@@ -75,9 +75,9 @@ pub const WIRE_VERSION: u8 = 5;
 const SECTION_VERSION: u8 = 1;
 
 /// What a section holds. The discriminant is the tag byte on the wire. Tag 0 is never valid; 6 (STATE)
-/// and 7 (SCENE) are reserved.
+/// and 7 (SCENE) are reserved. `Engine::layers` reports a loaded track with the same tags.
 #[derive(Clone, Copy)]
-enum SectionTag {
+pub(crate) enum SectionTag {
     Route = 1,
     Lanes = 2,
     Field = 3,

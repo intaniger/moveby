@@ -6,6 +6,9 @@
 //   frame  every call of one frame, in order
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
+import {
+  type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
+} from '@repo/engine-binding/scene'
 import { SceneRenderer } from '@repo/engine-binding/webgl'
 import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from '../src/passes'
 import { FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES, makeFakeEngine } from './fake-engine.mts'
@@ -17,35 +20,189 @@ function makeCanvas() {
   // The sizes already match, so a frame does not resize.
   const canvas = { width: 800, height: 600, clientWidth: 800, clientHeight: 600 } as Record<string, unknown>
   const spy = makeRecordingGl(canvas)
-  canvas.getContext = () => spy.gl
-  return { canvas: canvas as unknown as HTMLCanvasElement, spy }
+  const contexts: unknown[][] = [] // the arguments of every getContext call
+  canvas.getContext = (...args: unknown[]) => {
+    contexts.push(args)
+    return spy.gl
+  }
+  return { canvas: canvas as unknown as HTMLCanvasElement, spy, contexts }
 }
 
-/// A scene with every layer, its images registered, ready to draw one frame.
-function fullScene() {
-  const { canvas, spy } = makeCanvas()
-  const engine = makeFakeEngine(FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES) as never
-  const renderer = new SceneRenderer(canvas, engine)
+const engineWithEverything = () => makeFakeEngine(FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES) as never
+
+/// Every layer, with the resume's two colours: the renderer as copied had them built in.
+const everyLayer = (): Layer[] => [
+  backdrop({ ground: [0.6, 0.584, 0.165], sky: [0.53, 0.81, 0.98] }),
+  road(),
+  field({ atlas: image('field-atlas'), textures: { 0: image('field-tile-0') } }),
+  sky(),
+  scenery({ atlas: image('scenery-atlas') }),
+  text({ atlas: image('text-atlas') }),
+]
+
+/// Today's renderer with every image registered: what the golden was recorded from.
+function copiedRenderer(canvas: HTMLCanvasElement): () => void {
+  const renderer = new SceneRenderer(canvas, engineWithEverything())
   renderer.setFieldTexture(0, image('field-tile-0'))
   renderer.setFieldAtlas(image('field-atlas'))
   renderer.setSceneryAtlas(image('scenery-atlas'))
   renderer.setTextAtlas(image('text-atlas'))
-  return { spy, draw: () => renderer.render(1000) }
+  return () => renderer.render(1000)
 }
 
-function record() {
-  const { spy, draw } = fullScene()
+/// The GL calls of setting a scene up and drawing one frame.
+function record(build: (canvas: HTMLCanvasElement) => () => void) {
+  const { canvas, spy } = makeCanvas()
+  const draw = build(canvas)
   const setupCalls = spy.calls.length
   draw()
   const lines = spy.render()
   return { setup: lines.slice(0, setupCalls).sort(), frame: lines.slice(setupCalls) }
 }
 
+const composed = (layers: Layer[], engine = engineWithEverything()) => (canvas: HTMLCanvasElement) => {
+  const scene = createScene(canvas, engine, layers)
+  return () => scene.draw()
+}
+
+const golden = () => JSON.parse(readFileSync(GOLDEN, 'utf8')) as { setup: string[]; frame: string[] }
+
 describe('GL golden: every layer', () => {
-  it('sets up and draws one frame with exactly the recorded calls', () => {
-    const now = record()
+  it('the renderer as copied sets up and draws one frame with exactly the recorded calls', () => {
+    const now = record(copiedRenderer)
     if (process.env.GL_GOLDEN_BLESS) writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
-    expect(now).toEqual(JSON.parse(readFileSync(GOLDEN, 'utf8')))
+    expect(now).toEqual(golden())
+  })
+
+  const [ground, roadLayer, fieldLayer, skyLayer, sceneryLayer, textLayer] = everyLayer() as [
+    Layer, Layer, Layer, Layer, Layer, Layer,
+  ]
+  const orders: Array<[string, Layer[]]> = [
+    ['in draw order', everyLayer()],
+    ['reversed', everyLayer().reverse()],
+    ['shuffled', [sceneryLayer, ground, textLayer, fieldLayer, roadLayer, skyLayer]],
+  ]
+  for (const [name, layers] of orders) {
+    it(`a scene listing every layer ${name} makes the same calls`, () => {
+      expect(record(composed(layers))).toEqual(golden())
+    })
+  }
+})
+
+/// The shader pair of every program a frame switches to, in order.
+const programsOf = (frame: string[]) =>
+  frame.filter((line) => line.startsWith('useProgram(')).map((line) => line.slice(19, -2))
+const callsOf = (frame: string[], name: string) => frame.filter((line) => line.startsWith(`${name}(`))
+
+describe('a scene with layers left out', () => {
+  const sceneryOnly = () => makeFakeEngine(0, SCENERY_MAX_BYTES, 0) as never // sections: ROUTE, SCENERY
+
+  it('draws only its layers, in the library order', () => {
+    const layers = [scenery({ atlas: image('scenery-atlas') }), backdrop(), road()]
+    const { frame } = record(composed(layers, sceneryOnly()))
+    expect(programsOf(frame)).toEqual(['road.vert+road.frag', 'scenery.vert+scenery.frag'])
+    // The backdrop's neutral defaults: black ground, then white sky above the horizon.
+    expect(callsOf(frame, 'clearColor')).toEqual(['clearColor(0, 0, 0, 1)', 'clearColor(1, 1, 1, 1)'])
+  })
+
+  it('without backdrop() clears depth every frame and never the colour', () => {
+    const { frame } = record(composed([road()], makeFakeEngine(0) as never))
+    expect(callsOf(frame, 'clear')).toEqual(['clear(256)']) // DEPTH_BUFFER_BIT alone
+    expect(callsOf(frame, 'clearColor')).toEqual([])
+    expect(callsOf(frame, 'scissor')).toEqual([])
+  })
+
+  it('draws sky() above the horizon without a backdrop()', () => {
+    const { frame } = record(composed([road(), sky()], makeFakeEngine(0) as never))
+    expect(programsOf(frame)).toEqual(['road.vert+road.frag', 'sky.vert+sky.frag'])
+    expect(callsOf(frame, 'scissor')).toEqual(['scissor(0, 306, 800, 294)'])
+    expect(callsOf(frame, 'clearColor')).toEqual([])
+  })
+
+  it('without road() draws no road, on a track with no lanes', () => {
+    const { frame } = record(composed([scenery({ atlas: image('scenery-atlas') })], sceneryOnly()))
+    expect(programsOf(frame)).toEqual(['scenery.vert+scenery.frag'])
+  })
+})
+
+describe('the scene and the page', () => {
+  it('asks for an opaque canvas', () => {
+    const { canvas, contexts } = makeCanvas()
+    createScene(canvas, engineWithEverything(), everyLayer())
+    expect(contexts).toEqual([['webgl', { alpha: false }]])
+  })
+
+  it('draws without moving the engine', () => {
+    const { canvas } = makeCanvas()
+    const fake = makeFakeEngine(FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES)
+    const called: string[] = []
+    const watched = Object.fromEntries(
+      Object.entries(fake).map(([name, method]) => [
+        name,
+        (...args: unknown[]) => {
+          called.push(name)
+          return (method as (...a: unknown[]) => unknown)(...args)
+        },
+      ]),
+    )
+    const scene = createScene(canvas, watched as never, everyLayer())
+    called.length = 0
+    scene.draw()
+    expect(called).toContain('set_aspect')
+    expect(called).not.toContain('update') // the page moves the engine (seek, update), the scene never does
+  })
+})
+
+/// The code createScene throws, and how many contexts it asked the canvas for.
+function rejection(engine: unknown, layers: Layer[]) {
+  const { canvas, contexts } = makeCanvas()
+  try {
+    createScene(canvas, engine as never, layers)
+  } catch (error) {
+    if (!(error instanceof MovebyError)) throw error
+    return { code: error.code, contexts: contexts.length }
+  }
+  return { code: undefined, contexts: contexts.length }
+}
+
+describe('createScene rejects a list before it touches the canvas', () => {
+  const rejects = (code: string) => ({ code, contexts: 0 })
+  const atlas = image('an-atlas')
+
+  it('a declared section with no listed layer', () => {
+    expect(rejection(makeFakeEngine(FIELD_MAX_BYTES), [road()])).toEqual(rejects('LAYER_UNLISTED'))
+    // LANES belongs to road(): a track with lanes needs it.
+    expect(rejection(makeFakeEngine(0, 0, 0, true), [sky()])).toEqual(rejects('LAYER_UNLISTED'))
+    const newer = { ...makeFakeEngine(0), layers: () => new Uint8Array([1, 9]) }
+    expect(rejection(newer, [road()])).toEqual(rejects('LAYER_UNLISTED'))
+  })
+
+  it('a listed layer with no declared section', () => {
+    for (const layer of [field({ atlas }), scenery({ atlas }), text({ atlas })]) {
+      expect(rejection(makeFakeEngine(0), [road(), layer])).toEqual(rejects('LAYER_MISSING'))
+    }
+  })
+
+  it('a layer listed twice', () => {
+    expect(rejection(makeFakeEngine(0), [road(), road()])).toEqual(rejects('LAYER_DUPLICATE'))
+  })
+
+  it('a layer without its image', () => {
+    const none = undefined as unknown as TexImageSource
+    const ground = makeFakeEngine(FIELD_MAX_BYTES)
+    expect(rejection(ground, [field({})])).toEqual(rejects('FIELD_IMAGE_MISSING'))
+    expect(rejection(ground, [field({ textures: {} })])).toEqual(rejects('FIELD_IMAGE_MISSING'))
+    expect(rejection(makeFakeEngine(0, SCENERY_MAX_BYTES), [scenery({ atlas: none })])).toEqual(
+      rejects('SCENERY_IMAGE_MISSING'),
+    )
+    expect(rejection(makeFakeEngine(0, 0, TEXT_MAX_BYTES), [text({ atlas: none })])).toEqual(
+      rejects('TEXT_IMAGE_MISSING'),
+    )
+  })
+
+  it('a canvas that gives no WebGL context', () => {
+    const canvas = { getContext: () => null } as unknown as HTMLCanvasElement
+    expect(() => createScene(canvas, makeFakeEngine(0) as never, [road()])).toThrow(/no WebGL context/)
   })
 })
 
@@ -57,7 +214,8 @@ afterEach(() => {
 })
 
 function enabledAfterEachPass(): Record<string, number[]> {
-  const { spy, draw } = fullScene()
+  const { canvas, spy } = makeCanvas()
+  const scene = createScene(canvas, engineWithEverything(), everyLayer())
   const after: Record<string, number[]> = {}
   for (const [kind, pass] of Object.entries(PASSES)) {
     const prototype = pass.prototype as unknown as { draw: (...args: unknown[]) => void }
@@ -67,7 +225,7 @@ function enabledAfterEachPass(): Record<string, number[]> {
       after[kind] = [...spy.enabledArrays].sort((a, b) => a - b)
     }
   }
-  draw()
+  scene.draw()
   return after
 }
 

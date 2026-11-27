@@ -171,14 +171,27 @@ enabled set is {0, 1, 2, 3, 4, 5, 6, 7}.
 1. Add `layers()` to `Engine` (both flavors). It returns the section tags.
 2. Add `packages/engine-binding/src/scene.ts`: `createScene`, the six factories, the slot sort, the
    listed ⇔ declared check, and `scene.draw()`.
-3. Keep `SceneRenderer` as a thin wrapper over `createScene` with all layers, until Phase 4 moves the
-   callers.
+3. Keep `SceneRenderer` unchanged until Phase 4. It is the reference that recorded the golden.
+   (Changed in Phase 2: a wrapper over `createScene` cannot work. `SceneRenderer` registers its images
+   after construction, and Decision 4 removes that path. No caller in this repository needs the wrapper.)
 4. **Test gate (objective):** the GL golden matches for the full list in three list orders. A subset
    list draws only its passes. `LAYER_UNLISTED` and `LAYER_MISSING` each have a test. A list without `backdrop()` clears depth and not
    colour (GL spy).
    `lib-baseline-gate` is green with no bless.
-5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:2`.
+5. **Comprehension gate (deferred by Tiger's order, D13):** "The track's sections are {1, 4}. The page
+   lists `[road(), field({ atlas })]`. Which code does `createScene` throw, why that one and not the other,
+   and has the canvas been asked for a context?"
+
+**Built (2026-11-28). Rules the plan did not state:**
+
+- **Images.** `scenery()` and `text()` need `atlas`. `field()` needs `atlas` or `textures`, because the
+  engine does not say which of the two a track uses. Each gives its own `*_IMAGE_MISSING` code.
+- **Two more codes.** `LAYER_DUPLICATE` (a layer listed twice would replace itself silently) and
+  `WEBGL_UNSUPPORTED`.
+- **No numeric slot sort (ST1).** The scene has one named member for each layer. `draw()` calls them in the
+  fixed order, one line each.
+- **`MovebyError`** exists from this phase, in `src/errors.ts`, because the tests of this phase need it.
+- **All checks run before `getContext`.** A rejected list leaves no GL state behind.
 
 ### Phase 3 — a clean GL state
 

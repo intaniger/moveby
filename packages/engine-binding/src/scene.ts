@@ -1,0 +1,230 @@
+// scene.ts — one scene from a list of layers (decision 15). The page says WHICH layers; the library draws
+// them in its own order, whatever the order of the list.
+//
+//   const scene = createScene(canvas, engine, [backdrop({ … }), road(), sky(), scenery({ atlas })]);
+//   engine.seek(position);   // the page moves the engine
+//   scene.draw();            // the library draws one frame
+
+/// <reference path="./glsl.d.ts" />
+import type { Engine } from "@repo/wasm-engine";
+import { MovebyError } from "./errors";
+import { BackdropPass, type Rgb } from "./passes/backdrop";
+import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from "./passes";
+
+export { MovebyError } from "./errors";
+export type { Rgb } from "./passes/backdrop";
+
+// ── The layers ────────────────────────────────────────────────────────────────
+// A layer is a plain description: its kind and its inputs. Nothing happens until createScene.
+
+export type Layer =
+  | { kind: "backdrop"; ground: Rgb; sky: Rgb }
+  | { kind: "road" }
+  | { kind: "field"; atlas?: TexImageSource; textures?: Readonly<Record<number, TexImageSource>> }
+  | { kind: "sky" }
+  | { kind: "scenery"; atlas: TexImageSource }
+  | { kind: "text"; atlas: TexImageSource };
+
+type LayerKind = Layer["kind"];
+
+/// The ground colour below the horizon and the sky colour above it. Neutral when left out (decision 33).
+export function backdrop({
+  ground = [0, 0, 0],
+  sky: skyColor = [1, 1, 1],
+}: { ground?: Rgb; sky?: Rgb } = {}): Layer {
+  return { kind: "backdrop", ground, sky: skyColor };
+}
+
+/// The road surface along the route, with the track's lanes.
+export function road(): Layer {
+  return { kind: "road" };
+}
+
+/// The textured ground. `atlas` is the sheet for atlas-cell spans; `textures` holds one power-of-two tile
+/// for each `texture_id` of the other spans. At least one of the two is needed.
+export function field(inputs: {
+  atlas?: TexImageSource;
+  textures?: Readonly<Record<number, TexImageSource>>;
+}): Layer {
+  return { kind: "field", ...inputs };
+}
+
+/// The clouds above the horizon.
+export function sky(): Layer {
+  return { kind: "sky" };
+}
+
+/// The billboards beside the road, drawn from a sprite sheet.
+export function scenery({ atlas }: { atlas: TexImageSource }): Layer {
+  return { kind: "scenery", atlas };
+}
+
+/// The labels in the world, drawn from a glyph sheet.
+export function text({ atlas }: { atlas: TexImageSource }): Layer {
+  return { kind: "text", atlas };
+}
+
+// ── The checks ────────────────────────────────────────────────────────────────
+// All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
+
+export const SCENE_ERRORS: Record<string, string> = {
+  LAYER_DUPLICATE: "The scene lists the same layer twice.",
+  LAYER_UNLISTED: "The track declares a layer that the scene does not list.",
+  LAYER_MISSING: "The scene lists a layer that the track does not declare.",
+  WEBGL_UNSUPPORTED: "This browser gave no WebGL context for the canvas.",
+};
+
+function sceneError(code: string, detail: string): MovebyError {
+  return new MovebyError(code, `${SCENE_ERRORS[code]} (${detail})`);
+}
+
+type Listed = { [K in LayerKind]?: Extract<Layer, { kind: K }> };
+
+function listByKind(layers: readonly Layer[]): Listed {
+  const listed: Record<string, Layer> = {};
+  for (const layer of layers) {
+    if (listed[layer.kind]) throw sceneError("LAYER_DUPLICATE", `${layer.kind}()`);
+    listed[layer.kind] = layer;
+  }
+  return listed as Listed;
+}
+
+// The track file's section tags (config_wire.rs `SectionTag`), as `engine.layers()` reports them, and the
+// layer that draws each. Tag 1, ROUTE, belongs to the core: every track has it and it needs no layer.
+const ROUTE_TAG = 1;
+const SECTION_LAYER: Record<number, LayerKind> = { 2: "road", 3: "field", 4: "scenery", 5: "text" };
+
+/// Listed ⇔ declared. A track section with no listed layer, or a listed layer with no section, is an
+/// error. road() is never missing, because it draws the route with lanes or without; backdrop() and sky()
+/// have no section.
+function checkDeclared(listed: Listed, declared: Uint8Array): void {
+  for (const tag of declared) {
+    if (tag === ROUTE_TAG) continue;
+    const kind = SECTION_LAYER[tag];
+    if (!kind || !listed[kind]) {
+      throw sceneError("LAYER_UNLISTED", kind ? `list ${kind}()` : `unknown section ${tag}`);
+    }
+  }
+  for (const [tag, kind] of Object.entries(SECTION_LAYER)) {
+    if (kind !== "road" && listed[kind] && !declared.includes(Number(tag))) {
+      throw sceneError("LAYER_MISSING", `${kind}()`);
+    }
+  }
+}
+
+/// A layer that draws from an image must have it now: a pass that waits would draw nothing, silently.
+function checkImages(listed: Listed): void {
+  const { field: ground, scenery: sprites, text: labels } = listed;
+  if (ground && !ground.atlas && Object.keys(ground.textures ?? {}).length === 0) {
+    throw new MovebyError("FIELD_IMAGE_MISSING", "field() needs an atlas or textures.");
+  }
+  if (sprites && !sprites.atlas) {
+    throw new MovebyError("SCENERY_IMAGE_MISSING", "scenery() needs an atlas.");
+  }
+  if (labels && !labels.atlas) {
+    throw new MovebyError("TEXT_IMAGE_MISSING", "text() needs an atlas.");
+  }
+}
+
+// ── The scene ─────────────────────────────────────────────────────────────────
+
+export interface Scene {
+  /// Draw one frame from the engine's current state. The scene never moves the engine.
+  draw(): void;
+}
+
+class LayeredScene implements Scene {
+  private gl: WebGLRenderingContext;
+  private engine: Engine;
+  private backdrop: BackdropPass | null = null;
+  private road: RoadPass | null = null;
+  private field: FieldPass | null = null;
+  private sky: SkyPass | null = null;
+  private scenery: SceneryPass | null = null;
+  private text: TextPass | null = null;
+
+  constructor(gl: WebGLRenderingContext, engine: Engine, listed: Listed) {
+    this.gl = gl;
+    this.engine = engine;
+    if (listed.backdrop) {
+      this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
+    }
+    if (listed.road) this.road = new RoadPass(gl, engine);
+    if (listed.sky) this.sky = new SkyPass(gl);
+    if (listed.field) {
+      this.field = new FieldPass(gl, engine);
+      if (listed.field.atlas) this.field.setFieldAtlas(listed.field.atlas);
+      for (const [id, tile] of Object.entries(listed.field.textures ?? {})) {
+        this.field.setFieldTexture(Number(id), tile);
+      }
+    }
+    if (listed.scenery) {
+      this.scenery = new SceneryPass(gl, engine);
+      this.scenery.setSceneryAtlas(listed.scenery.atlas);
+    }
+    if (listed.text) {
+      this.text = new TextPass(gl, engine);
+      this.text.setTextAtlas(listed.text.atlas);
+    }
+  }
+
+  draw(): void {
+    const { gl, engine } = this;
+    const canvas = gl.canvas as HTMLCanvasElement;
+
+    // The canvas pixel size follows its CSS display size, or the picture is blurry or stretched.
+    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+    }
+    // The engine divides ndc_x by canvasW/canvasH, so a landscape canvas does not stretch the scene. It
+    // ignores a degenerate (0-height) ratio.
+    engine.set_aspect(canvas.width / canvas.height);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+
+    // The canvas row of the visible horizon, counted from the bottom: the highest point of the road ribbon
+    // in the visible window (ndc_y ∈ [-1, 1]). The backdrop and the sky layer both draw above it.
+    const horizonRow = Math.max(
+      0,
+      Math.min(canvas.height, Math.round(((engine.horizon_ndc_y() + 1) / 2) * canvas.height)),
+    );
+
+    // Depth is cleared every frame, whatever the layers are. The backdrop clears it together with the
+    // colour; with no backdrop the colour is not cleared, and the last frame stays where nothing draws.
+    if (this.backdrop) this.backdrop.clearToGround();
+    else gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    // Keep the nearest fragment of each pixel. LEQUAL, not LESS: text may sit at a billboard's depth.
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+
+    // THE ORDER is a correctness rule, and it is the library's, not the page's. Road and field are opaque
+    // and write depth. Scenery and text blend, so they need that depth and must come after the sky.
+    this.road?.draw();
+    this.field?.draw();
+    this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height);
+    this.sky?.draw(engine, horizonRow, canvas.width, canvas.height);
+    this.scenery?.draw();
+    this.text?.draw();
+  }
+}
+
+/// Build a scene that draws `engine`'s track on `canvas` with the listed layers.
+export function createScene(
+  canvas: HTMLCanvasElement,
+  engine: Engine,
+  layers: readonly Layer[],
+): Scene {
+  const listed = listByKind(layers);
+  checkDeclared(listed, engine.layers());
+  checkImages(listed);
+
+  // { alpha: false }: the canvas is opaque. With WebGL's default, the browser composites the canvas's own
+  // alpha channel, and a blended layer writes an alpha below 1 there: the page behind shows through.
+  // A canvas's context is fixed at its FIRST getContext call. A page that probes the canvas for WebGL
+  // support before this must pass the same option.
+  const gl = canvas.getContext("webgl", { alpha: false });
+  if (!gl) throw sceneError("WEBGL_UNSUPPORTED", "getContext('webgl')");
+
+  return new LayeredScene(gl, engine, listed);
+}
