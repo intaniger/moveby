@@ -48,7 +48,8 @@ pub struct SceneryLayer {
 }
 
 /// The per-object `time`-driver arm-slots — one `Option<f32>` per animatable property (`None` = unarmed,
-/// `Some(τ)` = armed when the core's `time` was `τ`; Design §7b). Mirrors `SceneryAnimation`'s fields so `get`/`set`
+/// `Some(τ)` = armed when the core's `time` was `τ`; Design §7b). Mirrors `SceneryAnimation`'s
+/// fields so `get`/`set`
 /// stay a by-kind `match` (OQ4); `Default` (all `None`) is a distance-only / un-animated object's resting
 /// state — one scalar per armed property, NOT an `(x, v)` integrator. `pub` fields: the `tests/` idiom.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]

@@ -409,7 +409,7 @@ fn road_label_draw_range_carries_color_and_fill_is_byte_identical() {
         "the reused buffer holds the same float count"
     );
     assert_eq!(
-        &engine.text_vbuf[..n],
+        &engine.text.as_ref().unwrap().vbuf[..n],
         &reference[..],
         "zero-copy refill must be byte-identical to the pure emit (one shared emit_text_into)"
     );

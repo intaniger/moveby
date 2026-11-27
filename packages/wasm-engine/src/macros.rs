@@ -16,7 +16,7 @@
 /// The first argument is the layer the pass lives in. `required $layer` is a layer every engine has (the
 /// road). `optional $layer` is an `Option`: when it is absent, the getter is 0, the refill does nothing
 /// and the fill returns an empty view. `[…]` names the layer's range caches, which are cleared and
-/// refilled with the buffer. The arms without a layer serve the passes that are still fields of `Engine`.
+/// refilled with the buffer.
 macro_rules! zero_copy_pass {
     (required $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $max:ident, $emit:ident, $why:literal) => {
         #[wasm_bindgen]
@@ -74,34 +74,6 @@ macro_rules! zero_copy_pass {
                 layer.$emit(&self.core, &mut buf $(, &mut $ranges)*);
                 layer.$vbuf = buf;
                 $(layer.$ranges = $ranges;)*
-            }
-        }
-    };
-    ($getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $ranges:ident, $max:ident, $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
-        impl Engine {
-            pub fn $getter(&self) -> usize {
-                self.$max * 4
-            }
-            pub fn $fill(&mut self) -> js_sys::Float32Array {
-                self.$refill();
-                debug_assert!(
-                    self.$vbuf.len() <= self.$max,
-                    "zero-copy emit exceeded its store ({} > {}): {}",
-                    self.$vbuf.len(),
-                    self.$max,
-                    $why
-                );
-                unsafe { js_sys::Float32Array::view(&self.$vbuf) }
-            }
-            pub(crate) fn $refill(&mut self) {
-                let mut buf = std::mem::take(&mut self.$vbuf);
-                let mut ranges = std::mem::take(&mut self.$ranges);
-                buf.clear();
-                ranges.clear();
-                self.$emit(&mut buf, &mut ranges);
-                self.$vbuf = buf;
-                self.$ranges = ranges;
             }
         }
     };

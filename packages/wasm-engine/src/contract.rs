@@ -841,7 +841,8 @@ pub fn validate_scenery(
 //
 // Bitmap glyph billboards: a label is a row of textured glyph quads from a pre-baked BMFont atlas, in
 // one of two anchor frames (road / camera) + an optional fall modifier. The font table + labels cross
-// the serde boundary here; layout (string → local quads) runs once at construction in set_text (engine.rs).
+// the serde boundary here; layout (string → local quads) runs once at construction in
+// TextLayer::new (text_layer.rs).
 
 /// One glyph's atlas record — the BMFont `chars[]` entry transformed JS-side into the thin engine shape
 /// (UV rect already divided by scaleW/scaleH; v0 = atlas TOP, unflipped). `pub` fields: the `tests/`
@@ -897,7 +898,7 @@ pub struct RoadLabel {
 }
 
 /// The animatable text-label property SET (the `PropKind` twin for text's 4 props). Iterated by the T7
-/// validation, `set_text`'s boundary precompute, and the emit's resolve — a 5th prop is one variant + one
+/// validation, `TextLayer::new`'s boundary precompute, and the emit's resolve — a 5th prop is one variant + one
 /// field, never scattered. `HeightM` ≈ scenery `Scale`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TextPropKind {
@@ -929,7 +930,7 @@ pub struct TextAnimation {
 
 impl TextAnimation {
     /// This property's spring spec (`None` ⇒ not animated) — the by-kind read hook (the `SceneryAnimation::get`
-    /// twin), indexed by T7, `set_text`'s boundary fill, and the emit.
+    /// twin), indexed by T7, `TextLayer::new`'s boundary fill, and the emit.
     pub(crate) fn get(&self, kind: TextPropKind) -> &Option<PropertyAnimation> {
         match kind {
             TextPropKind::HeightM => &self.height_m,
@@ -939,7 +940,7 @@ impl TextAnimation {
         }
     }
 
-    /// Mutable by-kind hook (the `get` twin) — `set_text` fills each chain's precomputed `boundaries`
+    /// Mutable by-kind hook (the `get` twin) — `TextLayer::new` fills each chain's precomputed `boundaries`
     /// through it (P3), iterating `TextPropKind::ALL` rather than naming all 4 fields.
     pub(crate) fn get_mut(&mut self, kind: TextPropKind) -> &mut Option<PropertyAnimation> {
         match kind {
@@ -976,7 +977,7 @@ impl TextShape {
 }
 
 /// The `text` construction-config member (engine-text.v1 §4): the font table + the label list. Validated
-/// (T1–T8) + glyphs sorted at construction (`validate_text`), laid out + stored inert (`set_text`).
+/// (T1–T8) + glyphs sorted at construction (`validate_text`), laid out + stored inert (`TextLayer::new`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextConfig {
     pub font: FontConfig,
@@ -1250,7 +1251,7 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
     // T4–T8 per label, table order (road-only, 1.1.0). The first failure returns (atomic, §5).
     for label in &text.labels {
         // T4 — heightM ≥ 0 (0 is legal: "starts hidden", the O5 scale precedent), color in [0,1].
-        // engine.rs (`set_text`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
+        // text_layer.rs (`TextLayer::new`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
         // scaled by the RESOLVED heightM every frame — so 0 here is just an ordinary multiplier, same
         // as O5's scale: no division, no NaN trap, and (unlike the old ratio design) a 0-authored label
         // can still pop in once `animate.heightM` carries it away from 0.

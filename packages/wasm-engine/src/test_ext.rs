@@ -9,10 +9,11 @@
 use crate::consts::{MOCK_SEGMENTS, SEGMENT_LENGTH};
 use crate::contract::{
     AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells, validate_text,
+    validate_field_atlas_cells,
 };
 use crate::core::Core;
 use crate::scenery_layer::SceneryLayer;
+use crate::text_layer::TextLayer;
 use crate::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
     split_segments_at, validate_lanes,
@@ -143,10 +144,9 @@ impl EngineTestExt for Engine {
     /// `tests/`, off the JS surface.
     fn demo_with_text(text: TextConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let track_length = samples[samples.len() - 1].arc_length;
-        let validated = validate_text(text, track_length).map_err(|e| JsError::new(e.code()))?;
         let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
-        engine.set_text(validated);
+        let layer = TextLayer::new(&engine.core, text).map_err(|e| JsError::new(e.code()))?;
+        engine.text = Some(layer);
         Ok(engine)
     }
 
@@ -192,17 +192,19 @@ impl EngineTestExt for Engine {
     fn text_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
         let mut ranges = Vec::new();
-        self.emit_text_into(&mut buf, &mut ranges);
+        if let Some(text) = &self.text {
+            text.emit(&self.core, &mut buf, &mut ranges);
+        }
         buf
     }
 
-    /// Refill the reused `text_vbuf` (+ `text_ranges`); return the float count — the NATIVE `cargo test`
+    /// Refill the text layer’s `vbuf` (+ `ranges`); return the float count — the NATIVE `cargo test`
     /// entry to the production refill path (`fill_text_and_view` is wasm-only: it returns a `js_sys` type).
-    /// After it, `text_vbuf[..n]` is this frame's glyph geometry and `text_draw_ranges()` its per-label
+    /// After it, the layer's `vbuf[..n]` is this frame's glyph geometry and `text_draw_ranges()` its per-label
     /// buckets. The scenery `fill_scenery_buffer` twin; off the JS surface (production uses the view).
     fn fill_text_buffer(&mut self) -> usize {
         self.refill_text();
-        self.text_vbuf.len()
+        self.text.as_ref().map_or(0, |text| text.vbuf.len())
     }
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass

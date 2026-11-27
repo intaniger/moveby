@@ -292,7 +292,7 @@ pub struct GlyphQuad {
 }
 
 /// Lay out one label's string into local glyph quads (engine-text.v1 §1) — run ONCE at construction
-/// (`set_text`), deterministically (§13). Walk the string with a pen cursor in atlas px (pure `xadvance`
+/// (`TextLayer::new`), deterministically (§13). Walk the string with a pen cursor in atlas px (pure `xadvance`
 /// accumulation — no kerning table in this face), place each glyph's quad from its `GlyphRecord`, scale
 /// px → metre by `mpp` (the caller's per-label `height_m/lineHeight`, or `1/lineHeight` for a camera label).
 ///

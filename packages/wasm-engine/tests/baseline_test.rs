@@ -522,7 +522,12 @@ fn reused_buffers_equal_their_allocating_twins() {
                 twin("scenery"),
                 "scenery at s = {s}"
             );
-            assert_eq!(&bits(&engine.text_vbuf), twin("text"), "text at s = {s}");
+            assert_eq!(
+                // `home` has no text, so no text layer: its buffer is then the empty one.
+                &bits(engine.text.as_ref().map_or(&[], |text| &text.vbuf)),
+                twin("text"),
+                "text at s = {s}"
+            );
         }
     }
 }

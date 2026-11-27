@@ -1,7 +1,8 @@
 //! wasm-engine — Architecture B pseudo-3D road renderer (project in Rust, pass-through vertex shader).
 //! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
-//! by crate path. Every definition lives in a module below — the projection/emit core in engine.rs, the
-//! pure geometry leaves in geometry.rs, the construction contract + validators in contract.rs, the
+//! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
+//! file per layer, the pure geometry leaves in geometry.rs, the construction contract +
+//! validators in contract.rs, the
 //! test-only API in test_ext.rs.
 
 // ── Notation ──────────────────────────────────────────────────────────────────
@@ -65,6 +66,7 @@ mod road_layer;
 mod scenery_layer;
 mod spring;
 pub mod test_ext;
+mod text_layer;
 pub mod track;
 mod varint;
 pub mod vec;

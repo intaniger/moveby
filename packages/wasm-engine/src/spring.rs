@@ -103,7 +103,8 @@ fn active_segment(keyframes: &[Keyframe], drv: f32) -> Option<usize> {
 
 /// The precomputed per-boundary spring state `(bₖ, ḃₖ)` = (value, velocity `dy/du`) at each release `at_k` —
 /// the forward carry from the rest state `(from, 0)`. A PURE fn of the immutable spec, run ONCE at construction
-/// (`SceneryLayer::new`); `boundaries[k]` seeds segment `k`. Segment `k−1` (target `value_{k−1}`, launched from its
+/// (`SceneryLayer::new`); `boundaries[k]` seeds segment `k`. Segment `k−1` (target `value_{k−1}`,
+/// launched from its
 /// own boundary) is evaluated at its right end `du = (at_k − at_{k−1})/L` to seed segment `k`; because every
 /// segment shares one `L` (OQ3), the carried `dy/du` transfers with NO rescale. NO settle-snap here — the raw
 /// carry preserves the momentum (a snap at a mere zero-crossing would kill it); the per-frame snap is in
@@ -179,7 +180,8 @@ pub fn eval_chain(a: &PropertyAnimation, drv: f32) -> f32 {
 /// `from` before `at₀` and `value_{n-1}` after the last segment settles (≈ 6 `L`), so those two endpoints plus a
 /// dense sweep of the transient `[at₀, at_{n-1} + 6L]` bound the whole trajectory. A small ×1.02 covers the
 /// inter-sample gap (over-widening the cull is cheap — a few extra projected-then-culled objects; UNDER-widening
-/// silently drops a visible one). Called ONCE at `SceneryLayer::new`, AFTER the boundaries are filled (eval reads them).
+/// silently drops a visible one). Called ONCE at `SceneryLayer::new`, AFTER the boundaries are filled
+/// (eval reads them).
 pub fn s_reach(a: &PropertyAnimation, anchor: f32) -> f32 {
     let n = a.n as usize;
     // the two held-value endpoints (exact — no momentum there): rest `from`, and the final settled target.

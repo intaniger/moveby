@@ -94,14 +94,18 @@ allocates".
      ├── scenery: Option<SceneryLayer> (scenery_layer.rs)  config · triggers · vbuf · emit(&Core)
      └── text: Option<TextLayer> (text_layer.rs)    data · vbuf · ranges · emit(&Core)
 
-  construction:  from_parts ─► Core::new(route) ─► RoadLayer::new(&core, lanes)
-                                               ─► FieldLayer::new(&core, spans, atlas)?   (E1–E5)
-                                               ─► SceneryLayer::new(&core, cfg)?          (O1–O10)
-                                               ─► TextLayer::new(&core, cfg)?             (T1–T8)
+  construction (from_parts), in the order the checks run:
+     lanes (L-codes) ─► integrate ─► Core::new(samples, velocity)
+       ─► field spans (E1–E4)
+       ─► SceneryLayer::new(&core, config)?     (O-codes)
+       ─► TextLayer::new(&core, config)?        (T-codes)
+       ─► field atlas check (E5/E6)
+       ─► RoadLayer::new(&core) · FieldLayer::new(&core, spans, atlas) → Option
 ```
 
-The validation order stays the same as `from_parts` today: lanes before integration, then fields, then
-scenery, then text (`engine.rs:771-834`). An error keeps its code.
+The validation order stays the same as before the split. So a config with two faults reports the same
+code. An error keeps its code. The field checks are not in `FieldLayer::new`: E5/E6 runs after text, and it
+runs for an atlas that has no span. Lanes shape the sample table, so they run before the core exists.
 
 ---
 
@@ -189,15 +193,15 @@ Every phase has the same objective gate: `lib-baseline-gate` is green with **no 
 
 ### Functional
 
-- [ ] The five structs exist, one file each, each with its whole `impl`.
-- [ ] The JS surface of `Engine` is unchanged: the same names, signatures and order in the generated
-      `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`.
-- [ ] Every error code and its trigger are unchanged.
+- [x] The five structs exist, one file each, each with its whole `impl`.
+- [x] The JS surface of `Engine` is unchanged: the same names, signatures and order in the generated
+      `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`. One doc comment changed (`near_plane`).
+- [x] Every error code and its trigger are unchanged.
 
 ### Non-functional
 
-- [ ] `lib-baseline-gate` stays green with no bless, after every phase.
-- [ ] The shipped core `.wasm` size changes by less than 1 % (144 469 B raw today,
+- [x] `lib-baseline-gate` stays green with no bless, after every phase.
+- [x] The shipped core `.wasm` size changes by less than 1 % (144 469 B raw today,
       [technical/wasm-size.md](~/works/interactive-resume/docs/engine-library/technical/wasm-size.md)).
 
 ---
@@ -304,6 +308,15 @@ unchanged, core `.wasm` 145 422 bytes (+0.66 %), same clippy and wasm results. `
   `from_core`. The checks keep their order.
 - The time-trigger pair is `SceneryLayer::arm` and `SceneryLayer::reconcile`.
 
+**Phase 4 (2026-11-28).** `text_layer.rs`, and `from_parts` as the sequence in the Decision. Gate green: 322
+passed in both flavors, the goldens unchanged, core `.wasm` 145 524 bytes (+0.73 %), same clippy and wasm
+results. No layer file names another layer's type. The GL spy: 14 pass, and `tsc` is green.
+
+- `engine.rs` went from 1 791 lines to 419.
+- The gate's buffer test now reaches the text buffer through `Option`, because `home` has no text layer.
+- Two comments were wrong before this RFC, and still are (`text_layer.rs`): a label's quads are laid out at
+  `1 / lineHeight`, not at `height_m / lineHeight`; and a draw range holds 5 numbers, not 6 with a `group`.
+
 **Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
 `approved` needs every one passed.
 
@@ -313,6 +326,8 @@ unchanged, core `.wasm` 145 422 bytes (+0.66 %), same clippy and wasm results. `
   the function that decides, and say why `FieldLayer::new` cannot be that function.
 - **D7 (Phase 3).** A time animation is armed. The caller pauses, seeks back before the trigger, then calls
   `update`. What does the slot hold, and which two functions decide it?
+- **D8 (Phase 4).** A config has a bad scenery sprite and a font page with no width. Which code does the
+  constructor throw? Which line of `from_parts` would you move to get the other one?
 
 ---
 

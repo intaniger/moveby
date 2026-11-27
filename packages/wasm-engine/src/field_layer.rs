@@ -28,7 +28,7 @@ pub struct FieldLayer {
     /// position; empty before the first fill. Reused (cleared + refilled), never reallocated.
     pub ranges: Vec<u32>,
     /// v1.1 (scenery-atlas-cells) — ATLAS-CELL field draw buckets from the last `fill_field_*`: a flat
-    /// `[u0, v0, u1, v1, start_vertex, count]` per atlas-cell span (f32 — the `text_ranges` index-as-f32
+    /// `[u0, v0, u1, v1, start_vertex, count]` per atlas-cell span (f32 — the text draw ranges' index-as-f32
     /// idiom). The renderer sets `u_cellRect = [u0,v0,u1,v1]`, binds the field's OWN atlas, and fract-tiles.
     /// Empty for a file-only scene ⇒ byte-identical (the file `ranges` path is untouched).
     pub atlas_ranges: Vec<f32>,
@@ -135,7 +135,7 @@ impl FieldLayer {
 
         // ── ATLAS-CELL buckets (`sprite` set): one bucket per span, carrying its fields-atlas sub-rect
         // [u0,v0,u1,v1] (grid_cell_uv on `self.atlas` — the objects' UV twin, against its OWN grid
-        // rather than scenery's) + [start, count] as f32 (the `text_ranges` index-as-f32 idiom). The verts
+        // rather than scenery's) + [start, count] as f32 (the text draw ranges' index-as-f32 idiom). The verts
         // are the SAME stride-5 records file spans emit (only the FRAGMENT differs — fract-tile vs REPEAT),
         // so `max_floats` is unchanged. NO panic on the emit path: skip if the atlas is absent — E5
         // guarantees `sprite` set ⟹ `fields_atlas` present, so this `else continue` is the §3 fail-safe,

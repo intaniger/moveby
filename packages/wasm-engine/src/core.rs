@@ -1,7 +1,7 @@
 //! `struct Core` and its whole `impl`: the state that every layer reads — the route's sample table, the
 //! playhead (`position`, `time`), the transport (velocity, pause) and the viewport aspect — and the camera
-//! queries that follow from them. `Engine` (engine.rs) holds one `Core`, and every layer's emit reads it
-//! (lib-core-and-layers).
+//! queries that follow from them. `Engine` (engine.rs) holds one `Core` and one struct per layer. A layer
+//! reads the core and never another layer (lib-core-and-layers).
 
 use crate::camera::Camera;
 use crate::consts::{
@@ -107,7 +107,8 @@ impl Core {
         // bracket `hi` (clamped into range so s past the track end pins to the last entry via the t clamp in
         // `sample_between`). The lower bracket is hi − 1 (`hi` ≥ 1: samples[0].arc_length == 0 ≤ s). The
         // interpolation itself is the shared `sample_between` seam — the per-frame emit forward cursor
-        // (RoadLayer::emit / FieldLayer::emit_span) reaches it WITHOUT this binary search (emit-hotpath-bounds §①).
+        // (RoadLayer::emit / FieldLayer::emit_span) reaches it
+        // WITHOUT this binary search (emit-hotpath-bounds §①).
         let hi = self
             .samples
             .partition_point(|p| p.arc_length <= s)
