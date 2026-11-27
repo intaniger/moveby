@@ -1,0 +1,205 @@
+//! The test-only Engine API, segregated off the inherent `impl Engine` into one extension trait.
+//! These methods — the allocating vertex producers (`vertex_buffer`/`field_buffer`/`scenery_buffer`/
+//! `text_buffer`), the native `fill_*_buffer` refill entries, and the `demo*` MOCK constructors — are the
+//! `cargo test` surface (the byte-identical references the zero-copy path is checked against, plus the
+//! known-geometry MOCK track). Rust-`pub` but never `#[wasm_bindgen]`, so they are absent from the JS
+//! surface and DCE'd from the shipped `.wasm`. A `pub` trait (not `pub(crate)`): `tests/` are SEPARATE
+//! crates, so the API they reach must be crate-`pub`; the internals it calls stay `pub(crate)`.
+
+use crate::consts::{MOCK_SEGMENTS, SEGMENT_LENGTH};
+use crate::contract::{
+    AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
+    validate_field_atlas_cells, validate_scenery, validate_text,
+};
+use crate::track::{
+    TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
+    split_segments_at, validate_lanes,
+};
+use crate::{Engine, FieldSpan};
+use wasm_bindgen::prelude::*;
+
+/// The test-only Engine API (see the module doc). `use wasm_engine::EngineTestExt;` in a `tests/` file
+/// brings them all into scope; the `demo*` associated fns resolve as `Engine::demo()` only when imported.
+pub trait EngineTestExt {
+    fn demo() -> Engine;
+    fn demo_with_fields(fields: Vec<FieldSpan>) -> Result<Engine, JsError>;
+    fn demo_with_field_atlas(fields: Vec<FieldSpan>, atlas: AtlasGrid) -> Result<Engine, JsError>;
+    fn demo_with_lanes(lane_spans: Vec<LaneSpan>) -> Result<Engine, JsError>;
+    fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError>;
+    fn demo_with_text(text: TextConfig) -> Result<Engine, JsError>;
+    fn vertex_buffer(&self) -> Vec<f32>;
+    /// The interpolated sample table the per-frame emit walks — the forward-cursor byte-identical pin (emit-hotpath-bounds §①).
+    fn samples(&self) -> &[TrackPoint];
+    fn field_buffer(&self) -> Vec<f32>;
+    fn scenery_buffer(&self) -> Vec<f32>;
+    fn text_buffer(&self) -> Vec<f32>;
+    fn fill_vertex_buffer(&mut self) -> usize;
+    fn fill_field_buffer(&mut self) -> usize;
+    fn fill_scenery_buffer(&mut self) -> usize;
+    fn fill_text_buffer(&mut self) -> usize;
+}
+
+impl EngineTestExt for Engine {
+    /// The hand-authored MOCK demo track — a Rust-only helper (plain impl ⇒ off the JS surface, DCE'd
+    /// from the shipped `.wasm`). The deployed page builds from a polyline via `new(config)`; only
+    /// `cargo test` and local demos want the MOCK. Keeps the MOCK's 8 m/s velocity.
+    fn demo() -> Engine {
+        Self::demo_with_fields(Vec::new()).expect("the empty-field MOCK demo always builds")
+    }
+
+    /// The MOCK demo track WITH field spans (`demo()` is the no-field case). Validates the spans
+    /// against the MOCK track length (E1–E4) exactly like `from_parts`, so `tests/` (and local demos)
+    /// can build a known-geometry track — the long final straight, the κ=−0.02 arc — carrying a field.
+    /// Plain impl: Rust-`pub` for `tests/`, off the JS surface.
+    fn demo_with_fields(fields: Vec<FieldSpan>) -> Result<Engine, JsError> {
+        let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
+        let track_length = samples[samples.len() - 1].arc_length;
+        let field_spans = resolve_and_validate_fields(fields, track_length)
+            .map_err(|e| JsError::new(e.code()))?;
+        Ok(Engine::from_samples(samples, 8.0, field_spans, None))
+    }
+
+    /// The MOCK demo track WITH ATLAS-CELL field spans + their OWN atlas grid (v1.2, field-owned atlas) —
+    /// `demo_with_fields` is the FILE-mode-only case (no atlas to validate). Runs the SAME E5/E6 gate
+    /// `from_parts` runs (`validate_field_atlas_cells`), so `tests/` can build a known-geometry track
+    /// carrying atlas-cell ground independent of any scenery. Plain impl: Rust-`pub` for `tests/`, off the
+    /// JS surface.
+    fn demo_with_field_atlas(fields: Vec<FieldSpan>, atlas: AtlasGrid) -> Result<Engine, JsError> {
+        let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
+        let track_length = samples[samples.len() - 1].arc_length;
+        let field_spans = resolve_and_validate_fields(fields, track_length)
+            .map_err(|e| JsError::new(e.code()))?;
+        validate_field_atlas_cells(&field_spans, Some(atlas)).map_err(|e| JsError::new(e.code()))?;
+        Ok(Engine::from_samples(samples, 8.0, field_spans, Some(atlas)))
+    }
+
+    /// The MOCK demo track WITH lane spans (`demo()` is the no-lane case) — runs the SAME lane pipeline as
+    /// `from_parts` (validate L1–L6 → split at every span boundary + width taper → integrate → assign
+    /// per-sample width AND divider style) on the MOCK segments, so `tests/` can emit the per-span divider
+    /// STYLE on the known opening straight (seg 0). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
+    fn demo_with_lanes(lane_spans: Vec<LaneSpan>) -> Result<Engine, JsError> {
+        let seg_total: f32 = MOCK_SEGMENTS.iter().map(|s| s.length).sum();
+        let lane_spans =
+            validate_lanes(lane_spans, seg_total).map_err(|e| JsError::new(e.code()))?;
+        // split_segments_at reconstructs the segments 1:1 when breakpoints are empty (no `to_vec`/Clone needed).
+        let segments = split_segments_at(&MOCK_SEGMENTS, &lane_breakpoints(&lane_spans, seg_total));
+        let mut samples = integrate_track(&segments, SEGMENT_LENGTH);
+        if !lane_spans.is_empty() {
+            assign_lane_widths(&mut samples, &lane_spans, seg_total);
+            assign_lane_types(&mut samples, &lane_spans);
+        }
+        Ok(Engine::from_samples(samples, 8.0, Vec::new(), None))
+    }
+
+    /// The MOCK demo track WITH scenery objects (`demo()` is the no-scenery case) — validates the config
+    /// against the MOCK track length (O1–O5) exactly like `from_parts`, then sizes the zero-copy scenery
+    /// store, so `tests/` (and local demos) can emit billboards on the known MOCK geometry (the flat early
+    /// straight at seg 0, the crest). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
+    fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError> {
+        let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
+        let track_length = samples[samples.len() - 1].arc_length;
+        let validated =
+            validate_scenery(scenery, track_length).map_err(|e| JsError::new(e.code()))?;
+        let mut engine = Engine::from_samples(samples, 8.0, Vec::new(), None);
+        engine.set_scenery(validated);
+        Ok(engine)
+    }
+
+    /// Pure allocating vertex producer — the deterministic `cargo test` reference the zero-copy path is
+    /// checked byte-identical against (both run the single shared `emit_into`). Plain impl: Rust-`pub` for
+    /// the `tests/` crate, NOT on the JS surface ⇒ unreachable from the `#[wasm_bindgen]` roots, so it is
+    /// dead-code-eliminated from the shipped `.wasm` (production uploads via `fill_and_view`).
+    fn vertex_buffer(&self) -> Vec<f32> {
+        let mut buf = Vec::with_capacity(self.max_floats);
+        self.emit_into(&mut buf);
+        buf
+    }
+
+    /// The interpolated sample table the per-frame emit walks (emit-hotpath-bounds §① cursor pin).
+    fn samples(&self) -> &[TrackPoint] {
+        &self.samples
+    }
+
+    /// Refill the reused `vbuf`; return the float count — the `cargo test` entry for the byte-identical
+    /// contract (`vbuf[..n] == vertex_buffer()`). Plain impl: Rust-`pub` for `tests/`, off the JS surface
+    /// (production uses `fill_and_view`).
+    fn fill_vertex_buffer(&mut self) -> usize {
+        self.refill();
+        self.vbuf.len()
+    }
+
+    /// The MOCK demo track WITH text labels (`demo()` is the no-text case) — validates the config against
+    /// the MOCK track length (T1–T8) exactly like `from_parts`, then lays out + sizes the zero-copy text
+    /// store, so `tests/` can emit glyph billboards on the known MOCK geometry. Plain impl: Rust-`pub` for
+    /// `tests/`, off the JS surface.
+    fn demo_with_text(text: TextConfig) -> Result<Engine, JsError> {
+        let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
+        let track_length = samples[samples.len() - 1].arc_length;
+        let validated = validate_text(text, track_length).map_err(|e| JsError::new(e.code()))?;
+        let mut engine = Engine::from_samples(samples, 8.0, Vec::new(), None);
+        engine.set_text(validated);
+        Ok(engine)
+    }
+
+    /// Pure allocating FIELD vertex producer — the `cargo test` seam for the textured-ground emit,
+    /// mirroring `vertex_buffer` for the road. Grouped by `texture_id` (see `field_draw_ranges`).
+    /// Empty when no spans are declared (the road-only baseline). Plain impl: Rust-`pub` for `tests/`,
+    /// off the JS surface (production uploads via the zero-copy field view).
+    fn field_buffer(&self) -> Vec<f32> {
+        let mut buf = Vec::new();
+        let mut ranges = Vec::new();
+        let mut atlas_ranges = Vec::new(); // atlas-cell buckets — discarded here (this seam pins the VERTS);
+        self.emit_field_into(&mut buf, &mut ranges, &mut atlas_ranges); // atlas-cell tests read field_atlas_draw_ranges()
+        buf
+    }
+
+    /// Refill the reused `field_vbuf` + `field_ranges`; return the float count — the NATIVE `cargo test`
+    /// entry to the production refill path (`fill_field_and_view` is wasm-only: it returns a `js_sys`
+    /// type). After it, `field_vbuf[..n]` is this frame's field geometry and `field_draw_ranges()` its
+    /// buckets. The road `fill_vertex_buffer` twin; off the JS surface (production uses the view).
+    fn fill_field_buffer(&mut self) -> usize {
+        self.refill_field();
+        self.field_vbuf.len()
+    }
+
+    /// Refill the reused `scenery_vbuf`; return the float count — the NATIVE `cargo test` entry to the
+    /// production refill path (`fill_scenery_and_view` is wasm-only: it returns a `js_sys` type). After it,
+    /// `scenery_vbuf[..n]` is this frame's billboard geometry. The field `fill_field_buffer` twin; plain
+    /// impl ⇒ Rust-`pub` for `tests/`, off the JS surface (production uses the view).
+    fn fill_scenery_buffer(&mut self) -> usize {
+        self.refill_scenery();
+        self.scenery_vbuf.len()
+    }
+
+    /// Pure `cargo test` seam for the text emit — the deterministic glyph-billboard verts the GL pass
+    /// uploads (the scenery `scenery_buffer` twin). Emits 6 verts per VISIBLE glyph
+    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride TEXT_FLOATS_PER_VERTEX). The per-label draw ranges
+    /// (group + color) ride `text_draw_ranges()` after a `fill_text_buffer`. Empty when no text is declared,
+    /// or none is in view. Rust-`pub` for `tests/`, off the JS surface (production uploads via the view).
+    fn text_buffer(&self) -> Vec<f32> {
+        let mut buf = Vec::new();
+        let mut ranges = Vec::new();
+        self.emit_text_into(&mut buf, &mut ranges);
+        buf
+    }
+
+    /// Refill the reused `text_vbuf` (+ `text_ranges`); return the float count — the NATIVE `cargo test`
+    /// entry to the production refill path (`fill_text_and_view` is wasm-only: it returns a `js_sys` type).
+    /// After it, `text_vbuf[..n]` is this frame's glyph geometry and `text_draw_ranges()` its per-label
+    /// buckets. The scenery `fill_scenery_buffer` twin; off the JS surface (production uses the view).
+    fn fill_text_buffer(&mut self) -> usize {
+        self.refill_text();
+        self.text_vbuf.len()
+    }
+
+    /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass
+    /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 6 verts per VISIBLE object
+    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
+    /// Empty when no scenery is declared, or none is in view. Rust-`pub` for `tests/`, off the JS surface
+    /// (DCE'd from the shipped `.wasm` — production uploads via the zero-copy `fill_scenery_and_view`).
+    fn scenery_buffer(&self) -> Vec<f32> {
+        let mut buf = Vec::new();
+        self.emit_scenery_into(&mut buf);
+        buf
+    }
+}

@@ -1,0 +1,80 @@
+[package]
+name = "wasm-engine"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+wasm-bindgen = "0.2.122"
+# wasm-bindgen ecosystem companion (binding glue, not a runtime library): provides
+# js_sys::Float32Array::view for the zero-copy vertex upload (no per-frame copy out of WASM), AND the
+# Reflect / Array / number / string accessors the hand-rolled config decoder (decode.rs) reads the JS
+# config object with — replacing serde + serde-wasm-bindgen (−30% release brotli; Core Principle 1).
+js-sys = "0.3"
+
+# Build FLAVORS (engine-build-flavors RFC). ONE crate, two `.wasm` artifacts — the shipped module serves
+# two consumers with disjoint construction needs. The `studio` feature gates the AUTHORING surface: the
+# JS-object constructor `Engine::new(JsValue)` (+ its private `mod decode`, the js-sys `Reflect` walk) and
+# the `encode_config_bytes` export (JS-object → X2 bytes). DEFAULT-ON, so `cargo test` / `wasm-pack test`
+# and the studio `dist/` build see the whole surface, byte-identical to before this RFC.
+#   • `apps/studio` (workbench) → default features → `dist/` (`@repo/wasm-engine`): builds a live config every
+#     keystroke via `new Engine(obj)`; exports `.bin` via `encode_config_bytes`.
+#   • `apps/resume` (production) → `--no-default-features` → `dist-core/` (`@repo/wasm-engine/core`): the LEAN
+#     artifact — its ONLY constructor is `from_config_bytes(&[u8])` (load a prebuilt X2 `.bin`) + render/ride.
+# With `studio` off, the two gated `#[wasm_bindgen]` roots vanish, so everything reachable ONLY through them —
+# `decode.rs`, the `expr` string parser (sole caller `decode.rs`), the `config_wire::encode` half, the varint
+# WRITERS — is DEAD-CODE-ELIMINATED from the lean `.wasm` (the `test_ext.rs` mechanism; no `#[cfg]` on those).
+# The feature changes WHICH extraction paths compile, never any math/ordering/emit ⇒ determinism preserved
+# (CP13): a config built either way, or on either flavor, produces byte-identical buffers.
+[features]
+default = ["studio"]
+studio = []
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# wasm-bindgen-test: the gate for the JS-boundary config decoder (decode.rs). The decoder reads a live
+# JsValue, so it can't run under native `cargo test` (no JS runtime) — `wasm-pack test --node` runs it in
+# node-wasm where js-sys works. Dev-only ⇒ never in the shipped `.wasm`. Tracks wasm-bindgen in lockstep.
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+# wasm-pack runs the bundled binaryen wasm-opt as the final build step; its DEFAULT is `-O` (≡ `-Os` here:
+# optimizeLevel 2, shrinkLevel 1 — verified byte-identical output). Measured on THIS binary (post-serde,
+# ~134 KB raw / ~44.6 KB brotli), and brotli is what ships (apps/resume precompresses): `-O2` (shrinkLevel 0)
+# compresses −352 B (−0.8%) SMALLER than the default `-O`, despite a ~1.8 KB LARGER raw module — brotli
+# rewards its more uniform output. Tradeoff: +1.3% raw (one-time parse + module memory) for −0.8% on the wire.
+# DO NOT `-Oz`/`-Os`: smaller RAW but LARGER brotli (the network metric) — optimizing the wrong axis here.
+# DO NOT `--strip-target-features`: −0.3% more but the output then fails wasm-opt re-validation (MVP reject —
+# the 2026-06-13 trap, relocated): only safe because browsers detect features from opcodes; not worth it.
+# Full brotli sweep (bundled binaryen v117, 2026-06-21): .claude/reviews/build-flags-diff-plan-20260613.md
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ['-Os']
+
+[profile.release]
+lto = "fat"
+# panic = "abort" is the STABLE-safe floor (keeps `cargo build --release` + the test harness working).
+# The SHIP build (package.json `build`) goes further: it overrides this to `-Cpanic=immediate-abort` via
+# nightly + `-Z build-std=std,panic_abort`, which replaces the DEFAULT panic handler's message FORMATTING
+# with a bare wasm trap. That deletes ~41.7 KB of raw `core::fmt` panic machinery (the float-formatting
+# `flt2dec`/`Debug for f32` cluster + `Arguments`/`Range`/`char` Debug vtables) that even `-Os` can't DCE,
+# because every `fmt::*::fmt` shares one `call_indirect` signature kept live by the panic path. Measured on
+# THIS binary (full wasm-pack pipeline, 2026-07-04): 201.7→160.0 KB raw (−20.7%), 77.6→62.4 KB brotli
+# (−19.6% on the wire). Tradeoff: a production panic becomes an opaque trap (no console message) — acceptable
+# here because errors already cross to JS as `.code()` &'static str strings (decode.rs), NOT panics; panics
+# are "impossible" internal guards, and a trap still halts (fail-loud). It stays `abort` (not `immediate-abort`)
+# HERE so the stable toolchain + `cargo test` (which needs unwinding) are unaffected — the flag lives ONLY on
+# the ship command. NB: requires a recent nightly (the `-Cpanic=immediate-abort` interface) + `rust-src`;
+# `build:stable` is the no-nightly fallback. DO NOT put `immediate-abort` in this profile — stable would reject it.
+panic = "abort"
+# codegen-units = 1 compiles the crate as one unit, so the per-frame projection math in lib.rs
+# inlines across camera/track/vec: measured ≈ −1% smaller release .wasm (~−360 raw / −180 gzip;
+# exact bytes drift a little build-to-build, the delta is stable). Build-time-only cost.
+# Full measurement table: .claude/reviews/build-flags-diff-plan-20260613.md
+codegen-units = 1
+# lto re-tested 2026-06-21 on the post-serde binary: fat LTO → +84 br (slightly WORSE) for a ~7× slower
+# build — same null result as 2026-06-13. codegen-units=1 stays the only rustc-profile size lever.
+# DO NOT `strip = true`: it drops the `target_features` custom section, after which wasm-pack's
+#   bundled wasm-opt (binaryen v117) aborts the build with "error validating input". If you ever
+#   need to strip, do it via wasm-opt (`--strip-debug`), never via cargo.
+# DO NOT lower opt-level to "s"/"z": measured LARGER here (opt=z: +1 632 raw) — less inlining
+#   defeats wasm-opt's later dead-code elimination. Keep the implicit default opt-level = 3.

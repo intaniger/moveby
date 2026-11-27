@@ -1,0 +1,26 @@
+{
+  "name": "@repo/wasm-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "module": "./dist/wasm_engine.js",
+  "types": "./dist/wasm_engine.d.ts",
+  "exports": {
+    ".": { "types": "./dist/wasm_engine.d.ts", "default": "./dist/wasm_engine.js" },
+    "./core": { "types": "./dist-core/wasm_engine.d.ts", "default": "./dist-core/wasm_engine.js" }
+  },
+  "files": ["dist", "dist-core"],
+  "scripts": {
+    "build": "bun run build:full && bun run build:core",
+    "build:full": "RUSTFLAGS='-Zunstable-options -Cpanic=immediate-abort' CARGO_UNSTABLE_BUILD_STD=std,panic_abort rustup run nightly wasm-pack build --release --target bundler --out-dir dist --out-name wasm_engine",
+    "build:core": "RUSTFLAGS='-Zunstable-options -Cpanic=immediate-abort' CARGO_UNSTABLE_BUILD_STD=std,panic_abort rustup run nightly wasm-pack build --release --target bundler --out-dir dist-core --out-name wasm_engine -- --no-default-features",
+    "build:stable": "bun run build:stable:full && bun run build:stable:core",
+    "build:stable:full": "wasm-pack build --release --target bundler --out-dir dist --out-name wasm_engine",
+    "build:stable:core": "wasm-pack build --release --target bundler --out-dir dist-core --out-name wasm_engine -- --no-default-features",
+    "dev": "cargo watch -w src -s 'wasm-pack build --dev --target bundler --out-dir dist --out-name wasm_engine'",
+    "test": "cargo test && cargo test --no-default-features",
+    "test:wasm": "wasm-pack test --node && wasm-pack test --node -- --no-default-features",
+    "clean": "rm -rf dist dist-core target"
+  }
+}

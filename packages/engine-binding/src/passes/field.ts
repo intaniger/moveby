@@ -1,0 +1,334 @@
+// ── Field pass (engine-scenery-field.v1) — all null when no spans are declared ──────────────
+// A second program + its own VBO + a texture registry (texture_id → POT tile). Set up at construction
+// IFF the engine declares field spans (max_field_draw_bytes > 0); otherwise the field pass is skipped
+// wholesale and the road stays byte-identical to today (guarantee §6.1).
+
+/// <reference path="../glsl.d.ts" />
+import type { Engine } from "@repo/wasm-engine";
+
+// ── GLSL shader sources ───────────────────────────────────────────────────────
+//
+// The three programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source`
+// rule + bun `text` loader — see next.config.js / bunfig.toml). attribute = per-vertex input · uniform =
+// per-draw-call constant · varying = vertex→fragment interpolated value. All three share the SAME
+// depthNdc (one Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
+import FIELD_VERTEX_SHADER_SRC from "../shaders/field.vert.glsl";
+import FIELD_FRAGMENT_SHADER_SRC from "../shaders/field.frag.glsl";
+// v1.1 (scenery-atlas-cells) → v1.2 (field-owned atlas): the fract-tile fragment — SAME vertex shader,
+// samples the field's OWN sprite atlas (a dedicated sheet, distinct from the scenery atlas).
+import FIELD_ATLAS_FRAGMENT_SHADER_SRC from "../shaders/field-atlas.frag.glsl";
+
+import {
+  buildQuadIndices,
+  createProgram,
+  quadRangeToIndexRange,
+  uploadGridAtlas,
+  VERTS_PER_QUAD_INDEXED,
+} from "../utils";
+
+// Field stride [cornerX, cornerY, cornerZ, u, v] — matches lib.rs FIELD_FLOATS_PER_VERTEX.
+// project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
+// Module-level: both draw()'s per-attribute STRIDE and the constructor's index-buffer sizing need it.
+const FIELD_FLOATS_PER_VERTEX = 5;
+
+// Per-frame camera uniform locations — the road twin. Both field programs share ONE vertex shader
+// (field.vert.glsl), so this shape is looked up + set identically for each (separate programs ⇒
+// separate uniform locations, same as u_scaleNear/u_scaleFar below).
+interface CameraUni {
+  u_camPos: WebGLUniformLocation | null;
+  u_camForward: WebGLUniformLocation | null;
+  u_aspect: WebGLUniformLocation | null;
+}
+
+export class FieldPass {
+  private gl: WebGLRenderingContext;
+  private engine: Engine;
+  private fieldProgram: WebGLProgram | null = null;
+  private fieldBuffer: WebGLBuffer | null = null;
+  // quad-index-buffer RFC: the static index pattern for BOTH field programs — they share one VBO
+  // (fieldBuffer), so one index buffer covers file-tile AND atlas-cell draws alike.
+  private fieldIndexBuffer: WebGLBuffer | null = null;
+  private fieldLoc: {
+    a_cornerX: number;
+    a_cornerY: number;
+    a_cornerZ: number;
+    a_u: number;
+    a_v: number;
+  } | null = null;
+  private fieldUni: CameraUni | null = null;
+  // texture_id → its POT REPEAT tile. The field pass buckets draws by id (field_draw_ranges) and binds
+  // registry[id] per bucket; a bucket whose id is absent (async load in flight) is skipped, never bound null.
+  private fieldTextures: Map<number, WebGLTexture> = new Map();
+  // v1.1 (scenery-atlas-cells) → v1.2 (field-owned atlas): the SECOND field program — same vertex shader, a
+  // fract-tile fragment that samples the field's OWN sprite atlas into a per-draw u_cellRect sub-rect. Built
+  // alongside the file program iff spans are declared; the atlas-cell draw loop runs only once the atlas is
+  // wired (setFieldAtlas).
+  private fieldAtlasProgram: WebGLProgram | null = null;
+  private fieldAtlasLoc: {
+    a_cornerX: number;
+    a_cornerY: number;
+    a_cornerZ: number;
+    a_u: number;
+    a_v: number;
+  } | null = null;
+  private fieldAtlasUni: CameraUni | null = null;
+  private fieldAtlasCellRectLoc: WebGLUniformLocation | null = null;
+  private fieldAtlas: WebGLTexture | null = null;
+
+  constructor(gl: WebGLRenderingContext, engine: Engine) {
+    this.gl = gl;
+    this.engine = engine;
+    const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists on the program
+
+    // ── Field program — ONLY if the engine declares field spans (else the field pass never runs) ──
+    // Mirrors the road's one-time setup: compile/link the 2nd program, look up its attributes, set its
+    // OWN depth uniforms (separate program ⇒ separate uniform locations) + the sampler, and size its GL
+    // store once. The reused field_vbuf is sized Rust-side; here we size the matching GL store.
+    if (engine.max_field_draw_bytes() > 0) {
+      this.fieldProgram = createProgram(
+        gl,
+        FIELD_VERTEX_SHADER_SRC,
+        FIELD_FRAGMENT_SHADER_SRC,
+      );
+      this.fieldLoc = {
+        a_cornerX: gl.getAttribLocation(this.fieldProgram, "a_cornerX"),
+        a_cornerY: gl.getAttribLocation(this.fieldProgram, "a_cornerY"),
+        a_cornerZ: gl.getAttribLocation(this.fieldProgram, "a_cornerZ"),
+        a_u: gl.getAttribLocation(this.fieldProgram, "a_u"),
+        a_v: gl.getAttribLocation(this.fieldProgram, "a_v"),
+      };
+      this.fieldUni = {
+        u_camPos: gl.getUniformLocation(this.fieldProgram, "u_camPos"),
+        u_camForward: gl.getUniformLocation(this.fieldProgram, "u_camForward"),
+        u_aspect: gl.getUniformLocation(this.fieldProgram, "u_aspect"),
+      };
+      gl.useProgram(this.fieldProgram); // the uniforms below bind to the active program
+      // Same depth bounds as the road (the field shares its depth space) — and the sampler on unit 0.
+      gl.uniform1f(
+        gl.getUniformLocation(this.fieldProgram, "u_scaleNear"),
+        bounds[0]!,
+      );
+      gl.uniform1f(
+        gl.getUniformLocation(this.fieldProgram, "u_scaleFar"),
+        bounds[1]!,
+      );
+      gl.uniform1i(gl.getUniformLocation(this.fieldProgram, "u_field"), 0); // u_field samples texture unit 0
+      // u_cameraDepth is a Rust CONST — static like the depth bounds, read ONCE (OQ4, project-in-shader.md).
+      gl.uniform1f(
+        gl.getUniformLocation(this.fieldProgram, "u_cameraDepth"),
+        engine.camera_depth(),
+      );
+      // v1.1 — the atlas-cell program: SAME vertex shader (identical stride/attributes), the fract-tile
+      // fragment. Its OWN depth + camera uniforms (separate program ⇒ separate locations — the depth-test
+      // MUST match the road, the advisor trap) + the u_atlas sampler on unit 0; u_cellRect is set per
+      // bucket in draw().
+      this.fieldAtlasProgram = createProgram(
+        gl,
+        FIELD_VERTEX_SHADER_SRC,
+        FIELD_ATLAS_FRAGMENT_SHADER_SRC,
+      );
+      this.fieldAtlasLoc = {
+        a_cornerX: gl.getAttribLocation(this.fieldAtlasProgram, "a_cornerX"),
+        a_cornerY: gl.getAttribLocation(this.fieldAtlasProgram, "a_cornerY"),
+        a_cornerZ: gl.getAttribLocation(this.fieldAtlasProgram, "a_cornerZ"),
+        a_u: gl.getAttribLocation(this.fieldAtlasProgram, "a_u"),
+        a_v: gl.getAttribLocation(this.fieldAtlasProgram, "a_v"),
+      };
+      this.fieldAtlasUni = {
+        u_camPos: gl.getUniformLocation(this.fieldAtlasProgram, "u_camPos"),
+        u_camForward: gl.getUniformLocation(this.fieldAtlasProgram, "u_camForward"),
+        u_aspect: gl.getUniformLocation(this.fieldAtlasProgram, "u_aspect"),
+      };
+      this.fieldAtlasCellRectLoc = gl.getUniformLocation(this.fieldAtlasProgram, "u_cellRect");
+      gl.useProgram(this.fieldAtlasProgram); // the uniforms below bind to the active program
+      gl.uniform1f(gl.getUniformLocation(this.fieldAtlasProgram, "u_scaleNear"), bounds[0]!);
+      gl.uniform1f(gl.getUniformLocation(this.fieldAtlasProgram, "u_scaleFar"), bounds[1]!);
+      gl.uniform1i(gl.getUniformLocation(this.fieldAtlasProgram, "u_atlas"), 0); // shared atlas on unit 0
+      gl.uniform1f(
+        gl.getUniformLocation(this.fieldAtlasProgram, "u_cameraDepth"),
+        engine.camera_depth(),
+      );
+      // Size the field GL store ONCE to the worst case (road-store parity), null data; per-frame
+      // bufferSubData fills a sized sub-range — no realloc, no overflow (max_field_draw_bytes is exact).
+      this.fieldBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.fieldBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        engine.max_field_draw_bytes(),
+        gl.DYNAMIC_DRAW,
+      );
+
+      // quad-index-buffer Phase 4: the index buffer, sized to field's worst-case quad count and
+      // uploaded once (STATIC_DRAW) — field's quad count is VIEW_DISTANCE-window-bounded (like
+      // road's), so no fail-loud capacity guard is needed here (unlike scenery/text).
+      const maxQuads =
+        engine.max_field_draw_bytes() /
+        4 /
+        FIELD_FLOATS_PER_VERTEX /
+        VERTS_PER_QUAD_INDEXED;
+      this.fieldIndexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.fieldIndexBuffer);
+      gl.bufferData(
+        gl.ELEMENT_ARRAY_BUFFER,
+        buildQuadIndices(maxQuads),
+        gl.STATIC_DRAW,
+      );
+    }
+  }
+
+  /// Register one ground texture for a `texture_id` (contract §7 — JS owns the pixels). One POT REPEAT
+  /// tile per id; the field pass binds registry[id] per bucket. The image MUST be power-of-two, or
+  /// WebGL 1 makes it texture-incomplete and samples solid BLACK with no error (REPEAT + mips need POT,
+  /// §4). Safe to call after construction, once the async image decode resolves.
+  setFieldTexture(id: number, bitmap: TexImageSource): void {
+    const gl = this.gl;
+    if (!this.fieldProgram) return; // no field spans declared ⇒ nothing will ever bind this tile
+    const tex = gl.createTexture();
+    if (!tex) throw new Error("createTexture failed");
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    // Opaque RGB upload — WASM never touches pixels (the H1 JS-only path).
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, bitmap);
+    gl.generateMipmap(gl.TEXTURE_2D); // legal: POT (the §4 obligation) — mip-smooths the foreshortened far
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); // world tiling — REQUIRES POT (else black)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      gl.LINEAR_MIPMAP_LINEAR,
+    ); // no shimmer far
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); // retro-crisp up close
+    this.fieldTextures.set(id, tex);
+  }
+
+  /// Register the field's OWN sprite atlas — a dedicated sheet, distinct from the scenery atlas (different
+  /// image, different resolution). Same upload recipe as SceneryPass.setSceneryAtlas: straight (non-premult)
+  /// RGBA + CLAMP_TO_EDGE + NEAREST + no mipmaps (grid cells, NPOT-legal, no black-fringe/mip-coverage
+  /// hazard). Wired by SceneRenderer.setFieldAtlas. Until it arrives the atlas-cell draw loop is skipped
+  /// (file-tile spans still draw).
+  setFieldAtlas(bitmap: TexImageSource): void {
+    if (!this.fieldAtlasProgram) return; // no field spans declared ⇒ nothing will ever bind this atlas
+    this.fieldAtlas = uploadGridAtlas(this.gl, bitmap);
+  }
+
+  // The textured-ground pass. Switches to the field program, uploads the zero-copy field view, then
+  // loops field_draw_ranges()'s [id, start, count] buckets — binding each id's POT tile on unit 0 and
+  // drawing its contiguous range. Skipped wholesale until at least one tile is registered.
+  draw(): void {
+    const gl = this.gl;
+    if (!this.fieldProgram || !this.fieldLoc) return;
+    // Draw if there is at least one file tile OR the field atlas (atlas-cell ground); else nothing to draw.
+    if (this.fieldTextures.size === 0 && !this.fieldAtlas) return;
+
+    gl.useProgram(this.fieldProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fieldBuffer);
+    // Zero-copy field upload: fill_field_and_view() refills the reused field_vbuf and returns a VIEW
+    // over WASM memory — consume it (bufferSubData) before any further WASM call. field_draw_ranges()
+    // below reads THIS fill's cached buckets (no second emit).
+    const view = this.engine.fill_field_and_view();
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
+
+    // Field stride [ndc_x, ndc_y, scale, uScaled, vScaled] (FIELD_FLOATS_PER_VERTEX, module-level above).
+    const FLOAT = 4;
+    const STRIDE = FIELD_FLOATS_PER_VERTEX * FLOAT;
+    const bind = (loc: number, fieldIndex: number) => {
+      if (loc < 0) return; // attribute optimised away — skip
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(
+        loc,
+        1,
+        gl.FLOAT,
+        false,
+        STRIDE,
+        fieldIndex * FLOAT,
+      );
+    };
+    bind(this.fieldLoc.a_cornerX, 0);
+    bind(this.fieldLoc.a_cornerY, 1);
+    bind(this.fieldLoc.a_cornerZ, 2);
+    bind(this.fieldLoc.a_u, 3);
+    bind(this.fieldLoc.a_v, 4);
+
+    // Per-frame camera uniforms — Rust builds ONE camera (Engine::camera_basis), JS forwards it
+    // opaquely; camera_basis() is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in the
+    // shader from forward, never sent, camera.rs Camera::right()). aspect is applied EXACTLY ONCE here.
+    if (this.fieldUni) {
+      const cam = this.engine.camera_basis();
+      gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+      gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+      gl.uniform1f(this.fieldUni.u_aspect, this.engine.aspect());
+    }
+
+    // quad-index-buffer Phase 4: re-bind every frame — WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is
+    // global GL state and road/scenery/text each bind their OWN index buffer too.
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.fieldIndexBuffer);
+
+    // Buckets: flat [texture_id, start_vertex, count, …] triples, ascending id. Bind that id's tile on
+    // unit 0 (u_field reads it) and draw its contiguous range. A bucket whose id has no registered tile
+    // is skipped (NOT bound null → that would sample texture-incomplete black) — the async load may lag.
+    const ranges = this.engine.field_draw_ranges();
+    gl.activeTexture(gl.TEXTURE0);
+    for (let i = 0; i + 2 < ranges.length; i += 3) {
+      const id = ranges[i]!;
+      const start = ranges[i + 1]!;
+      const count = ranges[i + 2]!;
+      const tex = this.fieldTextures.get(id);
+      if (!tex) continue; // no tile for this id yet → skip the bucket (no black, no error)
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+    }
+
+    // ── ATLAS-CELL buckets: the fract-tile program on the field's OWN atlas. Same VBO (the verts were
+    // uploaded above), so switch programs, re-bind THIS program's attributes, bind the atlas once (unit 0 is
+    // still active), then per bucket set u_cellRect + draw its contiguous range. Skipped until the atlas is
+    // wired (setFieldAtlas). One draw per atlas-cell span (Foundations §10: primitives, not draws, are the
+    // cost — a handful of ground blocks is a handful of draws + uniform sets).
+    const atlasRanges = this.engine.field_atlas_draw_ranges();
+    if (
+      this.fieldAtlas &&
+      this.fieldAtlasProgram &&
+      this.fieldAtlasLoc &&
+      atlasRanges.length > 0
+    ) {
+      gl.useProgram(this.fieldAtlasProgram);
+      const bindAtlas = (loc: number, fieldIndex: number) => {
+        if (loc < 0) return;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, STRIDE, fieldIndex * FLOAT);
+      };
+      bindAtlas(this.fieldAtlasLoc.a_cornerX, 0);
+      bindAtlas(this.fieldAtlasLoc.a_cornerY, 1);
+      bindAtlas(this.fieldAtlasLoc.a_cornerZ, 2);
+      bindAtlas(this.fieldAtlasLoc.a_u, 3);
+      bindAtlas(this.fieldAtlasLoc.a_v, 4);
+      // Same per-frame camera uniforms as the file-tile program above — a separate program needs its own
+      // uniform locations even though the value is identical this frame.
+      if (this.fieldAtlasUni) {
+        const cam = this.engine.camera_basis();
+        gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+        gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+        gl.uniform1f(this.fieldAtlasUni.u_aspect, this.engine.aspect());
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.fieldAtlas); // the field's own sheet — every atlas-cell bucket samples it
+      // ELEMENT_ARRAY_BUFFER is still fieldIndexBuffer (bound above, before the file-tile loop) — the
+      // same VBO's index pattern applies here too (both programs share fieldBuffer's vertex layout);
+      // a program switch (useProgram) does not disturb the ELEMENT_ARRAY_BUFFER binding.
+      // Buckets: flat [u0, v0, u1, v1, start_vertex, count, …] (field_atlas_draw_ranges). Set the ½-texel-inset
+      // sub-rect uniform, draw the range; the fragment fract-tiles the perspective world UV into it.
+      for (let i = 0; i + 5 < atlasRanges.length; i += 6) {
+        gl.uniform4f(
+          this.fieldAtlasCellRectLoc,
+          atlasRanges[i]!,
+          atlasRanges[i + 1]!,
+          atlasRanges[i + 2]!,
+          atlasRanges[i + 3]!,
+        );
+        const { count: indexCount, offset } = quadRangeToIndexRange(
+          atlasRanges[i + 4]!,
+          atlasRanges[i + 5]!,
+        );
+        gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+      }
+    }
+  }
+}

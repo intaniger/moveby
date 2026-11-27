@@ -1,0 +1,101 @@
+// ── Sky pass (sky-cloud.md) ───────────────────────────────────────────────────
+// A screen-space analytic cloud, blended over the existing sky-blue clear (webgl.ts:147-153). Always
+// built (like road) — no atlas to wait on, the shape is procedural GLSL. Drawn AFTER the blue clear and
+// BEFORE scenery, so scenery/text still land on top of it.
+//
+// This pass does NOT project (sky-cloud.md §1/§2 hook): the vertex buffer carries a static [-1,1]² NDC
+// quad, uploaded ONCE at construction (STATIC_DRAW) — unlike road/field/scenery's per-frame refill.
+
+/// <reference path="../glsl.d.ts" />
+import type { Engine } from "@repo/wasm-engine";
+
+import VERTEX_SHADER_SRC from "../shaders/sky.vert.glsl";
+import FRAGMENT_SHADER_SRC from "../shaders/sky.frag.glsl";
+
+import { buildQuadIndices, createProgram } from "../utils";
+
+const FLOAT = 4;
+const FLOATS_PER_VERTEX = 2; // a_ndc: (x, y) only — no per-corner style data, unlike road/scenery
+const STRIDE = FLOATS_PER_VERTEX * FLOAT;
+
+// The static full-screen quad, in the SAME winding buildQuadIndices' [0,1,2,0,2,3] pattern expects
+// (BL, BR, TR, TL — the road/scenery convention).
+const QUAD_NDC = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]);
+
+export class SkyPass {
+  private gl: WebGLRenderingContext;
+  private program: WebGLProgram;
+  private vertexBuffer: WebGLBuffer;
+  private indexBuffer: WebGLBuffer;
+  private loc: { a_ndc: number };
+  private uni: {
+    u_aspect: WebGLUniformLocation | null;
+    u_skyOffset: WebGLUniformLocation | null;
+  };
+
+  constructor(gl: WebGLRenderingContext) {
+    this.gl = gl;
+
+    this.program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
+
+    this.loc = { a_ndc: gl.getAttribLocation(this.program, "a_ndc") };
+    this.uni = {
+      u_aspect: gl.getUniformLocation(this.program, "u_aspect"),
+      u_skyOffset: gl.getUniformLocation(this.program, "u_skyOffset"),
+    };
+
+    // The quad is STATIC — one corner set for the whole page lifetime — so it uploads ONCE here
+    // (STATIC_DRAW), unlike road/field/scenery's per-frame bufferSubData refill.
+    this.vertexBuffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, QUAD_NDC, gl.STATIC_DRAW);
+
+    this.indexBuffer = gl.createBuffer()!;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+    gl.bufferData(
+      gl.ELEMENT_ARRAY_BUFFER,
+      buildQuadIndices(1),
+      gl.STATIC_DRAW,
+    );
+  }
+
+  /// Draw the cloud into the sky band. `groundRows` / `canvasHeight` are the SAME values webgl.ts
+  /// already computed for the blue clear's scissor (sky-cloud.md §3 step 1) — passed in, not
+  /// recomputed, so this pass can't drift from the one horizon_ndc_y() seam. On a steep climb
+  /// (groundRows >= canvasHeight, the sky band is zero-height) this is a no-op, exactly like the blue
+  /// overpaint at webgl.ts:147 — without this guard the pass has NO scissor of its own and would paint
+  /// the cloud into the below-horizon slivers the field's outer edge folds open on a bend.
+  draw(
+    engine: Engine,
+    groundRows: number,
+    canvasWidth: number,
+    canvasHeight: number,
+  ): void {
+    const gl = this.gl;
+    if (groundRows >= canvasHeight) return;
+
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, groundRows, canvasWidth, canvasHeight - groundRows);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+
+    gl.useProgram(this.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
+    gl.enableVertexAttribArray(this.loc.a_ndc);
+    gl.vertexAttribPointer(this.loc.a_ndc, 2, gl.FLOAT, false, STRIDE, 0);
+
+    gl.uniform1f(this.uni.u_aspect, engine.aspect());
+    // Camera-yaw parallax (sky-cloud.md Decision 5) — a pure fn of heading, never the wall clock.
+    gl.uniform1f(this.uni.u_skyOffset, engine.sky_parallax());
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+
+    // Restore — depthMask(true) is load-bearing (gates the next frame's depth clear; see scenery.ts).
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+}

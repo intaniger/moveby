@@ -1,0 +1,93 @@
+//! wasm-engine — Architecture B pseudo-3D road renderer (project in Rust, pass-through vertex shader).
+//! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
+//! by crate path. Every definition lives in a module below — the projection/emit core in engine.rs, the
+//! pure geometry leaves in geometry.rs, the construction contract + validators in contract.rs, the
+//! test-only API in test_ext.rs.
+
+// ── Notation ──────────────────────────────────────────────────────────────────
+//
+// A glossary for the single-letter symbols and abbreviations the comments below use. (Each is also
+// defined where it is introduced — track.rs for the track frame, camera.rs for projection.)
+//
+// Track frame (geometry):
+//   s         arc-length along the centreline (m, HORIZONTAL) — the track ruler
+//   u         offset within ONE segment (m), 0 at its start
+//   θ theta   heading (rad), measured +Z→+X (clockwise from above)
+//   κ kappa   curvature dθ/ds (1/m): + right turn, − left, 0 straight
+//   g₀, r     slope dy/ds and slope_rate d(slope)/ds — the VERTICAL twins of heading and κ
+//   ḡ_j       smoothed per-vertex slope tangent (length-weighted secant of its two neighbours)
+//   C(s)      centreline world position · T = tangent (sin θ, cos θ) · N = right normal (cos θ, −sin θ)
+//
+// Camera / projection (Architecture B = project in Rust; the vertex shader is a pass-through):
+//   cx,cy,cz  a point in camera space: right (ray·right), up (ray.y), forward DEPTH (ray·forward)
+//   scale     perspective scale = CAMERA_DEPTH / cz (large = near)
+//   w         homogeneous clip coord, kept = 1 here, so emitted verts are already NDC
+//   NDC       Normalized Device Coords — screen space, x,y,z ∈ [−1, 1]
+//   λ lambda  a field corner's outward extension PAST the road edge (m)
+//   D̂,f̂cam,R̂  unit ("hat") vectors: a direction · the camera forward · the track-right
+//   dot_f     dot(D̂, f̂cam) — the rate cz changes per metre of λ
+//
+// Buffers / textures:
+//   UV        texture coords (u across, v down; v = 0 is the atlas TOP)
+//   *Scaled   a value PRE-multiplied by `scale` (sScaled/uScaled/vScaled); the fragment ÷scale to
+//             recover it perspective-correctly under w = 1
+//
+// Encodings & GL:
+//   ENU       East-North-Up local tangent plane (GPS lat/lng → metres)
+//   varint    variable-length integer (Google-polyline codec) · zigzag = its signed→unsigned mapping
+//   mediump   GLSL medium float precision · NEAREST/REPEAT/CLAMP_TO_EDGE = GL filter / wrap modes
+//
+// Process shorthands:
+//   DRY Don't-Repeat-Yourself · CQS Command-Query Separation · DCE Dead-Code Elimination
+//   E0502     Rust borrow-check error (conflicting borrows)
+//   E1–E4 / O1–O5   field / scenery validation errors (see FieldError / SceneryError)
+//   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
+
+pub mod camera;
+pub mod config_wire;
+pub mod consts;
+pub mod contract;
+// The JS-object config decoder (js-sys `Reflect` walk) — the AUTHORING-only extraction path. Gated to the
+// `studio` feature: its only external callers are the two gated `#[wasm_bindgen]` roots (`Engine::new`,
+// `encode_config_bytes`), and everything it defines (`EngineConfig::decode` + `AtlasGrid`/`FontConfig::decode`
+// + `req_*` helpers) is module-internal, so it lifts out cleanly for the lean `dist-core` flavor
+// (engine-build-flavors RFC). `expr::parse` (sole caller `decode.rs`) DCEs with it.
+#[cfg(feature = "studio")]
+mod decode;
+mod engine;
+pub mod expr;
+pub mod geometry;
+mod macros;
+pub mod polyline;
+mod spring;
+pub mod test_ext;
+pub mod track;
+mod varint;
+pub mod vec;
+
+// Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
+// the split), and `Side` is the #[wasm_bindgen] JS enum.
+pub use config_wire::{WIRE_VERSION, WireError, decode as decode_config, encode as encode_config};
+pub use consts::{
+    FIELD_FLOATS_PER_VERTEX, FLOATS_PER_VERTEX, SCENERY_FLOATS_PER_VERTEX, TEXT_FLOATS_PER_VERTEX,
+    VERTS_PER_QUAD_INDEXED,
+};
+pub use contract::{
+    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldError, FieldSpan, FontConfig,
+    GlyphRecord, KEYFRAMES_MAX, Keyframe, LaneError, LaneSpan, Oscillation, Preset,
+    PropertyAnimation, RoadLabel, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, SceneryAnimation,
+    SceneryConfig, SceneryError, SceneryObject, SceneryOscillation, SceneryShape, ShapeBinding,
+    ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextError, TextShape, Waveform,
+    resolve_and_validate_fields, validate_field_atlas_cells, validate_scenery, validate_text,
+};
+// `encode_config_bytes` is the studio-only JS→X2 export (config_wire.rs) — re-exported only when its own
+// `#[wasm_bindgen]` root compiles, so the lean flavor's `pub use` surface matches its actual JS surface.
+#[cfg(feature = "studio")]
+pub use config_wire::encode_config_bytes;
+pub use engine::Engine;
+pub use geometry::{
+    GlyphQuad, clip_lambda, cursor_advance, dash_anchor, field_tile_anchor, grid_cell_uv, layout,
+    sample_between, span_strip_range,
+};
+pub use spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
+pub use test_ext::EngineTestExt;

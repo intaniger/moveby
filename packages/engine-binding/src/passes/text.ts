@@ -1,0 +1,213 @@
+// ── Text pass (engine-text.v1, 1.1.0 road-only) — null when no text is declared ───────────────────
+// A textured glyph-billboard pass, parallel to scenery: its own program + VBO + the gl.ALPHA glyph atlas.
+// Built only when the engine declares text (max_text_draw_bytes > 0); otherwise null and never drawn, so
+// the road + field + scenery stay byte-identical (contract 6.1). Drawn LAST (after scenery): road-anchored
+// glyphs in the transparent group (depth-TESTED, blended, back-to-front with scenery). One drawElements PER
+// LABEL, so each gets its own `u_color`; the stride is the scenery layout verbatim.
+
+/// <reference path="../glsl.d.ts" />
+import type { Engine } from "@repo/wasm-engine";
+
+// ── GLSL shader sources ───────────────────────────────────────────────────────
+//
+// The programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source` rule + bun
+// `text` loader). text.vert.glsl is a near-twin of scenery.vert.glsl (same depthNdc) — it diverges by ONE
+// `precision mediump float;` line because text's fragment shares the `u_scaleFar` uniform (the fade) and the
+// stages' precision must match (see text.vert.glsl); text.frag.glsl is NEW — gl.ALPHA coverage → blend.
+import TEXT_VERTEX_SHADER_SRC from "../shaders/text.vert.glsl";
+import TEXT_FRAGMENT_SHADER_SRC from "../shaders/text.frag.glsl";
+
+import {
+  assertQuadCapacity,
+  buildQuadIndices,
+  createProgram,
+  quadRangeToIndexRange,
+  VERTS_PER_QUAD_INDEXED,
+} from "../utils";
+
+// Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches lib.rs TEXT_FLOATS_PER_VERTEX.
+const TEXT_FLOATS_PER_VERTEX = 5;
+
+export class TextPass {
+  private gl: WebGLRenderingContext;
+  private engine: Engine;
+  private textProgram: WebGLProgram | null = null;
+  private textBuffer: WebGLBuffer | null = null;
+  // quad-index-buffer RFC: the static [0,1,2,0,2,3]-per-quad index pattern, uploaded ONCE.
+  private textIndexBuffer: WebGLBuffer | null = null;
+  private textLoc: {
+    a_ndcX: number;
+    a_ndcY: number;
+    a_scale: number;
+    a_uScaled: number;
+    a_vScaled: number;
+  } | null = null;
+  // u_color is set PER LABEL in draw() (each label has one colour but the buffer is one contiguous emit).
+  private uColor: WebGLUniformLocation | null = null;
+  private textTexture: WebGLTexture | null = null;
+
+  constructor(gl: WebGLRenderingContext, engine: Engine) {
+    this.gl = gl;
+    this.engine = engine;
+    const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists
+
+    // Compiled ONLY when text is declared (max_text_draw_bytes > 0). With no text the program is never built
+    // and the pass is never reached ⇒ road + field + scenery are byte-identical to today (contract 6.1).
+    if (engine.max_text_draw_bytes() > 0) {
+      this.textProgram = createProgram(
+        gl,
+        TEXT_VERTEX_SHADER_SRC,
+        TEXT_FRAGMENT_SHADER_SRC,
+      );
+      this.textLoc = {
+        a_ndcX: gl.getAttribLocation(this.textProgram, "a_ndcX"),
+        a_ndcY: gl.getAttribLocation(this.textProgram, "a_ndcY"),
+        a_scale: gl.getAttribLocation(this.textProgram, "a_scale"),
+        a_uScaled: gl.getAttribLocation(this.textProgram, "a_uScaled"),
+        a_vScaled: gl.getAttribLocation(this.textProgram, "a_vScaled"),
+      };
+      gl.useProgram(this.textProgram); // the uniforms below bind to the active program
+      // Same depth bounds as the road (text shares its depth space — road-anchored occlusion) + the atlas
+      // sampler on unit 0 + the fade reference. u_color is per-label (set in draw), so only its loc is kept.
+      gl.uniform1f(
+        gl.getUniformLocation(this.textProgram, "u_scaleNear"),
+        bounds[0]!,
+      );
+      gl.uniform1f(
+        gl.getUniformLocation(this.textProgram, "u_scaleFar"),
+        bounds[1]!,
+      );
+      gl.uniform1i(gl.getUniformLocation(this.textProgram, "u_atlas"), 0); // u_atlas samples texture unit 0
+      this.uColor = gl.getUniformLocation(this.textProgram, "u_color");
+      // Size the text GL store ONCE to the worst case (road/field/scenery-store parity), null data; per-frame
+      // bufferSubData fills a sized sub-range from the zero-copy view — no realloc, no overflow.
+      this.textBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.textBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        engine.max_text_draw_bytes(),
+        gl.DYNAMIC_DRAW,
+      );
+
+      // quad-index-buffer Phase 8 (the capstone phase — composes both the ranged-draw conversion,
+      // Phase 4's mechanism, and the fail-loud capacity guard, Phase 6's): text's quad count is
+      // Σ every configured label's glyph-quad count — unbounded like scenery's, not
+      // VIEW_DISTANCE-window-bounded — so it needs the same guard.
+      const maxQuads =
+        engine.max_text_draw_bytes() /
+        4 /
+        TEXT_FLOATS_PER_VERTEX /
+        VERTS_PER_QUAD_INDEXED;
+      assertQuadCapacity("text", maxQuads);
+      this.textIndexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.textIndexBuffer);
+      gl.bufferData(
+        gl.ELEMENT_ARRAY_BUFFER,
+        buildQuadIndices(maxQuads),
+        gl.STATIC_DRAW,
+      );
+    }
+  }
+
+  /// Register the JS-owned glyph atlas for the text pass (contract §7). **gl.ALPHA** — only the alpha
+  /// channel is kept (the glyph coverage mask, ¼ VRAM ≈ 64 KB; the shader reads `.a`, colour comes from
+  /// `u_color`) — + `generateMipmap` (256² POT ⇒ legal; a coverage mask mipmaps correctly, unlike MSDF) +
+  /// `CLAMP_TO_EDGE` + **NEAREST mag** (crunchy retro up close) / **LINEAR_MIPMAP_LINEAR min** (clean,
+  /// shimmer-free far). The pass is skipped until this is called. Safe after construction (async image lag).
+  setTextAtlas(bitmap: TexImageSource): void {
+    const gl = this.gl;
+    if (!this.textProgram) return; // no text program ⇒ nothing will ever bind this atlas
+    const tex = gl.createTexture();
+    if (!tex) throw new Error("createTexture failed");
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    // gl.ALPHA upload — the source RGBA's alpha channel becomes the coverage mask (the field's RGB / scenery's
+    // RGBA twin, diverging by one enum: text is 1-channel coverage, not colour).
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.ALPHA,
+      gl.ALPHA,
+      gl.UNSIGNED_BYTE,
+      bitmap,
+    );
+    gl.generateMipmap(gl.TEXTURE_2D); // 256² POT → legal; a coverage mask mipmaps correctly (no MSDF averaging)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); // glyph rects → no REPEAT
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      gl.LINEAR_MIPMAP_LINEAR,
+    ); // clean, shimmer-free far
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); // crunchy retro up close
+    this.textTexture = tex;
+  }
+
+  // The glyph-billboard pass (engine-text.v1, 1.1.0 road-only). Uploads the zero-copy text view, then draws
+  // ONE drawElements per label (text_draw_ranges' [start, count, r, g, b] tuples): set u_color, draw. All
+  // labels are road-anchored (depth-TESTED, occluded by hills/scenery per-pixel). depthMask is off for the
+  // WHOLE pass (text never writes depth); BLEND is straight-alpha OVER. Skipped wholesale until an atlas lands.
+  draw(): void {
+    const gl = this.gl;
+    if (!this.textProgram || !this.textLoc || !this.textTexture) return;
+
+    gl.useProgram(this.textProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.textBuffer);
+    // Zero-copy text upload (the scenery seam): fill_text_and_view() refills the reused text_vbuf and returns
+    // a VIEW over WASM memory — consume it (bufferSubData) before any further WASM call. text_draw_ranges()
+    // below reads THIS fill's cached per-label buckets (no second emit).
+    const view = this.engine.fill_text_and_view();
+    if (view.length === 0) return; // nothing in view this frame ⇒ nothing to upload or draw
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
+
+    // Same stride as scenery: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
+    const FLOAT = 4;
+    const STRIDE = TEXT_FLOATS_PER_VERTEX * FLOAT;
+    const bind = (loc: number, fieldIndex: number) => {
+      if (loc < 0) return; // attribute optimised away — skip
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(
+        loc,
+        1,
+        gl.FLOAT,
+        false,
+        STRIDE,
+        fieldIndex * FLOAT,
+      );
+    };
+    bind(this.textLoc.a_ndcX, 0);
+    bind(this.textLoc.a_ndcY, 1);
+    bind(this.textLoc.a_scale, 2);
+    bind(this.textLoc.a_uScaled, 3);
+    bind(this.textLoc.a_vScaled, 4);
+
+    // Alpha-blend pass; depthMask OFF for the whole pass (text writes no depth — its transparent margins must
+    // not punch holes). Road labels are depth-TESTED (occluded per-pixel), so the depth TEST stays enabled.
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); // straight-alpha OVER (matches the non-premult upload)
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.textTexture);
+
+    // quad-index-buffer Phase 8: re-bind every frame — WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is
+    // global GL state and road/field/scenery each bind their OWN index buffer too.
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.textIndexBuffer);
+
+    // Per-label [start, count, r, g, b] tuples (all road-anchored, depth-tested). Only u_color changes per
+    // label; the depth TEST stays enabled (set above, restored below).
+    const ranges = this.engine.text_draw_ranges();
+    for (let i = 0; i + 4 < ranges.length; i += 5) {
+      const start = ranges[i]!;
+      const count = ranges[i + 1]!;
+      gl.uniform3f(this.uColor, ranges[i + 2]!, ranges[i + 3]!, ranges[i + 4]!);
+      const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+    }
+
+    // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask gates gl.clear(DEPTH_BUFFER_BIT), so leaving
+    // it false would no-op the NEXT frame's depth clear → stale depth corrupts frame 2. Disable BLEND (the
+    // depth TEST stayed enabled the whole pass — road labels are depth-tested).
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+}

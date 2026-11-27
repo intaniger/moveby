@@ -1,0 +1,217 @@
+// ── Scenery pass (engine-scenery-objects.v1, roadside-objects ST0) ───────────────────────────
+// A third program + its own VBO + the sprite atlas. Compiled at construction (the ST0 spike always
+// emits one billboard); the pass RUNS only once an atlas is registered (setSceneryAtlas), so with no
+// atlas the road + field stay byte-identical (the deployed page wires no atlas yet — ST5 does). Drawn
+// LAST (after the sky overpaint) with BLEND on + depthMask(false), then both restored.
+
+/// <reference path="../glsl.d.ts" />
+import type { Engine } from "@repo/wasm-engine";
+
+// ── GLSL shader sources ───────────────────────────────────────────────────────
+//
+// The three programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source`
+// rule + bun `text` loader — see next.config.js / bunfig.toml). attribute = per-vertex input · uniform =
+// per-draw-call constant · varying = vertex→fragment interpolated value. All three share the SAME
+// depthNdc (one Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
+import SCENERY_VERTEX_SHADER_SRC from "../shaders/scenery.vert.glsl";
+import SCENERY_FRAGMENT_SHADER_SRC from "../shaders/scenery.frag.glsl";
+
+import {
+  assertQuadCapacity,
+  buildQuadIndices,
+  createProgram,
+  uploadGridAtlas,
+  VERTS_PER_QUAD_INDEXED,
+} from "../utils";
+
+// Scenery stride [cornerX, cornerY, cornerZ, u, v] — matches lib.rs SCENERY_FLOATS_PER_VERTEX.
+// project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
+const SCENERY_FLOATS_PER_VERTEX = 5;
+
+export class SceneryPass {
+  private gl: WebGLRenderingContext;
+  private engine: Engine;
+  private sceneryProgram: WebGLProgram | null = null;
+  private sceneryBuffer: WebGLBuffer | null = null;
+  // quad-index-buffer RFC: the static [0,1,2,0,2,3]-per-quad index pattern, uploaded ONCE.
+  private sceneryIndexBuffer: WebGLBuffer | null = null;
+  private sceneryLoc: {
+    a_cornerX: number;
+    a_cornerY: number;
+    a_cornerZ: number;
+    a_u: number;
+    a_v: number;
+  } | null = null;
+  // Per-frame camera uniforms (project-in-shader, scenery slice): Rust builds ONE camera per frame
+  // (Engine::camera_basis), JS forwards it opaquely, no camera math runs here.
+  private sceneryUni: {
+    u_camPos: WebGLUniformLocation | null;
+    u_camForward: WebGLUniformLocation | null;
+    u_aspect: WebGLUniformLocation | null;
+  } | null = null;
+  private sceneryTexture: WebGLTexture | null = null;
+
+  constructor(gl: WebGLRenderingContext, engine: Engine) {
+    this.gl = gl;
+    this.engine = engine;
+    const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists on the program
+
+    // ── Scenery program (roadside-objects ST3) — compiled ONLY when scenery is declared
+    // (max_scenery_draw_bytes > 0), the field's gate. With no scenery the program is never built and the
+    // pass is never reached ⇒ the road + field are byte-identical to today (contract 6.1). When scenery IS
+    // declared, the pass still waits for an atlas (setSceneryAtlas) before drawing — the async image lag.
+    if (engine.max_scenery_draw_bytes() > 0) {
+      this.sceneryProgram = createProgram(
+        gl,
+        SCENERY_VERTEX_SHADER_SRC,
+        SCENERY_FRAGMENT_SHADER_SRC,
+      );
+      this.sceneryLoc = {
+        a_cornerX: gl.getAttribLocation(this.sceneryProgram, "a_cornerX"),
+        a_cornerY: gl.getAttribLocation(this.sceneryProgram, "a_cornerY"),
+        a_cornerZ: gl.getAttribLocation(this.sceneryProgram, "a_cornerZ"),
+        a_u: gl.getAttribLocation(this.sceneryProgram, "a_u"),
+        a_v: gl.getAttribLocation(this.sceneryProgram, "a_v"),
+      };
+      this.sceneryUni = {
+        u_camPos: gl.getUniformLocation(this.sceneryProgram, "u_camPos"),
+        u_camForward: gl.getUniformLocation(this.sceneryProgram, "u_camForward"),
+        u_aspect: gl.getUniformLocation(this.sceneryProgram, "u_aspect"),
+      };
+      gl.useProgram(this.sceneryProgram); // the uniforms below bind to the active program
+      // Same depth bounds as the road (the sprite pass shares its depth space — ST4 occlusion) + the
+      // atlas sampler on unit 0.
+      gl.uniform1f(
+        gl.getUniformLocation(this.sceneryProgram, "u_scaleNear"),
+        bounds[0]!,
+      );
+      gl.uniform1f(
+        gl.getUniformLocation(this.sceneryProgram, "u_scaleFar"),
+        bounds[1]!,
+      );
+      gl.uniform1i(gl.getUniformLocation(this.sceneryProgram, "u_atlas"), 0); // u_atlas samples texture unit 0
+      // u_cameraDepth is a Rust CONST — static like the depth bounds, read ONCE (OQ4, project-in-shader.md).
+      gl.uniform1f(
+        gl.getUniformLocation(this.sceneryProgram, "u_cameraDepth"),
+        engine.camera_depth(),
+      );
+      // u_nearPlane: same treatment — NEAR_PLANE is a Rust CONST, read ONCE. Feeds the shader's per-vertex
+      // near-clip safety net (feedback_near_clip_cull_needs_per_corner.md) — the authoritative all-4-corners
+      // gate lives in Rust's emit_scenery_into; this is defense-in-depth for a single unsafe vertex.
+      gl.uniform1f(
+        gl.getUniformLocation(this.sceneryProgram, "u_nearPlane"),
+        engine.near_plane(),
+      );
+      // Size the scenery GL store ONCE to the worst case (road/field-store parity), null data; per-frame
+      // bufferSubData fills a sized sub-range from the zero-copy view — no realloc, no overflow.
+      this.sceneryBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.sceneryBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        engine.max_scenery_draw_bytes(),
+        gl.DYNAMIC_DRAW,
+      );
+
+      // quad-index-buffer Phase 6: scenery's quad count is the CONFIGURED object count (unbounded —
+      // it does NOT shrink with VIEW_DISTANCE like road/field), so it's the first pass that needs the
+      // fail-loud Uint16-capacity guard (§ Architecture) — a config that would corrupt rendering never
+      // gets the chance to.
+      const maxQuads =
+        engine.max_scenery_draw_bytes() /
+        4 /
+        SCENERY_FLOATS_PER_VERTEX /
+        VERTS_PER_QUAD_INDEXED;
+      assertQuadCapacity("scenery", maxQuads);
+      this.sceneryIndexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.sceneryIndexBuffer);
+      gl.bufferData(
+        gl.ELEMENT_ARRAY_BUFFER,
+        buildQuadIndices(maxQuads),
+        gl.STATIC_DRAW,
+      );
+    }
+  }
+
+  /// Register the JS-owned sprite atlas for the scenery pass (contract §7). Straight (non-premult)
+  /// RGBA + CLAMP_TO_EDGE + NEAREST + NO mipmaps ⇒ NPOT-legal (no power-of-two requirement, unlike the
+  /// field's REPEAT/mipmapped tile) and hazard-free (the §12/§13 black-fringe / mip-coverage traps are
+  /// LINEAR/mip artifacts). The scenery pass is skipped until this is called. Safe after construction.
+  setSceneryAtlas(bitmap: TexImageSource): void {
+    if (!this.sceneryProgram) return; // no scenery program ⇒ nothing will ever bind this atlas
+    // Straight RGBA — alpha IS the blend source (the field uploads RGB, opaque). The H1 JS-only path.
+    this.sceneryTexture = uploadGridAtlas(this.gl, bitmap);
+  }
+
+  // The textured-billboard pass (roadside-objects ST3). Runs LAST — after the road, the field, and the
+  // sky overpaint — so above-horizon sprite pixels draw onto the FRESH sky (the overpaint is colour-only;
+  // depth survives it, so behind-crest sprites still depth-reject against the road/ground). Skipped
+  // wholesale until an atlas is registered (so the no-atlas baseline is byte-identical).
+  draw(): void {
+    const gl = this.gl;
+    if (!this.sceneryProgram || !this.sceneryLoc || !this.sceneryTexture)
+      return;
+
+    gl.useProgram(this.sceneryProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sceneryBuffer);
+    // Zero-copy scenery upload (the field seam): fill_scenery_and_view() refills the reused scenery_vbuf
+    // and returns a VIEW over WASM memory — consume it (bufferSubData into the sized-once store) before
+    // any further WASM call. One atlas ⇒ ONE draw, so the vert count is view.length / stride (no buckets).
+    const view = this.engine.fill_scenery_and_view();
+    if (view.length === 0) return; // nothing in view this frame ⇒ nothing to upload or draw
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
+
+    // Same stride as the field: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
+    const FLOAT = 4;
+    const STRIDE = SCENERY_FLOATS_PER_VERTEX * FLOAT;
+    const bind = (loc: number, fieldIndex: number) => {
+      if (loc < 0) return; // attribute optimised away — skip
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(
+        loc,
+        1,
+        gl.FLOAT,
+        false,
+        STRIDE,
+        fieldIndex * FLOAT,
+      );
+    };
+    bind(this.sceneryLoc.a_cornerX, 0);
+    bind(this.sceneryLoc.a_cornerY, 1);
+    bind(this.sceneryLoc.a_cornerZ, 2);
+    bind(this.sceneryLoc.a_u, 3);
+    bind(this.sceneryLoc.a_v, 4);
+
+    // Per-frame camera uniforms — Rust builds ONE camera (Engine::camera_basis), JS forwards it
+    // opaquely; camera_basis() is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in the
+    // shader from forward, never sent, camera.rs Camera::right()).
+    if (this.sceneryUni) {
+      const cam = this.engine.camera_basis();
+      gl.uniform3fv(this.sceneryUni.u_camPos, cam.subarray(0, 3));
+      gl.uniform3fv(this.sceneryUni.u_camForward, cam.subarray(3, 6));
+      // aspect is applied EXACTLY ONCE, here — never baked into camera_basis (project-in-shader.md).
+      gl.uniform1f(this.sceneryUni.u_aspect, this.engine.aspect());
+    }
+
+    // Alpha-blend pass: the depth TEST stays on (occlusion against the opaque road + field), but the
+    // depth WRITE is suppressed so a sprite's transparent margins don't punch holes in the depth buffer.
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); // straight-alpha OVER (matches the non-premult upload)
+    gl.depthMask(false);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.sceneryTexture);
+    // quad-index-buffer Phase 6: view.length / SCENERY_FLOATS_PER_VERTEX is a post-dedupe VERTEX count
+    // (4 unique corners/quad) — one more division by VERTS_PER_QUAD_INDEXED gets the quad count.
+    const quadCount =
+      view.length / SCENERY_FLOATS_PER_VERTEX / VERTS_PER_QUAD_INDEXED;
+    // Re-bind every frame: WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is global GL state.
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.sceneryIndexBuffer);
+    gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, 0);
+
+    // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask also gates gl.clear(DEPTH_BUFFER_BIT), so
+    // leaving it false would no-op the NEXT frame's depth clear → stale depth accumulates → frame 2
+    // corrupts. (A leftover BLEND-enable is harmless — opaque fragments output alpha 1 — but restore both.)
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+}
