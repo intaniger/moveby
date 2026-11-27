@@ -109,12 +109,12 @@ keeps both build scripts as they are. It writes no engine sector.
 
 ### Functional
 
-- [ ] From a clean clone, `bun install && bun run build && bun run test && bun run check-types` is green.
-- [ ] No file under `packages/*/src` changes.
+- [x] From a clean clone, `bun install && bun run build && bun run test && bun run check-types` is green.
+- [x] No file under `packages/*/src` changes.
 
 ### Non-functional
 
-- [ ] No runtime dependency is added.
+- [x] No runtime dependency is added.
 
 ---
 
@@ -167,11 +167,26 @@ sky_parallax: () => 0,
   that fails in the app.
 - The root `.gitignore` already ignores `node_modules/`.
 
+**Phase 2 (2026-11-28).** `bun test`: 14 pass, 0 fail. The untouched copy gives 4 pass and 10 fail, as
+the Context says. On a clean clone, `bun install --frozen-lockfile`, `bun run build`, `bun run test` and
+`bun run check-types` are all green. The self-import `@repo/engine-binding/webgl` resolves, and the
+`.glsl` loader gives the source text.
+
+- Two assertions passed for the wrong reason after the sky pass landed. "Scenery draws after the sky
+  overpaint" was satisfied by the sky's own draw. "Text uses `depthMask(false)`" was satisfied by the
+  sky's `false`. Both are exact now. Two temporary breaks of the binding (scenery drawn before the
+  overpaint, and no `depthMask(false)` in the text pass) left the old assertions green and turn the new
+  ones red.
+- The spy's `ops` timeline now also records texture binds. That is how the first of the two assertions
+  tells the scenery's draw from the sky's.
+
 **Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
 `approved` needs every one passed.
 
 - **D3 (Phase 1).** A clean clone runs `bun install`, then `tsc --noEmit -p packages/engine-binding` with no
   build. What error comes out, and why does the workspace link alone not prevent it?
+- **D4 (Phase 2).** In the GL spy, which value of the fake `horizon_ndc_y` makes the road-only test's
+  `depthMask` list empty? Name the line that does it.
 
 ---
 
