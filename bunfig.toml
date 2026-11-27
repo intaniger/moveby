@@ -1,0 +1,4 @@
+# Import `.glsl` shader sources as strings in tests: the GL spy imports the binding's webgl.ts, whose passes
+# raw-import ../shaders/*.glsl. Bun reads this file from the folder it runs in, so tests run from here.
+[loader]
+".glsl" = "text"
