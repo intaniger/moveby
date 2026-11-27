@@ -156,8 +156,15 @@ neutral defaults (decision 33; Decision 9).
 3. Add a test that reports the enabled attribute arrays after each pass. Record today's result as a fact
    in the test's comment. It is expected to show arrays left on.
 4. **Test gate (objective):** `bun test` is green with the new golden.
-5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:1`.
+5. **Comprehension gate (deferred by Tiger's order, D12):** "In today's renderer, which attribute locations
+   are still enabled while the sky pass draws, which pass enabled them, and which call would disable one?"
+
+**Built (2026-11-28).** The recording spy is `tests/recording-gl.mts`. It names each GL object by what it
+is (shader files, buffer content, uploaded image, uniform name), not by creation order, so Phase 2 can
+build the passes in a different order. The golden holds two lists: the frame calls in order, and the setup
+calls sorted. The setup list is more than the plan asked: it catches a lost or an added setup call.
+The fake engine moved to `tests/fake-engine.mts`. Result of step 3: after each of the five passes, the
+enabled set is {0, 1, 2, 3, 4, 5, 6, 7}.
 
 ### Phase 2 — `createScene` and the factories
 
