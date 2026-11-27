@@ -1,50 +1,56 @@
-//! The bespoke binary `EngineConfig` wire codec `X2` (engine-config-wire.md) — a pure `encode`/`decode`
-//! pair behind a native `cargo test` seam (Core Principle 1 / PRINCIPLES §8), no `JsValue` in the path.
-//! `Engine::from_config_bytes` (P2) wraps `decode`; the studio `encodeConfigX2` (P3) is its byte-exact
-//! TS twin (the `elevation.ts` ↔ `decode_elevation` tradition). Zero third-party deps (Core Principle 1).
+//! The binary track file: a pure `encode`/`decode` pair for `EngineConfig`, behind a native `cargo test`
+//! seam (Core Principle 1 / PRINCIPLES §8), no `JsValue` in the path. `Engine::from_config_bytes` wraps
+//! `decode`. Zero third-party deps (Core Principle 1).
 //!
-//! The lever (research `engineconfig-raw-wire-encoding-20260705.md`): **schema-positional** layout drops
-//! the field-name keys (51 % of the JSON object bytes), and each scalar is a **fixed-point varint**
-//! (the `polyline`/`elevation` idiom — quantize → zig-zag → 8-bit LEB128, sharing `varint::zigzag`),
-//! with a 1-byte presence header eliding defaults + absent blocks. Measured 1,181 B (−88 %) on the
-//! showcase route, round-trip-proven.
+//! THE FRAME. A format byte (`WIRE_VERSION`), then one section for each layer the track declares:
+//!
+//! ```text
+//!   05 │ tag u8 · layout u8 · length uvarint · payload (length bytes) │ …next section
+//!
+//!   tag  1  ROUTE     polyline string · elevation string ("" = level)        required
+//!        2  LANES     count · lane spans
+//!        3  FIELD     count · field spans · the field atlas grid
+//!        4  SCENERY   atlas grid · sprites · objects
+//!        5  TEXT      font · labels
+//! ```
+//!
+//! Tags strictly ascend, so each appears at most once and a writer has one order. A layer the track does
+//! not have has no section; an empty list is not written. Tags 6 and 7 are reserved. A payload is read
+//! through a reader cut at its length, so one section cannot read into the next. The frame has no section
+//! count and no end mark: a file cut exactly between two sections is a legal file with fewer layers.
+//!
+//! PAYLOADS are schema-positional (no field names), each scalar a **fixed-point varint** (quantize →
+//! zig-zag → 8-bit LEB128, sharing `varint::zigzag`), with presence bytes that elide defaults.
 //!
 //! LOSSY-BUT-BOUNDED (the correctness contract, Core Principle 2): a scalar quantizes to
 //! `q(v) = round(v·S)/S`, so `|v − q(v)| ≤ ½·grain`, ABSOLUTE and input-independent. Grains: metre → cm
 //! (×100), degree → 0.1° (×10), second → 0.01 s (×100), lane colour → 8-bit (×255). `scale` stays
-//! `float32` — its 6-order sky-drop-sentinel range (`0.00001…10`) defeats a cm grid. Empirically lossless
-//! on ≤ 2-decimal authored data, and ~100× finer than the track's own wire (`polyline` 1.1 m).
+//! `float32` — its 6-order sky-drop-sentinel range (`0.00001…10`) defeats a cm grid.
 //!
 //! FAIL-LOUD at the boundary (Core Principle 3 / PRINCIPLES §7): the decoded blob may be UNTRUSTED (a
 //! fetched config, unlike the build-baked polyline strings), so every byte fault surfaces as a `WireError`
 //! with a short STABLE code — never a panic, never an empty-as-success render. The reader bounds every
-//! read against the buffer, caps every varint (`varint.rs`), and re-proves a decoded shape program is
+//! read against its section, caps every varint (`varint.rs`), and re-proves a decoded shape program is
 //! stack-safe (`expr::validate_program`) so `eval_expr` can't underflow-panic per frame on a hostile blob.
 //!
-//! WIRE-vs-STRUCT NOTE (P1 design fold, engine-config-wire board row). The Rust `PropertyAnimation` is
-//! ALWAYS a desugared keyframe chain (`decode.rs`: legacy `{from,to,at}` → the `n = 1` chain), so the wire
-//! carries the chain form uniformly — there is no legacy/keyframe wire distinction to reconstruct. And
-//! `ShapeBinding` holds a COMPILED `ExprProgram`, not the source string ("the string never lives in the
-//! engine", `expr.rs`), so the wire carries the compiled program (opcodes + `Push` f32 + `spelling`;
-//! `depth` is re-derived, so a hostile blob can't assert a false one). The P3 twin must reproduce these
-//! opcodes (port the ~200-line compiler, or a WASM `compile_expr` export) — deferred to P3.
+//! WIRE-vs-STRUCT. The Rust `PropertyAnimation` is always a desugared keyframe chain (`decode.rs`: legacy
+//! `{from,to,at}` → the `n = 1` chain), so the wire carries the chain form only. `ShapeBinding` holds a
+//! COMPILED `ExprProgram`, not the source string ("the string never lives in the engine", `expr.rs`), so
+//! the wire carries the compiled program (opcodes + `Push` f32 + `spelling`; `depth` is re-derived, so a
+//! hostile blob can't assert a false one).
 //!
-//! TEXT (v2, engine-text-wire): `TextConfig` = `FontConfig` (glyph table) + `Vec<RoadLabel>`, lifting
-//! `W4`. The glyph UV rect is PX-DERIVE, not quantized like everything else here — atlas-px `x,y` ride
-//! as `u8`, and `u0,v0,u1,v1` are recomputed at decode via `{x,y,x+width,y+height}/scale`. This is
+//! TEXT. The glyph UV rect is PX-DERIVE, not quantized like everything else — atlas-px `x,y` ride as
+//! `u8`, and `u0,v0,u1,v1` are recomputed at decode via `{x,y,x+width,y+height}/scale`. This is
 //! BYTE-EXACT (not merely bounded), because a POT (power-of-two) `scaleW`/`scaleH` divides/multiplies an
 //! f32 with NO mantissa rounding — `encode` proves this per font (`is_pot_scale`) and per glyph (an
-//! integer, in-range `x,y`, and — the byte-identity closer — that the stored `u1`/`v1` is EXACTLY what
-//! the derive formula reconstructs), refusing fail-loud (`W7`, `GlyphMetric`) rather than silently
-//! drifting when a font doesn't fit the scheme. Everything else on a label (`s`/`lateral`/`elevationM`/
-//! `heightM`, the animation channel) is the SAME lossy-but-bounded metre grain as scenery, reusing its
-//! leaf codecs (`write_prop_anim`/`write_program`) behind a `TextPropKind`-iterating wrapper.
+//! integer, in-range `x,y`, and that the stored `u1`/`v1` is EXACTLY what the derive formula
+//! reconstructs), refusing fail-loud (`W7`, `GlyphMetric`) when a font doesn't fit the scheme. Everything
+//! else on a label is the same metre grain as scenery, reusing its leaf codecs
+//! (`write_prop_anim`/`write_program`) behind a `TextPropKind`-iterating wrapper.
 //!
-//! FIELDS (v1.1, config-wire-fields): the `fields` section is ATLAS-CELL-only (OQ2) — a FILE-mode span
-//! (`sprite: None`) fail-loud-rejects the WHOLE list (`W5`, narrowed from "any non-empty `fields`");
-//! there is no mode bit on the wire, `sprite` is unconditionally present, `texture_id` never crosses
-//! the seam. Author order is preserved (the `lane_spans` precedent — `start` is plain `qm`, not a Δ
-//! from a sorted previous entry); `resolve_and_validate_fields` re-sorts downstream regardless.
+//! FIELDS are atlas-cell only: a FILE-mode span (`sprite: None`) rejects the whole list (`W5`); there is
+//! no mode bit, `sprite` is always present and `texture_id` never crosses the seam. Author order is
+//! preserved (`start` is a plain quantum, not a delta); `resolve_and_validate_fields` sorts downstream.
 
 use crate::contract::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
@@ -60,38 +66,16 @@ use crate::varint::{read_svarint, read_uvarint, write_svarint, write_uvarint};
 #[cfg(feature = "studio")]
 use wasm_bindgen::prelude::*;
 
-/// The wire format version (OQ5) — a leading byte, bumped on any incompatible layout change; `decode`
-/// rejects a mismatch fail-loud (`WireError::Version`) so an old engine never mis-reads a new blob.
-///
-/// v2 (2026-07-06, engine-text-wire): added the `text` section (font + road labels), lifting `W4`.
-/// First-lands-owns-bump (engine-text-wire OQ4 / config-wire-fields OQ1 — one shared version, not
-/// two): `config-wire-fields` builds its `fields` section on THIS version when it lands, no 2nd bump.
-///
-/// v3 (field-owned atlas): added the `fields_atlas` section, written right after `fields` — REQUIRED
-/// (`Some`) the moment `fields` is non-empty (every wire field span is ATLAS-CELL-only, OQ2), absent
-/// bytes entirely when `fields` is empty (an empty-fields blob is byte-identical to v2). An old v2
-/// decoder reading a v3 blob with non-empty `fields` would misread the new atlas bytes as the `text`
-/// presence byte + garbage — hence the bump, not an in-place extension.
-///
-/// v4 (config-wire-rotation-origin): widened the per-object header from 1 byte (8/8 presence bits,
-/// saturated) to 2 — the new byte's bit 0 is `hasOrigin` (bits 1-7 reserved, headroom for the next
-/// single-flag addition), gating two new `qo`-quantized bytes carrying `SceneryObject.rotation_origin`.
-/// Every object now costs +1 byte minimum (the new header byte) even at the default `[0.5,0.0]` origin —
-/// a v3 decoder reading a v4 blob would misparse the shifted stream from the very first object, hence
-/// the bump. See `write_object`/`read_object` for the frame; `scenery-rotation-origin.md` is where the
-/// field itself was added (JS-object path only, this RFC's predecessor by 9 days).
+/// The format byte that leads every file. `decode` rejects any other value (`WireError::Version`), so a
+/// reader never misreads a file of another format. The frame after it is in the module doc.
 pub const WIRE_VERSION: u8 = 5;
-
-/// The unsectioned format that `decode` still reads, until the committed files are migrated.
-const LEGACY_VERSION: u8 = 4;
 
 /// The layout version of a section's payload. Each section carries its own, so one layer's layout can
 /// change without a new format byte.
 const SECTION_VERSION: u8 = 1;
 
-/// What a section holds. The discriminant is the tag byte on the wire. A section is
-/// `[tag u8][section version u8][length uvarint][payload]`; tags strictly ascend, so each appears at most
-/// once. Tag 0 is never valid. 6 (STATE) and 7 (SCENE) are reserved for later formats.
+/// What a section holds. The discriminant is the tag byte on the wire. Tag 0 is never valid; 6 (STATE)
+/// and 7 (SCENE) are reserved.
 #[derive(Clone, Copy)]
 enum SectionTag {
     Route = 1,
@@ -121,7 +105,7 @@ const METRE_SCALE: f32 = 100.0; // metre → cm
 const DEGREE_SCALE: f32 = 10.0; // degree → 0.1°
 const SECOND_SCALE: f32 = 100.0; // second → 0.01 s
 
-// v4 (config-wire-rotation-origin): a [0,1]-bounded fraction, the divider_color u8-fraction idiom
+// The rotation origin's grain: a [0,1]-bounded fraction, the divider_color u8-fraction idiom
 // re-tuned to 254 (not 255) — 254 = 2×127 is exactly divisible by 2, so 0.5·254 = 127.0 exactly, and
 // 127.0/254.0 is the correctly-rounded IEEE-754 division of an exactly-representable quotient (0.5),
 // hence exact. 0 and 1 round-trip trivially exact too. So the studio's 3x3 anchor-grid's nine
@@ -134,22 +118,21 @@ const DEFAULT_RESPONSE_DISTANCE: f32 = 15.0;
 const DEFAULT_RESPONSE_DURATION: f32 = 1.0;
 
 /// Why a config-wire blob was rejected — the byte-fault classes the JS-object `Reflect::get` path cannot
-/// have. A pure Rust error carrying the offending byte for tests/diagnostics; `from_config_bytes` (P2)
+/// have. A pure Rust error carrying the offending byte for tests/diagnostics; `from_config_bytes`
 /// maps it to a short STABLE `.code()` across the WASM seam (never the byte, never English prose — the
-/// `ElevationMismatch` precedent). `encode`'s out-of-v1-scope rejects share the `Unsupported` arm.
+/// `ElevationMismatch` precedent). What `encode` cannot carry shares the `Unsupported` arm.
 #[derive(Debug, PartialEq)]
 pub enum WireError {
-    /// W1 — a truncated / over-length varint, a length or count running past the buffer, or invalid UTF-8.
+    /// W1 — a truncated / over-length varint, a length or count running past the file or its section, or
+    /// invalid UTF-8.
     Truncated(usize),
-    /// W2 — bytes remain after the whole config decoded (trailing garbage).
+    /// W2 — bytes remain inside a section after its content.
     Trailing(usize),
-    /// W3 — an unknown leading version byte (the forward-compat guard, OQ5).
+    /// W3 — an unknown format byte, or a section layout version this reader does not know.
     Version(u8),
-    /// W5 — a `fields` entry in FILE mode (`sprite: None`); the wire is ATLAS-CELL-only
-    /// (config-wire-fields v1.1, OQ2 — narrowed from "any non-empty `fields`"). `encode` refuses it
-    /// fail-loud rather than silently dropping it (§7). Carries which member (`"fields"`).
-    /// Also (v1.2, field-owned atlas): a non-empty `fields` with `fields_atlas: None` — every wire field
-    /// span is atlas-cell mode, so it is unrepresentable without a grid to interpret it against. Carries
+    /// W5 — a `fields` entry in FILE mode (`sprite: None`); the wire is ATLAS-CELL-only. `encode` refuses
+    /// it fail-loud rather than silently dropping it (§7). Carries which member (`"fields"`). Also a
+    /// non-empty `fields` with `fields_atlas: None`: a span cannot be read without a grid. Carries
     /// `"fields_atlas"`.
     Unsupported(&'static str),
     /// W6 — a shape program with a malformed / oversized / stack-invalid instruction stream (a hostile
@@ -161,11 +144,11 @@ pub enum WireError {
     /// `u1`/`v1`. `encode` refuses fail-loud rather than silently drifting off byte-identical (Core
     /// Principle 3). Carries the offending glyph's index.
     GlyphMetric(usize),
-    /// W8 (format 5) — a section the frame does not allow: tag 0, a tag nothing reads, a repeated or
+    /// W8 — a section the frame does not allow: tag 0, a tag nothing reads, a repeated or
     /// out-of-order tag, or a list section with no entry (an empty list is written as no section).
     /// Carries the tag byte.
     Section(u8),
-    /// W9 (format 5) — no ROUTE section. Every track has a route, because the camera follows it.
+    /// W9 — no ROUTE section. Every track has a route, because the camera follows it.
     Route,
 }
 
@@ -206,7 +189,7 @@ fn slot_grain(kind: PropKind) -> Grain {
 
 // ── Encode ────────────────────────────────────────────────────────────────────────────────────────
 
-/// Encode an `EngineConfig` to the wire: the version byte, then one section for each layer the config
+/// Encode an `EngineConfig` to the wire: the format byte, then one section for each layer the config
 /// declares, in tag order. A layer the config does not have writes no section. `encode`'s input is the
 /// TRUSTED construction config (studio-authored / decoded), so saturating casts are fine here — the
 /// adversarial hardening is all on `decode`. A member the wire cannot carry fails loud.
@@ -263,12 +246,13 @@ fn write_lanes(buf: &mut Vec<u8>, lane_spans: &[LaneSpan]) {
     }
 }
 
-/// The studio EXPORT seam (P3, OQ2-B — Tiger's fork): decode the LIVE JS-object config through the SAME
+/// The studio EXPORT seam: decode the LIVE JS-object config through the SAME
 /// `decode.rs` path `new` uses, then `encode` it to X2 bytes. ONE Rust codec, BOTH directions — there is
 /// no TS encoder twin, so there is no codec-twin drift to guard (the class of bug the twin discipline
 /// exists to prevent is dissolved, not mitigated). Byte-exact with `from_config_bytes` by construction:
-/// P1's `decode(encode(cfg)) == cfg` round-trip proves the pair inverse. A malformed config throws the
-/// `decode.rs` field code; an out-of-v1-scope member (`text`/`fields`) throws `WIRE_UNSUPPORTED`
+/// the `decode(encode(cfg)) == cfg` round-trip proves the pair inverse. A malformed config throws the
+/// `decode.rs` field code; a member the wire cannot carry (a FILE-mode field span) throws
+/// `WIRE_UNSUPPORTED`
 /// (fail-loud, never a silent drop). Returns a `Uint8Array`. Carried in the shared bundle (the accepted
 /// footprint cost of B); DCE'd from any build that never references it.
 ///
@@ -339,9 +323,8 @@ fn write_object(buf: &mut Vec<u8>, object: &SceneryObject, prev_s: f32) {
         | (u8::from(has_rotation) << 5)
         | (u8::from(has_pitch) << 6)
         | (u8::from(has_roll) << 7);
-    // v4 (config-wire-rotation-origin): header's 8 bits were already saturated, so the pivot's presence
-    // flag rides a NEW second header byte — bit0 = hasOrigin, bits1-7 reserved (headroom for whichever
-    // single-flag scenery-object addition comes next, without another header-widening version bump).
+    // The first header byte's 8 bits are all used, so the pivot's presence flag rides a SECOND header
+    // byte — bit0 = hasOrigin, bits1-7 reserved for the next single-flag addition.
     let header2 = u8::from(has_origin);
     buf.push(header);
     buf.push(header2);
@@ -363,7 +346,7 @@ fn write_object(buf: &mut Vec<u8>, object: &SceneryObject, prev_s: f32) {
     if has_roll {
         qd(buf, object.roll_deg);
     }
-    // v4: the pivot, in struct field order (right after roll_deg, before animate). `qo` is the
+    // The pivot, in struct field order (right after roll_deg, before animate). `qo` is the
     // divider_color u8-fraction idiom, re-tuned to scale 254 so the studio's 3x3 anchor-grid points
     // ({0,0.5,1}^2) round-trip byte-exact (config-wire-rotation-origin.md's derivation).
     if has_origin {
@@ -488,10 +471,10 @@ fn write_program(buf: &mut Vec<u8>, program: &ExprProgram) {
     }
 }
 
-// ── Fields (config-wire-fields, v1.1 → v1.2 field-owned atlas) ─────────────────────────────────────────
+// ── Fields (the FIELD section: spans + the field's own atlas grid) ─────────────────────────────────────
 //
 // ATLAS-CELL-only on the wire (OQ2): no mode bit like `scenery`'s sprite/atlas split has none either —
-// every span here samples `fields_atlas` (its OWN grid, NOT `scenery.atlas` — v1.2), so `sprite` is
+// every span here samples `fields_atlas` (its OWN grid, NOT `scenery.atlas`), so `sprite` is
 // unconditionally written/read and `texture_id` (FILE mode) never crosses the seam. A FILE-mode span
 // (`sprite: None`) refuses the WHOLE `fields` list fail-loud (`W5`) rather than silently dropping just
 // that span (§7) — `encode` never partially encodes. Author order is preserved (the `lane_spans`
@@ -499,10 +482,9 @@ fn write_program(buf: &mut Vec<u8>, program: &ExprProgram) {
 // plain `qm`, not a Δ from a previous SORTED entry, so there is no compactness reason to sort; the
 // downstream `resolve_and_validate_fields` re-sorts by `start` regardless of wire order).
 //
-// `fields_atlas` (v1.2) rides RIGHT AFTER this section (frame order = struct order) — REQUIRED the
-// moment `fields` is non-empty (every span needs a grid to interpret its `sprite`/`cell_span` against),
-// entirely ABSENT (zero bytes) when `fields` is empty, so a fields-less config stays byte-identical to
-// v1.1/v2. This is the wire twin of `EngineConfig.fields_atlas` (contract.rs) / E5-E6
+// `fields_atlas` rides RIGHT AFTER the spans, in the same section — REQUIRED the moment `fields` is
+// non-empty (every span needs a grid to interpret its `sprite`/`cell_span` against). With no span there
+// is no FIELD section at all. This is the wire twin of `EngineConfig.fields_atlas` (contract.rs) / E5-E6
 // (`validate_field_atlas_cells`).
 
 /// Encode the `fields` section. Refuses fail-loud (`W5`) the moment ANY span is FILE mode — checked
@@ -540,19 +522,18 @@ fn write_field_span(buf: &mut Vec<u8>, span: &FieldSpan) {
     }
 }
 
-/// Encode the `fields_atlas` section (v1.2, field-owned atlas) — NO presence byte: its presence is
-/// IMPLIED by `fields` being non-empty (an atlas-cell span is meaningless without a grid, so the two
-/// travel together). `fields` empty ⇒ write NOTHING (byte-identical to a v1.1/v2 fields-less config).
-/// `fields` non-empty ⇒ `atlas` MUST be `Some` (refuses fail-loud, `"fields_atlas"`, else the 4 uvarints
-/// (cols, rows, pxWidth, pxHeight) — the SAME 4 fields `write_scenery` writes for `scenery.atlas`, just
-/// for a different, independent grid.
+/// Encode the `fields_atlas` grid — NO presence byte: its presence is IMPLIED by `fields` being non-empty
+/// (an atlas-cell span is meaningless without a grid, so the two travel together). `fields` empty ⇒ write
+/// nothing. `fields` non-empty ⇒ `atlas` MUST be `Some` (refuses fail-loud, `"fields_atlas"`), else the 4
+/// uvarints (cols, rows, pxWidth, pxHeight) — the SAME 4 fields `write_scenery` writes for
+/// `scenery.atlas`, just for a different, independent grid.
 fn write_fields_atlas(
     buf: &mut Vec<u8>,
     fields: &[FieldSpan],
     atlas: Option<AtlasGrid>,
 ) -> Result<(), WireError> {
     if fields.is_empty() {
-        return Ok(()); // nothing to interpret ⇒ nothing to write (byte-identical to v1.1/v2)
+        return Ok(()); // nothing to interpret ⇒ nothing to write
     }
     let Some(atlas) = atlas else {
         return Err(WireError::Unsupported("fields_atlas"));
@@ -564,7 +545,7 @@ fn write_fields_atlas(
     Ok(())
 }
 
-// ── Text (engine-text-wire, v2) ─────────────────────────────────────────────────────────────────────
+// ── Text (the TEXT section) ─────────────────────────────────────────────────────────────────────────
 //
 // `TextConfig` = `FontConfig` (the glyph table) + `Vec<RoadLabel>`. The label body reuses the `scenery`
 // leaf codecs verbatim (`write_prop_anim`/`write_program`/`driver_bit`/`shape_var_byte` take the spec
@@ -921,43 +902,11 @@ impl<'a> Reader<'a> {
 /// `fields` span, or a non-atlas-cell glyph metric).
 pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
     let mut reader = Reader { bytes, i: 0 };
-    match reader.u8()? {
-        WIRE_VERSION => read_sections(&mut reader),
-        LEGACY_VERSION => read_unsectioned(&mut reader),
-        other => Err(WireError::Version(other)),
+    let version = reader.u8()?;
+    if version != WIRE_VERSION {
+        return Err(WireError::Version(version));
     }
-}
-
-/// The body of a version-4 blob: every member in one fixed order, with presence bytes.
-fn read_unsectioned(reader: &mut Reader) -> Result<EngineConfig, WireError> {
-    let (polyline, elevation) = read_route(reader)?;
-    let lane_spans = read_lanes(reader)?;
-
-    let scenery = if reader.u8()? != 0 {
-        Some(read_scenery(reader)?)
-    } else {
-        None
-    };
-
-    let fields = read_fields(reader)?;
-    let fields_atlas = read_fields_atlas(reader, &fields)?;
-
-    let text = if reader.u8()? != 0 {
-        Some(read_text(reader)?)
-    } else {
-        None
-    };
-
-    reader.finish()?; // no bytes may remain after the whole config decodes
-    Ok(EngineConfig {
-        polyline,
-        elevation,
-        fields,
-        fields_atlas,
-        lane_spans,
-        scenery,
-        text,
-    })
+    read_sections(&mut reader)
 }
 
 /// Read tagged sections to the end of the blob. A section that is not there leaves its member empty; the
@@ -1100,7 +1049,7 @@ fn read_scenery(reader: &mut Reader) -> Result<SceneryConfig, WireError> {
 
 fn read_object(reader: &mut Reader, prev_s: f32) -> Result<SceneryObject, WireError> {
     let header = reader.u8()?;
-    let header2 = reader.u8()?; // v4: bit0 = hasOrigin, bits1-7 reserved
+    let header2 = reader.u8()?; // bit0 = hasOrigin, bits1-7 reserved
     let sprite = reader.u16()?;
     let s = prev_s + reader.qm()?;
     let lateral = reader.qm()?;
@@ -1129,7 +1078,7 @@ fn read_object(reader: &mut Reader, prev_s: f32) -> Result<SceneryObject, WireEr
     } else {
         0.0
     };
-    // v4: reconstructs the raw decoded value only — NOT range-checked here. A hostile/out-of-[0,1] byte
+    // Reconstructs the raw decoded value only — NOT range-checked here. A hostile/out-of-[0,1] byte
     // (e.g. 255 → ~1.0039) passes through unmodified; the EXISTING SceneryError::Origin (SCENERY_ORIGIN)
     // in from_parts's validate_scenery catches it downstream, identically for both constructors — the
     // fields/E1-E5 convergence-not-duplication precedent (config-wire-rotation-origin.md § Decision).
@@ -1362,7 +1311,7 @@ fn read_instr(reader: &mut Reader) -> Result<Instr, WireError> {
     })
 }
 
-// ── Fields (config-wire-fields, v1.1) — decode ──────────────────────────────────────────────────────
+// ── Fields — decode ─────────────────────────────────────────────────────────────────────────────────
 
 /// Decode the `fields` section — always ATLAS-CELL spans (the wire has no FILE-mode representation,
 /// OQ2): `sprite` is unconditionally `Some`, `texture_id` defaults to 0 (unused — FILE mode never
@@ -1403,7 +1352,7 @@ fn read_field_span(reader: &mut Reader) -> Result<FieldSpan, WireError> {
     })
 }
 
-/// Decode the `fields_atlas` section (v1.2, field-owned atlas) — the `write_fields_atlas` twin: NO
+/// Decode the `fields_atlas` grid — the `write_fields_atlas` twin: NO
 /// presence byte, inferred from whether `fields` (just decoded) is empty. `fields` empty ⇒ nothing was
 /// written ⇒ read nothing, `None`. `fields` non-empty ⇒ a validly-encoded blob always has the 4 uvarints
 /// here (`encode` refused otherwise) — an adversarial/truncated blob short of them fails loud via the
@@ -1425,7 +1374,7 @@ fn read_fields_atlas(
     }))
 }
 
-// ── Text (engine-text-wire, v2) — decode ────────────────────────────────────────────────────────────
+// ── Text — decode ───────────────────────────────────────────────────────────────────────────────────
 
 /// Decode one glyph: `id` + atlas-px `x,y` (`u8`) derive the UV rect via the SAME formula `write_glyph`
 /// proved exact (`{x,y,x+width,y+height}/scale`); the 5 remaining metrics are bare `sv`.

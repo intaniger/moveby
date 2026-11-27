@@ -173,16 +173,33 @@ what `encode` writes. The version-4 files stay in `tests/fixtures/v4/`.
 
 ### Phase 3 — remove v4
 
-1. Delete the v4 read path. `WIRE_VERSION` becomes `5`. Rewrite its doc comment as the current format,
-   not a changelog (`feedback_rfc_is_current_state_not_changelog.md` applies to code docs too).
+1. Delete the v4 read path. Rewrite the `WIRE_VERSION` doc comment as the current format, not a changelog
+   (`feedback_rfc_is_current_state_not_changelog.md` applies to code docs too).
 2. Write the messages for `WIRE_SECTION` and `WIRE_ROUTE`. `lib-layer-composer` puts them in the binding's
    message table. (Changed 2026-11-28, decision 54: the studio's `errors.ts` is in interactive-resume.)
 3. Add the test `v4_blob_is_rejected`: the old `home.bin` bytes give `WIRE_VERSION`.
 4. **Test gate (objective):** `cargo test`, `cargo test --no-default-features`, `wasm-pack test --node`
    (both flavors, `package.json` `test:wasm`) and `bun test` are green.
    `lib-baseline-gate` is green with no bless.
-5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:3`.
+5. **Comprehension gate (deferred by Tiger's order, D11):** "You append one `0x00` byte to a valid version-5
+   file. Which code does `decode` give, and why is it not `WIRE_TRAILING`?"
+
+**The two messages.** `lib-layer-composer` puts them in the binding.
+
+| Code | Message |
+|---|---|
+| `WIRE_SECTION` | The track file has a section that is unknown, repeated, empty or out of order. Build the file again. |
+| `WIRE_ROUTE` | The track file has no route section. Build the file again. |
+
+`WIRE_TRAILING` now means "a section has bytes after its content". The binding's message must say that.
+
+**Surface (2026-11-28).** No export changed. The core `.d.ts` is identical to the one before this RFC. The
+full `.d.ts` differs in one doc comment. Core `.wasm` 145 524 → 146 056 B (brotli 48 259 → 48 593 B). Full
+`.wasm` 229 123 → 230 054 B (brotli 78 797 → 79 226 B).
+
+**One repair outside the Writes list.** `shape_expr_rejects_at_the_decode_boundary` (full flavor) was red
+before this RFC: it fed 65 tokens to a cap of 2 048. The Phase 3 gate runs it, so it was repaired in its own
+commit.
 
 ---
 

@@ -1,16 +1,15 @@
-//! P1 gate for the X2 binary `EngineConfig` codec (`config_wire.rs`, engine-config-wire.md +
-//! engine-text-wire.md). Native `cargo test` — the pure codec has no `JsValue` in the path (Core
+//! The gate for the binary `EngineConfig` codec (`config_wire.rs`). Native `cargo test` — the pure codec has no `JsValue` in the path (Core
 //! Principle 1 / PRINCIPLES §8). Covers:
-//! (a) round-trip `decode(encode(cfg)) == cfg` over EVERY v1 field (base scalars incl. a sky-drop `scale`,
+//! (a) round-trip `decode(encode(cfg)) == cfg` over EVERY field (base scalars incl. a sky-drop `scale`,
 //! both animation forms — a legacy-desugared `n = 1` chain AND a multi-keyframe chain, oscillation, a
 //! compiled `shape.expr`); (b) a byte-exact checked-in fixture (the twin anchor); (c) the ADVERSARIAL
 //! decode set the config blob demands as UNTRUSTED input — prefix truncation, over-long varint, an
 //! oversize count (bound-before-alloc, no OOM), invalid UTF-8, trailing garbage, a stack-invalid shape
 //! program; (d) the lossy-but-bounded grain contract `|v − q(v)| ≤ ½·grain`; (e) the one remaining
-//! out-of-v1-scope fail-loud reject (non-empty `fields` → `W5`, until `config-wire-fields` lands); (f)
-//! v2's `text` section (engine-text-wire, `W4` LIFTED) — glyph geometry is BYTE-EXACT (px-derive, proven
-//! by a checked-in fixture + adversarial `W7` guards), label placement/animation is the same
-//! lossy-but-bounded grain as (d).
+//! fail-loud reject of a FILE-mode field span (`W5`); (f) the TEXT section — glyph geometry is BYTE-EXACT
+//! (px-derive, proven by a checked-in fixture + adversarial `W7` guards), label placement/animation is the
+//! same lossy-but-bounded grain as (d); (h) the section frame — every subset of layers, every frame fault,
+//! and a cut between two sections; (i) a version-4 file is refused.
 
 use wasm_engine::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
@@ -1580,49 +1579,13 @@ fn v5_codes_are_stable() {
     assert_eq!(WireError::Route.code(), "WIRE_ROUTE");
 }
 
-// ── (i) The migration of the committed tracks ─────────────────────────────────────────────────────────
+// ── (i) The format before sections ────────────────────────────────────────────────────────────────────
 
-/// The two tracks as interactive-resume committed them at `663e262` (version 4), and as migrated.
-const MIGRATIONS: [(&str, &[u8], &[u8]); 2] = [
-    (
-        "home",
-        include_bytes!("fixtures/v4/home.bin"),
-        include_bytes!("fixtures/home.bin"),
-    ),
-    (
-        "track",
-        include_bytes!("fixtures/v4/track.bin"),
-        include_bytes!("fixtures/track.bin"),
-    ),
-];
-
+/// A version-4 file is refused by name, never misread. The bytes are interactive-resume's `home.bin` at
+/// `663e262`.
 #[test]
-fn migrated_tracks_decode_equal() {
-    for (name, old, new) in MIGRATIONS {
-        assert_eq!(
-            (old[0], new[0]),
-            (4, WIRE_VERSION),
-            "{name}: old and new format"
-        );
-        let before = decode_config(old).expect("the version-4 file decodes");
-        assert_eq!(decode_config(new), Ok(before), "{name}");
-        assert!(
-            new.len() < old.len() + 32,
-            "{name}: {} -> {} bytes",
-            old.len(),
-            new.len()
-        );
-    }
-}
-
-/// Writes the two migrated files from the version-4 ones. Run by hand, once:
-/// `cargo test --test config_wire_test write_migrated_tracks -- --ignored`
-#[test]
-#[ignore = "rewrites the committed fixtures"]
-fn write_migrated_tracks() {
-    for (name, old, _) in MIGRATIONS {
-        let config = decode_config(old).expect("the version-4 file decodes");
-        let path = format!("{}/tests/fixtures/{name}.bin", env!("CARGO_MANIFEST_DIR"));
-        std::fs::write(path, encode_config(&config).expect("it encodes")).expect("written");
-    }
+fn v4_blob_is_rejected() {
+    let old = include_bytes!("fixtures/v4/home.bin");
+    assert_eq!(decode_config(old), Err(WireError::Version(4)));
+    assert_eq!(WireError::Version(4).code(), "WIRE_VERSION");
 }
