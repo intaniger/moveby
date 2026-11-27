@@ -56,8 +56,10 @@ keeps both build scripts as they are. It writes no engine sector.
    are two packages, so the root scripts run the steps in order.
 2. **Root scripts.** `build`: the engine's `bun run build`. `test`: `cargo test` in both flavors, then
    `bun test`. `check-types`: `build`, then `tsc --noEmit -p packages/engine-binding`.
-3. **`packages/engine-binding/tsconfig.json`**: `strict`, `noEmit`, `moduleResolution: "bundler"`,
-   `target: "ES2022"`, the files `src/**/*.ts` and `src/glsl.d.ts`.
+3. **`packages/engine-binding/tsconfig.json`**: the flags that checked the binding in interactive-resume
+   (studio → `nextjs.json` → `base.json`): `strict`, `noUncheckedIndexedAccess`, `isolatedModules`,
+   `skipLibCheck`, `lib` ES2022 + DOM, `moduleResolution: "bundler"` with `module: "ESNext"`,
+   `target: "ES2022"`, `noEmit`. It checks `src/**/*.ts` and `src/glsl.d.ts`.
 4. **The GL spy moves with the binding.** Copy it at `663e262` to `packages/engine-binding/tests/`, and add
    a root `bunfig.toml` with `[loader] ".glsl" = "text"`.
 5. **The GL spy is green again by reasoning, not by copying the output.** Add `sky_parallax` to the fake
@@ -88,7 +90,8 @@ keeps both build scripts as they are. It writes no engine sector.
 
 1. The root `package.json`, `bun install`, `bun.lock`. The binding's `tsconfig.json`.
 2. **Test gate (objective):** `bun run build` writes `dist/` and `dist-core/` (nightly `wasm-pack`);
-   `bun run check-types` is green; `cargo test` gives 314 passed in both flavors.
+   `bun run check-types` is green; `cargo test` gives 320 passed in both flavors (314 at `663e262`, plus
+   the 6 tests of `lib-baseline-gate`).
 3. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:1`.
 
@@ -148,6 +151,27 @@ keeps both build scripts as they are. It writes no engine sector.
 // in makeFakeEngine(): webgl.ts calls engine.sky_parallax() every frame since the sky pass landed.
 sky_parallax: () => 0,
 ```
+
+---
+
+## Build notes
+
+**Phase 1 (2026-11-28).** `bun run check-types` is green. It builds both flavors and then runs `tsc`.
+`dist-core/wasm_engine_bg.wasm` is 144 469 bytes. `cargo test`: 320 passed, 0 failed, in both flavors.
+`bun install --frozen-lockfile` reports no change.
+
+- `bun.lock` starts from interactive-resume's lockfile at `663e262`. `bun install` removed what this
+  workspace does not use. So `react` stays 19.2.8, although `package.json` says `latest`. The root name in
+  the lockfile was edited to `moveby`.
+- The type-check flags are more than the plan first listed (Decision 3). A looser check could pass code
+  that fails in the app.
+- The root `.gitignore` already ignores `node_modules/`.
+
+**Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
+`approved` needs every one passed.
+
+- **D3 (Phase 1).** A clean clone runs `bun install`, then `tsc --noEmit -p packages/engine-binding` with no
+  build. What error comes out, and why does the workspace link alone not prevent it?
 
 ---
 

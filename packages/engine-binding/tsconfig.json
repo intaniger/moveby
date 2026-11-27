@@ -1,0 +1,18 @@
+{
+  // The checking flags are the ones that checked this package in interactive-resume (studio →
+  // typescript-config/nextjs.json → base.json). A looser check here could pass code that fails there.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  // The `.glsl` module type (src/glsl.d.ts) is part of the first pattern's folder, but a `*.ts`
+  // pattern is named for it too, so a reader sees why shader imports type-check.
+  "include": ["src/**/*.ts", "src/glsl.d.ts"]
+}

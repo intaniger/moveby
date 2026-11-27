@@ -1,0 +1,16 @@
+{
+  "name": "moveby",
+  "private": true,
+  "scripts": {
+    "build": "bun run --cwd packages/wasm-engine build",
+    "test": "bun run --cwd packages/wasm-engine test && bun test",
+    "check-types": "bun run build && tsc --noEmit -p packages/engine-binding"
+  },
+  "devDependencies": {
+    "typescript": "5.9.2"
+  },
+  "packageManager": "bun@1.3.10",
+  "workspaces": [
+    "packages/*"
+  ]
+}
