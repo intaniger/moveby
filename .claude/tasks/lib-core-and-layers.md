@@ -228,8 +228,8 @@ Every phase has the same objective gate: `lib-baseline-gate` is green with **no 
   `#[wasm_bindgen(skip)] pub` where tests read them.
 - **The macro expands to a whole `#[wasm_bindgen] impl`** (`feedback_macro_expands_to_wasm_bindgen_impl.md`).
 - **No `dead_code` suppression** (`feedback_collaboration_session_20260604.md`).
-- **LC1** (`_library-extraction.md` §4): this RFC is parked until Tiger rules on the stale in-flight rows. **LC2**: the text
-  port of project-in-shader soft-composes with Phase 4.
+- **No collision with the feature board** (decision 54). The two repositories share no files. The text port
+  of `project-in-shader` is drift (board §4). It is not part of this RFC.
 
 ---
 
