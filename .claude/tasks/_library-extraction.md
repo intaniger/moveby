@@ -36,7 +36,7 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 |-----|--------|------|-------|--------|-----------|----------------|
 | moveby-bootstrap | **implemented** | 0 | 2 of 2 | **tooling, no engine sector:** root `package.json` (bun workspace, `bun@1.3.10`) + `bun.lock`; `packages/engine-binding/tsconfig.json`; root `bunfig.toml` (`.glsl` as text); the GL spy copied to `packages/engine-binding/tests/` and made green again (red at `663e262`: 4 pass, 10 fail) | — | **None** — built 2026-11-28, both phases test-gated; questions D3, D4 owed (§5). Review (T8) waits for Tiger |
 | lib-baseline-gate | **implemented** | 1 | 2 of 2 | **test files only, no engine sector:** `packages/wasm-engine/tests/baseline_test.rs` (new) + `tests/fixtures/{home,track}.bin` (copies) + `tests/fixtures/baseline/*.txt` (golden digests) | — | **None** — built 2026-11-28, both phases test-gated; questions D1, D2 owed (§5). Review (T8) waits for Tiger |
-| lib-core-and-layers | **accepted** | 2 | — (K=4) | projection, scenery, text, vram-buffer, caller — `engine.rs` → new `core.rs` + `road_layer.rs` + `field_layer.rs` + `scenery_layer.rs` + `text_layer.rs`; `macros.rs` (`$layer` arg); `tests/` field paths. Byte-identical, no bless. | lib-baseline-gate · moveby-bootstrap | **None** (decision 31) — T3 ✓ 2026-11-28; Tiger's order starts it before rows 0 and 1 are `approved` (§4) |
+| lib-core-and-layers | **in-progress:1** | 2 | 1 of 4 | projection, scenery, text, vram-buffer, caller — `engine.rs` → new `core.rs` + `road_layer.rs` + `field_layer.rs` + `scenery_layer.rs` + `text_layer.rs`; `macros.rs` (`$layer` arg); `tests/` field paths. Byte-identical, no bless. | lib-baseline-gate · moveby-bootstrap | **None** (decision 31) — T3 ✓ 2026-11-28; Tiger's order starts it before rows 0 and 1 are `approved` (§4) |
 | lib-tagged-track | **accepted** | 3 | — (K=3) | decode, caller — `config_wire.rs` (v5 `[tag][ver][len][payload]` sections, ascending), `WIRE_SECTION`/`WIRE_ROUTE`; migrates the test fixture copies (the resume's two files stay v4 in interactive-resume, decision 54); 2 messages for the binding's table. Same frames, no bless. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
 | lib-layer-composer | proposed | 4 | — (K=4) | caller, vram-buffer, texture — new `engine-binding/src/scene.ts` (`createScene` + 6 factories incl. `backdrop()` (decision 32), fixed slots, listed ⇔ declared; the frame keeps the depth clear), `Engine.layers()` getter, passes disable their attribs, `scenary.ts`→`scenery.ts`, `MovebyError` + per-layer messages (incl. `SCENE_VALUE`); GL-spy golden (the two app callers switch in interactive-resume's consumer RFCs, decision 54) | lib-core-and-layers · lib-tagged-track | **None** (decisions 32, 33) — ready for T3 |
 | lib-world-objects | proposed | 5 | — (K=3) | scenery, text, projection — a value-driven **placed object/label** path beside the road-frame path (world basis, `cz`-only cull, one shared `cz` sort, shared `emit_card` tail), SCENERY/TEXT section v2; Rust `set_values` only (JS entry = F1, later); yaw clockwise (decision 34); the `SCENE_VALUE` check (decision 36). Road-frame path byte-identical, no bless. | lib-core-and-layers | **None** (decisions 34–36) — ready for T3 |
@@ -68,13 +68,13 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
            4, 9, 11 ─► 13 lib-package ─► interactive-resume: 12 studio-preview, 14 resume-on-moveby
 ```
 
-**Accepted (T3, Tiger 2026-11-28):** rows 2 `lib-core-and-layers`, 3 `lib-tagged-track`, 6
+**Accepted (T3, Tiger 2026-11-28):** rows 3 `lib-tagged-track`, 6
 `lib-route-camera`, 8 `scene-handoff-spike`. Row 8 begins (T4) when Tiger says so. Decision 54 took the
 app steps out of rows 3 and 6, so Tiger confirms that their T3 holds.
 
 **Ordered (Tiger, 2026-11-28):** build rows 0 and 2, every phase, without a T5 stop. Each phase advances
 on its test gate, and its comprehension question goes into `D` (§5). Row 0 is `implemented`, on branch
-`rfc/moveby-bootstrap`. Row 2 begins on top of it.
+`rfc/moveby-bootstrap`. Row 2 began on top of it, on branch `rfc/lib-core-and-layers`.
 
 **Ready for T3 (no Open Question):** rows 4 `lib-layer-composer`, 5 `lib-world-objects`, 7
 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
