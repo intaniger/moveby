@@ -118,13 +118,13 @@ fn rainbow_parametric_pair_reads_one_t_pointwise() {
             ..Default::default()
         });
         let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped])).unwrap();
-        ea.position = position;
+        ea.core.position = position;
 
         let mut control = base_object(60.0);
         control.lateral = lat;
         control.elevation_m = elev;
         let mut eb = Engine::demo_with_scenery(scenery_with(vec![control])).unwrap();
-        eb.position = position;
+        eb.core.position = position;
 
         let buf = ea.scenery_buffer();
         assert_eq!(
@@ -177,13 +177,13 @@ fn heart_traces_its_parametric_oracle() {
             ..Default::default()
         });
         let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped])).unwrap();
-        ea.position = position;
+        ea.core.position = position;
 
         let mut control = base_object(60.0);
         control.lateral = lat;
         control.elevation_m = elev;
         let mut eb = Engine::demo_with_scenery(scenery_with(vec![control])).unwrap();
-        eb.position = position;
+        eb.core.position = position;
 
         let buf = ea.scenery_buffer();
         assert_eq!(
@@ -220,12 +220,12 @@ fn shaped_object_leaves_the_unshaped_neighbour_byte_identical() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped, base_object(80.0)])).unwrap();
-    ea.position = position;
+    ea.core.position = position;
 
     let mut control = base_object(40.0);
     control.elevation_m = elev;
     let mut eb = Engine::demo_with_scenery(scenery_with(vec![control, base_object(80.0)])).unwrap();
-    eb.position = position;
+    eb.core.position = position;
 
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 8 * STRIDE, "both cards must be visible");
@@ -253,13 +253,13 @@ fn shaped_lateral_feeds_the_emit_and_cz_sort() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped, base_object(408.0)])).unwrap();
-    ea.position = position;
+    ea.core.position = position;
 
     let mut control = base_object(380.0);
     control.lateral = lat;
     let mut eb =
         Engine::demo_with_scenery(scenery_with(vec![control, base_object(408.0)])).unwrap();
-    eb.position = position;
+    eb.core.position = position;
 
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 8 * STRIDE, "both bend cards must be visible");
@@ -287,10 +287,10 @@ fn shaped_s_renders_at_f_and_the_widened_cull_keeps_it() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped])).unwrap();
-    ea.position = position;
+    ea.core.position = position;
 
     let mut eb = Engine::demo_with_scenery(scenery_with(vec![base_object(rendered_s)])).unwrap();
-    eb.position = position;
+    eb.core.position = position;
 
     let buf = ea.scenery_buffer();
     assert_eq!(
@@ -332,7 +332,7 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
         let mut c = base_object(100.0);
         c.elevation_m = elev;
         let mut eb = Engine::demo_with_scenery(scenery_with(vec![c])).unwrap();
-        eb.position = position;
+        eb.core.position = position;
         eb.scenery_buffer()
     };
 
@@ -402,7 +402,7 @@ fn loop_wraps_byte_identically_at_raw_plus_one() {
     };
     // position 28: raw_a = (28−60+40)/32 = 0.25 · raw_b = (28−60+72)/32 = 1.25 → rem_euclid → 0.25
     let mut e = Engine::demo_with_scenery(scenery_with(vec![make(-40.0), make(-72.0)])).unwrap();
-    e.position = 28.0;
+    e.core.position = 28.0;
     let buf = e.scenery_buffer();
     assert_eq!(buf.len(), 8 * STRIDE, "both cards must be visible");
     assert_eq!(
@@ -423,11 +423,11 @@ fn loop_parks_at_t0_before_the_trigger() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(scenery_with(vec![shaped])).unwrap();
-    ea.position = 28.0; // raw = (28 − 60 + 8)/32 = −0.75 < 0 ⇒ parked
+    ea.core.position = 28.0; // raw = (28 − 60 + 8)/32 = −0.75 < 0 ⇒ parked
     let mut control = base_object(60.0);
     control.elevation_m = 0.0; // f(t0) = t0 = 0
     let mut eb = Engine::demo_with_scenery(scenery_with(vec![control])).unwrap();
-    eb.position = 28.0;
+    eb.core.position = 28.0;
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE);
     assert_eq!(
@@ -723,7 +723,7 @@ fn looped_time_wrap_saturates_to_t1_instead_of_nan() {
     let mut control = base_object(100.0);
     control.elevation_m = 10.0; // t saturates to t1
     let mut eb = Engine::demo_with_scenery(scenery_with(vec![control])).unwrap();
-    eb.position = 48.0;
+    eb.core.position = 48.0;
     let buf = e.scenery_buffer();
     assert_eq!(
         buf.len(),

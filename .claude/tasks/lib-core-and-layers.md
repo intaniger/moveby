@@ -258,6 +258,36 @@ else changes.
 
 ---
 
+## Build notes
+
+**Base (2026-11-28, before any engine edit).** `cargo test`: 320 passed in both flavors. Clippy: 7
+warnings (in `engine.rs`, `macros.rs` and `tests/real_world_test.rs`). Core `.wasm`: 144 469 bytes. Wasm
+tests in node: the default flavor has 1 failure, `shape_expr_rejects_at_the_decode_boundary`. It expects a
+64-token cap, and `expr.rs:51` says 2 048. This RFC does not touch it.
+
+**Pins added before the move.** The gate's two tracks both declare a field and scenery, so it never sees an
+absent layer. `tests/absent_layer_test.rs` and `tests/absent_layer_wasm_test.rs` pin the empty answers of
+an absent layer and the order in which `from_parts` reports two faults.
+
+**Phase 1 (2026-11-28).** `core.rs` holds `Core`. Gate green: 322 passed in both flavors, the goldens
+unchanged, `.d.ts` and `.js` byte-identical in both flavors, core `.wasm` 144 406 bytes (−0.04 %), the
+same clippy warnings and wasm results as the base.
+
+- `Core` also took `track_length`, the transport setters, `advance` and `seek`, so `Engine` writes no core
+  field. The pause check stays in `Engine::update`, because a paused tick also arms no time animation.
+- No test pinned that rule. With the check moved into `advance`, all 321 tests passed.
+  `a_paused_update_arms_no_time_animation` pins it now.
+- `Engine::sample` stays, and delegates. The tests call it.
+- `engine.rs` is rustfmt-formatted. It had 4 hunks of drift before.
+
+**Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
+`approved` needs every one passed.
+
+- **D5 (Phase 1).** Move the pause check from `Engine::update` into `Core::advance`. A track is paused from
+  the start. What does its first `update` now do that it did not do before, and why?
+
+---
+
 ## References
 
 | Topic | File / URL |

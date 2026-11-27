@@ -365,7 +365,7 @@ fn the_l0_divider_isoline_is_kink_free_across_the_diagonal_on_a_curve() {
     // same inputs the vertex shader reads as uniforms) to reconstruct (ndc_x, ndc_y, lateralScaled)
     // before re-running the exact same diagonal-kink measurement as before the rewrite.
     let mut engine = Engine::demo();
-    engine.position = 58.0; // mid-way through MOCK seg 2 (Arc κ=0.05, s ∈ [50, 80])
+    engine.core.position = 58.0; // mid-way through MOCK seg 2 (Arc κ=0.05, s ∈ [50, 80])
     let basis = engine.camera_basis();
     let cam = Camera {
         pos: Vec3 {

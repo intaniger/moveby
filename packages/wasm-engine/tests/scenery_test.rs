@@ -140,7 +140,7 @@ fn billboard_emit_is_pinned_to_the_projection_of_its_scaled_corners() {
     // card spans half_w = 6·2/2 = 6 m each side of centre and height = 9·2 = 18 m — KNOWN world corners.
     let mut engine = Engine::demo_with_scenery(one_object_scenery(30.0, 0.0, 2.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     let buf = engine.scenery_buffer();
     assert_eq!(
@@ -214,7 +214,7 @@ fn billboard_is_culled_when_behind_the_player() {
     // Drive the player past the card; its `s` now falls before the window's near edge.
     let mut engine = Engine::demo_with_scenery(one_object_scenery(30.0, 0.0, 1.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = 100.0; // window ≈ (100.25, 260.25); the card at 30 m is behind it
+    engine.core.position = 100.0; // window ≈ (100.25, 260.25); the card at 30 m is behind it
     assert!(
         engine.scenery_buffer().is_empty(),
         "a card behind the player's window must emit nothing (all-or-nothing cull)"
@@ -253,7 +253,7 @@ fn billboard_is_culled_when_beyond_the_far_bound() {
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, lateral, 1.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.scenery_buffer().is_empty(),
         "a card whose camera-relative depth ({cz}) exceeds CULL_MAX_CZ ({CULL_MAX_CZ}) must be culled, \
@@ -274,7 +274,7 @@ fn billboard_within_the_far_bound_still_renders() {
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, lateral, 1.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = position;
+    engine.core.position = position;
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
@@ -330,7 +330,7 @@ fn billboard_is_culled_when_rendered_s_falls_more_than_the_buffer_behind_the_pla
         ..Default::default()
     });
     let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.scenery_buffer().is_empty(),
         "a card whose RENDERED s ({rendered_s}) has fallen more than CULL_PAST_MARGIN_M behind the \
@@ -365,7 +365,7 @@ fn billboard_animated_ahead_of_the_player_is_unaffected_by_the_near_cull() {
         ..Default::default()
     });
     let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.position = position;
+    engine.core.position = position;
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
@@ -406,7 +406,7 @@ fn billboard_within_the_past_buffer_still_renders() {
         ..Default::default()
     });
     let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.position = position;
+    engine.core.position = position;
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
@@ -447,7 +447,7 @@ fn scale_zero_object_pops_in_once_its_own_scale_spring_settles_away_from_zero() 
         ..Default::default()
     });
     let mut engine = Engine::demo_with_scenery(sa).expect("scale == 0 must validate (O5, hidden)");
-    engine.position = position;
+    engine.core.position = position;
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
@@ -475,7 +475,7 @@ fn a_card_whose_cz_falls_inside_near_plane_is_culled() {
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, 0.0, 1.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.scenery_buffer().is_empty(),
         "a card whose cz ({cz}) falls inside the near-clip margin must be culled, not emitted for the \
@@ -497,7 +497,7 @@ fn a_card_just_beyond_near_plane_still_renders() {
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, 0.0, 1.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = position;
+    engine.core.position = position;
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
@@ -561,7 +561,7 @@ fn a_card_whose_foot_clears_near_plane_but_a_corner_dips_inside_it_is_culled() {
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, lateral, scale))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.scenery_buffer().is_empty(),
         "a card whose nearest corner ({min_corner_cz}) dips inside NEAR_PLANE must be culled, even though \
@@ -613,7 +613,7 @@ fn cards_emit_back_to_front_by_view_depth() {
         ],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     let buf = engine.scenery_buffer();
     assert_eq!(buf.len(), 8 * STRIDE, "two visible cards = 8 unique corners");
@@ -741,7 +741,7 @@ fn rotation_zero_emit_is_byte_identical_to_the_pre_rotation_formula() {
     // non-zero lateral (4) exercises the base offset, scale 2 the sizing, cell 1 a non-(0,1) UV.
     let mut engine = Engine::demo_with_scenery(one_object_scenery(30.0, 4.0, 2.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
     let buf = engine.scenery_buffer();
 
     let lp = engine.sample(30.0);
@@ -799,7 +799,7 @@ fn rotation_90_aligns_the_card_axis_with_the_tangent() {
         }],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 249.0; // s=380 is visible + in front here (the cz-sort test's bend geometry)
+    engine.core.position = 249.0; // s=380 is visible + in front here (the cz-sort test's bend geometry)
 
     let lp = engine.sample(380.0);
     let (right_x, right_z) = (lp.right_x(), lp.right_z());
@@ -905,10 +905,10 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
         ],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 249.0;
+    engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.position));
+    let cam = Camera::at(&engine.sample(engine.core.position));
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -965,7 +965,7 @@ fn rotation_origin_default_is_byte_identical() {
         }],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 249.0;
+    engine.core.position = 249.0;
     let buf = engine.scenery_buffer();
 
     let lp = engine.sample(380.0);
@@ -1046,9 +1046,9 @@ fn origin_with_zero_rotation_is_byte_identical() {
         }],
     };
     let mut a = Engine::demo_with_scenery(make([0.5, 0.0])).expect("a valid config must build");
-    a.position = 249.0;
+    a.core.position = 249.0;
     let mut b = Engine::demo_with_scenery(make([0.2, 0.7])).expect("a valid config must build");
-    b.position = 249.0;
+    b.core.position = 249.0;
     let buf_default = a.scenery_buffer();
     let buf_offset = b.scenery_buffer();
     assert!(
@@ -1092,7 +1092,7 @@ fn roll_about_center_holds_the_geometric_center_fixed() {
         }],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
     let buf = engine.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "one visible card ⇒ 4 unique corners");
 
@@ -1233,10 +1233,10 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
         ],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 249.0;
+    engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.position));
+    let cam = Camera::at(&engine.sample(engine.core.position));
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -1644,13 +1644,13 @@ fn oscillation_composes_additively_with_the_spring() {
     let mut ea = Engine::demo_with_scenery(sa).expect("a valid composed scenery must build");
     ea.set_velocity(0.0);
     ea.update(time); // advance self.time to `time`; velocity 0 ⇒ position unchanged
-    ea.position = position;
+    ea.core.position = position;
 
     // reference: a CONSTANT card at the composed value
     let mut sb = one_object_scenery(object_s, 0.0, 1.0);
     sb.objects[0].rotation_deg = expected_rot;
     let mut eb = Engine::demo_with_scenery(sb).expect("a valid constant scenery must build");
-    eb.position = position;
+    eb.core.position = position;
 
     assert_eq!(
         ea.scenery_buffer(),
@@ -1661,7 +1661,7 @@ fn oscillation_composes_additively_with_the_spring() {
     let mut sc = one_object_scenery(object_s, 0.0, 1.0);
     sc.objects[0].rotation_deg = eval_chain(&spring, position - object_s);
     let mut ec = Engine::demo_with_scenery(sc).expect("a valid spring-only scenery must build");
-    ec.position = position;
+    ec.core.position = position;
     assert_ne!(
         ea.scenery_buffer(),
         ec.scenery_buffer(),
@@ -1687,17 +1687,34 @@ fn time_advances_unpaused_independent_of_velocity_and_freezes_on_pause() {
     e.set_velocity(0.0);
     e.update(0.5);
     assert_eq!(
-        e.time, 0.5,
+        e.core.time, 0.5,
         "time advances at velocity 0 — a standstill still ticks the clock"
     );
     e.set_velocity(10.0);
     e.update(0.5);
-    assert_eq!(e.time, 1.0, "time keeps advancing while moving");
+    assert_eq!(e.core.time, 1.0, "time keeps advancing while moving");
     e.set_paused(true);
     e.update(0.5);
     assert_eq!(
-        e.time, 1.0,
+        e.core.time, 1.0,
         "pause freezes the clock (the early-return skips the += dt)"
+    );
+}
+
+#[test]
+fn a_paused_update_arms_no_time_animation() {
+    // The object stands 10 m ahead and arms 15 m before it, so the playhead at 0 is already inside the
+    // trigger. A paused tick must still do nothing: it moves no clock AND it runs no arming step.
+    let mut e = engine_with_time_rotation(10.0, -15.0);
+    e.set_paused(true);
+    e.update(0.5);
+    assert_eq!(e.scenery_triggers[0].rotation_deg, None, "paused: unarmed");
+    e.set_paused(false);
+    e.update(0.5);
+    assert_eq!(
+        e.scenery_triggers[0].rotation_deg,
+        Some(0.5),
+        "the first tick that plays arms it, at its own clock"
     );
 }
 
@@ -1705,13 +1722,13 @@ fn time_advances_unpaused_independent_of_velocity_and_freezes_on_pause() {
 fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
     e.set_velocity(0.0); // drive `time` (and arming) without moving `position`
-    e.position = 80.0;
+    e.core.position = 80.0;
     e.update(2.0); // time → 2.0; d = 80 − 100 = −20 < −10 ⇒ NOT armed
     assert_eq!(
         e.scenery_triggers[0].rotation_deg, None,
         "below the trigger: unarmed"
     );
-    e.position = 95.0;
+    e.core.position = 95.0;
     e.update(0.0); // time stays 2.0; d = −5 ≥ −10 ⇒ ARM, recording the current self.time
     assert_eq!(
         e.scenery_triggers[0].rotation_deg,
@@ -1724,7 +1741,7 @@ fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
 fn seek_reconciles_the_time_trigger_store() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
     e.set_velocity(0.0);
-    e.position = 95.0;
+    e.core.position = 95.0;
     e.update(3.0); // time → 3.0; d = −5 ≥ −10 ⇒ armed at τ = 3.0
     assert_eq!(e.scenery_triggers[0].rotation_deg, Some(3.0));
     e.seek(50.0); // back before the trigger (d = −50 < −10) ⇒ un-arm
@@ -1790,9 +1807,9 @@ fn no_animate_is_byte_identical_to_constant() {
     let position = object_s - 5.0; // d = −5 < at = −2 ⇒ the spring is before release ⇒ returns `from`
     let spring = two_state(45.0, 999.0, -2.0, Preset::Gentle, 1.0, 1.0);
     let mut e_none = engine_with_const(object_s, 0.0, 45.0); // animate: None, constant rotation 45
-    e_none.position = position;
+    e_none.core.position = position;
     let mut e_inactive = engine_with_anim(object_s, only_rotation(spring)); // before release ⇒ from = 45
-    e_inactive.position = position;
+    e_inactive.core.position = position;
     let buf = e_none.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible (one quad)");
     assert_eq!(
@@ -1823,7 +1840,7 @@ fn desugar_emit_is_byte_identical_to_v1() {
     let object_s = 30.0;
     let spring = two_state(90.0, 0.0, -10.0, Preset::Gentle, 20.0, 1.0);
     let mut ea = engine_with_anim(object_s, only_rotation(spring));
-    ea.position = object_s - 5.0;
+    ea.core.position = object_s - 5.0;
     assert_eq!(
         ea.scenery_buffer(),
         GOLDEN,
@@ -1840,9 +1857,9 @@ fn multi_keyframe_rotation_emits_as_constant_eval_chain() {
     let chain = chain_dist(0.0, &[(-20.0, 90.0), (-8.0, -45.0), (0.0, 30.0)]);
     let angle = eval_chain(&chain, position - object_s); // the animated rotation at d = −5
     let mut ea = engine_with_anim(object_s, only_rotation(chain));
-    ea.position = position;
+    ea.core.position = position;
     let mut eb = engine_with_const(object_s, 0.0, angle);
-    eb.position = position;
+    eb.core.position = position;
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
     assert_eq!(
@@ -1860,9 +1877,9 @@ fn distance_rotation_emits_as_constant_eval() {
     let spring = two_state(90.0, 0.0, -10.0, Preset::Gentle, 20.0, 1.0); // released (d = −5 ≥ −10)
     let angle = eval_chain(&spring, position - object_s); // independent: the rotation at drv = d = −5
     let mut ea = engine_with_anim(object_s, only_rotation(spring));
-    ea.position = position;
+    ea.core.position = position;
     let mut eb = engine_with_const(object_s, 0.0, angle);
-    eb.position = position;
+    eb.core.position = position;
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
     assert_eq!(
@@ -1878,7 +1895,7 @@ fn time_rotation_progresses_while_stopped_and_matches_eval() {
     let spring = two_state_time(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 2.0); // arm 15 m before the object
     let mut e = engine_with_anim(object_s, only_rotation(spring));
     e.set_velocity(0.0);
-    e.position = object_s - 5.0; // d = −5 ≥ −15 ⇒ armed; object 5 m ahead ⇒ visible
+    e.core.position = object_s - 5.0; // d = −5 ≥ −15 ⇒ armed; object 5 m ahead ⇒ visible
     e.update(1.0); // time → 1.0, arm at τ = 1.0; elapsed 0 ⇒ rotation = from
     let at_arm = e.scenery_buffer();
     assert_eq!(at_arm.len(), 4 * STRIDE, "the card must be visible");
@@ -1889,9 +1906,9 @@ fn time_rotation_progresses_while_stopped_and_matches_eval() {
         at_arm, later,
         "a time spring keeps progressing while the vehicle is stopped"
     );
-    let angle = eval_chain(&spring, e.time - 1.0); // elapsed = 1.0
+    let angle = eval_chain(&spring, e.core.time - 1.0); // elapsed = 1.0
     let mut ec = engine_with_const(object_s, 0.0, angle);
-    ec.position = object_s - 5.0;
+    ec.core.position = object_s - 5.0;
     assert_eq!(
         later,
         ec.scenery_buffer(),
@@ -1908,9 +1925,9 @@ fn animated_lateral_feeds_the_emit_and_sort() {
     let spring = two_state(-8.0, 8.0, -10.0, Preset::Gentle, 20.0, 1.0);
     let lat = eval_chain(&spring, position - object_s);
     let mut ea = engine_with_anim(object_s, only_lateral(spring));
-    ea.position = position;
+    ea.core.position = position;
     let mut eb = engine_with_const(object_s, lat, 0.0);
-    eb.position = position;
+    eb.core.position = position;
     let buf = ea.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
     assert_eq!(
@@ -1969,7 +1986,7 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
     };
     let mut e = Engine::demo_with_scenery(scenery).expect("a valid two-object scenery must build");
     e.set_velocity(0.0);
-    e.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
+    e.core.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
     e.update(1.0); // time → 1.0; arm object[1] at τ = 1.0 (arm loop walks ALL objects ⇒ absolute index)
     assert_eq!(
         e.scenery_triggers[0].rotation_deg, None,
@@ -1988,9 +2005,9 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
         "only object[1] is in the window (object[0] culled)"
     );
     // reference: a SINGLE object at s = 100 with the progressed rotation, same camera ⇒ same emitted card.
-    let angle = eval_chain(&spring, e.time - 1.0); // elapsed = 1.0
+    let angle = eval_chain(&spring, e.core.time - 1.0); // elapsed = 1.0
     let mut ref_e = engine_with_const(100.0, 0.0, angle);
-    ref_e.position = 90.0;
+    ref_e.core.position = 90.0;
     assert_eq!(
         two_obj,
         ref_e.scenery_buffer(),
@@ -2006,7 +2023,7 @@ fn pin_card_corners(mutate: impl Fn(&mut SceneryObject), bl: Vec3, tr: Vec3, tl:
     let mut s = one_object_scenery(30.0, 0.0, 1.0); // worldSize [6,9], scale 1 ⇒ half_w 3, height 9
     mutate(&mut s.objects[0]);
     let mut e = Engine::demo_with_scenery(s).expect("a valid rotated card must build");
-    e.position = 0.0;
+    e.core.position = 0.0;
     let buf = e.scenery_buffer();
     assert_eq!(buf.len(), 4 * STRIDE, "one quad");
     // project-in-shader: the buffer is WORLD-SPACE now — compare corners directly, no re-projection.
@@ -2090,11 +2107,11 @@ fn s_animation_renders_the_card_at_eval_not_the_anchor() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    ea.position = position;
+    ea.core.position = position;
     // Reference: a CONSTANT object sitting at the rendered s, same camera.
     let eb_cfg = one_object_scenery(rendered_s, 0.0, 1.0);
     let mut eb = Engine::demo_with_scenery(eb_cfg).expect("a valid constant scenery must build");
-    eb.position = position;
+    eb.core.position = position;
     let buf = ea.scenery_buffer();
     assert_eq!(
         buf.len(),
@@ -2129,12 +2146,12 @@ fn animated_pitch_emits_as_a_constant_pitch_of_eval() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(sa).expect("a valid pitch-animated scenery must build");
-    ea.position = position;
+    ea.core.position = position;
 
     let mut sb = one_object_scenery(object_s, 0.0, 1.0);
     sb.objects[0].pitch_deg = pitch;
     let mut eb = Engine::demo_with_scenery(sb).expect("a valid constant-pitch scenery must build");
-    eb.position = position;
+    eb.core.position = position;
 
     assert_eq!(
         ea.scenery_buffer(),
@@ -2225,7 +2242,7 @@ fn two_objects_join_to_their_own_sprite_size_and_uv_cell() {
         ],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     let buf = engine.scenery_buffer();
     assert_eq!(buf.len(), 8 * STRIDE, "two cards ⇒ 8 unique corners");
@@ -2318,10 +2335,10 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
         ],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
-    engine.position = 249.0;
+    engine.core.position = 249.0;
 
     // Document the divergence INDEPENDENTLY: cz = (base − eye)·forward, the buffer's own depth metric.
-    let cam = Camera::at(&engine.sample(engine.position));
+    let cam = Camera::at(&engine.sample(engine.core.position));
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_lo_s, cz_hi_s) = (cz(380.0), cz(408.0));
     assert!(
@@ -2460,7 +2477,7 @@ fn fill_scenery_buffer_is_byte_identical_to_scenery_buffer_and_fits_the_store() 
     // sized (`N_objects · 6 · 5`), the invariant the `fill_scenery_and_view` `unsafe` view rests on.
     let mut engine = Engine::demo_with_scenery(one_object_scenery(30.0, 0.0, 2.0))
         .expect("a valid MOCK-track scenery config must build");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     let reference = engine.scenery_buffer(); // the pure &self producer
     let n = engine.fill_scenery_buffer(); // refill the reused vbuf; returns the float count

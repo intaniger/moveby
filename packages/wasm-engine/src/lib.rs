@@ -47,6 +47,7 @@ pub mod camera;
 pub mod config_wire;
 pub mod consts;
 pub mod contract;
+mod core;
 // The JS-object config decoder (js-sys `Reflect` walk) — the AUTHORING-only extraction path. Gated to the
 // `studio` feature: its only external callers are the two gated `#[wasm_bindgen]` roots (`Engine::new`,
 // `encode_config_bytes`), and everything it defines (`EngineConfig::decode` + `AtlasGrid`/`FontConfig::decode`

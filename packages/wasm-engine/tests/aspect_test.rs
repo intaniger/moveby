@@ -110,7 +110,7 @@ fn scenery_world_space_emit_is_aspect_invariant() {
     let build = || {
         let mut e = Engine::demo_with_scenery(one_card(30.0, 4.0))
             .expect("a valid MOCK-track scenery config builds");
-        e.position = 0.0;
+        e.core.position = 0.0;
         e
     };
     let buf1 = build().scenery_buffer(); // default aspect 1.0
@@ -139,10 +139,10 @@ fn road_world_space_emit_is_aspect_invariant_and_aspect_is_exposed_for_the_shade
     // seam for the vertex shader's `u_aspect` to apply — exactly once, nowhere else (scenery/field/text
     // are UNCHANGED by this RFC and still route aspect through `camera_at`, covered by the tests above).
     let mut e1 = Engine::demo();
-    e1.position = 0.0;
+    e1.core.position = 0.0;
     let buf1 = e1.vertex_buffer();
     let mut e2 = Engine::demo();
-    e2.position = 0.0;
+    e2.core.position = 0.0;
     e2.set_aspect(2.0);
     let buf2 = e2.vertex_buffer();
 
@@ -182,7 +182,7 @@ fn field_world_space_emit_is_aspect_invariant() {
             cell_span: [1, 1],
         }])
         .expect("a valid MOCK-track field span builds");
-        e.position = 0.0;
+        e.core.position = 0.0;
         e
     };
     let buf1 = build().field_buffer();

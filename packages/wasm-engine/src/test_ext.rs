@@ -117,7 +117,7 @@ impl EngineTestExt for Engine {
 
     /// The interpolated sample table the per-frame emit walks (emit-hotpath-bounds §① cursor pin).
     fn samples(&self) -> &[TrackPoint] {
-        &self.samples
+        &self.core.samples
     }
 
     /// Refill the reused `vbuf`; return the float count — the `cargo test` entry for the byte-identical

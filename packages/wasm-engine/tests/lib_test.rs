@@ -58,7 +58,7 @@ mod straight_merge {
         // the pair-walk emits exactly ONE quad (4 unique corners × 12 floats — quad-index-buffer
         // Phase 1: push_quad4!, no BL/TR duplication), not ~96.
         let mut engine = Engine::demo();
-        engine.position = 500.0;
+        engine.core.position = 500.0;
         let floats = engine.vertex_buffer().len();
         let quads = floats / (VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX);
         println!("straight window: {quads} quad(s), {floats} floats");
@@ -74,7 +74,7 @@ mod straight_merge {
         // Contrast: inside the κ=−0.02 arc (s ∈ [280, 380]) the window is dense, so the
         // pair-walk tessellates into many quads — arcs are never merged.
         let mut engine = Engine::demo();
-        engine.position = 300.0;
+        engine.core.position = 300.0;
         let quads = engine.vertex_buffer().len() / (VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX);
         println!("arc window: {quads} quads (tessellated, not merged)");
         assert!(
@@ -88,13 +88,13 @@ mod straight_merge {
         // Repro for the "flash": drive the whole track at the real 60 fps cadence and flag
         // any frame where vertex_buffer() returns EMPTY while still mid-track (road gone).
         let mut engine = Engine::demo();
-        let track_end = engine.samples[engine.samples.len() - 1].arc_length;
+        let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
         let dt = 1.0 / 60.0;
 
         let mut empties: Vec<(f32, f32)> = Vec::new();
-        while engine.position < track_end - 1.0 {
+        while engine.core.position < track_end - 1.0 {
             if engine.vertex_buffer().is_empty() {
-                let p = engine.position;
+                let p = engine.core.position;
                 empties.push((p, p % SEGMENT_LENGTH));
             }
             engine.update(dt);
@@ -354,16 +354,16 @@ mod field_emit {
     #[test]
     fn no_spans_emits_an_empty_field_buffer() {
         let mut engine = Engine::demo(); // demo() declares no field spans
-        engine.position = 40.0;
+        engine.core.position = 40.0;
         assert!(engine.field_buffer().is_empty());
     }
 
     #[test]
     fn field_emit_is_deterministic() {
         let mut a = engine_with_field(Side::Both);
-        a.position = 120.0;
+        a.core.position = 120.0;
         let mut b = engine_with_field(Side::Both);
-        b.position = 120.0;
+        b.core.position = 120.0;
         let fa = a.field_buffer();
         assert!(
             !fa.is_empty(),
@@ -382,7 +382,7 @@ mod field_emit {
         // the watertight comparison is a direct world-corner match, no re-projection needed at all
         // (simpler than before the rewrite, not harder: there is no camera-dependent value left to key on).
         let mut engine = engine_with_field(Side::Both);
-        engine.position = 120.0;
+        engine.core.position = 120.0;
         let road = engine.vertex_buffer();
         let field = engine.field_buffer();
         assert!(!field.is_empty());
@@ -438,7 +438,7 @@ mod field_emit {
             cell_span: [1, 1],
         };
         let mut engine = Engine::demo_with_fields(vec![field]).expect("MOCK + left apron builds");
-        engine.position = 500.0;
+        engine.core.position = 500.0;
         let basis = engine.camera_basis();
         let cam = Camera {
             pos: Vec3 {
@@ -515,7 +515,7 @@ mod field_emit {
             cell_span: [1, 1],
         };
         let mut engine = Engine::demo_with_fields(vec![field]).expect("MOCK + left apron builds");
-        engine.position = 500.0;
+        engine.core.position = 500.0;
         let f = engine.field_buffer();
         assert_eq!(
             f.len(),
@@ -527,10 +527,10 @@ mod field_emit {
         // player + NEAR_PLANE, w_hi = +VIEW_DISTANCE clamped to the track end) — with NO reference to
         // the emitted bytes. v = (surface_length − tile_anchor)/FIELD_TILE_M, the field's longitudinal
         // ruler (Scope A: SLANT distance, like the dash); computed here straight from the track.
-        let track_end = engine.samples[engine.samples.len() - 1].arc_length;
-        let s_near = engine.position + NEAR_PLANE;
+        let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
+        let s_near = engine.core.position + NEAR_PLANE;
         let s_far = (s_near + VIEW_DISTANCE).min(track_end);
-        let anchor = field_tile_anchor(engine.sample(engine.position).surface_length);
+        let anchor = field_tile_anchor(engine.sample(engine.core.position).surface_length);
         let v_geom = |s: f32| (engine.sample(s).surface_length - anchor) / FIELD_TILE_M;
 
         // vert 0 = inner_bottom (near), vert 3 = inner_top (far) — quad-index-buffer Phase 3's 4
@@ -591,7 +591,7 @@ mod field_emit {
             cell_span: [1, 1],
         };
         let mut engine = Engine::demo_with_fields(vec![field]).expect("MOCK + left apron builds");
-        engine.position = 350.0;
+        engine.core.position = 350.0;
         let f = engine.field_buffer();
         assert!(
             !f.is_empty(),
@@ -644,7 +644,7 @@ mod field_emit {
         ];
         let mut engine =
             Engine::demo_with_fields(spans).expect("two-texture abutting apron builds");
-        engine.position = 150.0;
+        engine.core.position = 150.0;
 
         let field = engine.field_buffer(); // standalone emit (deterministic ⇒ == the cached fill below)
         engine.fill_field_buffer(); // field_draw_ranges() is CACHED now — populate it for this frame
@@ -724,7 +724,7 @@ mod field_emit {
             cell_span: [1, 1],
         };
         let mut engine = Engine::demo_with_fields(vec![field]).expect("MOCK + ∞ apron builds");
-        engine.position = 500.0;
+        engine.core.position = 500.0;
         let basis = engine.camera_basis();
         let cam = Camera {
             pos: Vec3 {
@@ -819,7 +819,7 @@ mod zero_copy_seam {
     fn fill_vertex_buffer_is_byte_identical_to_vertex_buffer() {
         for &pos in &[0.0_f32, 40.0, 130.0, 260.0, 500.0] {
             let mut engine = Engine::demo();
-            engine.position = pos;
+            engine.core.position = pos;
             let expected = engine.vertex_buffer();
             let n = engine.fill_vertex_buffer();
             assert_eq!(n, expected.len(), "pos={pos}: float count");
@@ -847,7 +847,7 @@ mod zero_copy_seam {
     #[test]
     fn dense_track_view_is_stable_and_fits_the_store() {
         let mut engine = deployed();
-        let track_end = engine.samples[engine.samples.len() - 1].arc_length;
+        let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
         let store_floats = engine.max_draw_bytes() / 4;
         // quad-index-buffer Phase 1: road emits 4 unique corners/quad (push_quad4!), not 6.
         let floats_per_quad = VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX;
@@ -855,8 +855,8 @@ mod zero_copy_seam {
         // Locate the densest window: the sample index i whose [arc(i), arc(i)+VIEW_DISTANCE) span packs
         // the most samples — the same two-pointer `max_window_floats` maximises over. `center` is where
         // we'll park the cluster's near edge.
-        let argmax_i = densest_window_start(&engine.samples);
-        let center = engine.samples[argmax_i].arc_length;
+        let argmax_i = densest_window_start(&engine.core.samples);
+        let center = engine.core.samples[argmax_i].arc_length;
 
         // Prime the buffer, then pin the pointer + capacity for both sweeps.
         engine.fill_vertex_buffer();
@@ -866,7 +866,7 @@ mod zero_copy_seam {
         // Reusable per-position check for invariant (A): fill, return the emitted quad count, and assert
         // the store fits and the backing buffer never moved.
         let check = |engine: &mut Engine, pos: f32| -> usize {
-            engine.position = pos;
+            engine.core.position = pos;
             let n = engine.fill_vertex_buffer();
             assert!(
                 n <= store_floats,
@@ -952,18 +952,18 @@ mod zero_copy_seam {
         };
         let store_floats = engine.max_field_draw_bytes() / 4;
         assert!(store_floats > 0, "a declared span ⇒ a non-zero field store");
-        let track_end = engine.samples[engine.samples.len() - 1].arc_length;
+        let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
 
         // The densest VIEW_DISTANCE window (same two-pointer `max_window_quads` maximises) — where the
         // field, riding the same strips, also peaks.
-        let center = engine.samples[densest_window_start(&engine.samples)].arc_length;
+        let center = engine.core.samples[densest_window_start(&engine.core.samples)].arc_length;
 
         engine.fill_field_buffer(); // prime, then pin the pointer + capacity for the sweeps
         let cap0 = engine.field_vbuf.capacity();
         let ptr0 = engine.field_vbuf.as_ptr();
 
         let check = |engine: &mut Engine, pos: f32| -> usize {
-            engine.position = pos;
+            engine.core.position = pos;
             let n = engine.fill_field_buffer();
             assert!(
                 n <= store_floats,
@@ -1025,7 +1025,7 @@ mod horizon_backstop {
     // of road climbing ahead — the far sample projects through `project` (no far-cull, camera.rs:77).
     fn climbing_engine(slope: f32) -> Engine {
         let mut e = Engine::demo();
-        e.samples = integrate_track(
+        e.core.samples = integrate_track(
             &[TrackSegment {
                 length: 220.0,
                 kind: SegmentKind::Straight,
@@ -1034,7 +1034,7 @@ mod horizon_backstop {
             }],
             SEGMENT_LENGTH,
         );
-        e.position = 10.0;
+        e.core.position = 10.0;
         e
     }
 
@@ -1070,7 +1070,7 @@ mod horizon_backstop {
         // No visible window (player beyond the road) ⇒ the documented 0.0 fallback — never NaN or
         // −inf, which the renderer would turn into a mis-scissored sky band over the whole canvas.
         let mut e = climbing_engine(0.15);
-        e.position = e.track_length() + 50.0;
+        e.core.position = e.track_length() + 50.0;
         assert_eq!(
             e.horizon_ndc_y(),
             0.0,
@@ -1232,7 +1232,7 @@ mod sky_parallax {
         let mut e = Engine::demo();
         e.seek(65.0); // mid the right-turn arc — a non-trivial offset, not the degenerate 0.0 case
         let before = e.sky_parallax();
-        e.time = 999.0; // poke the wall-clock accumulator directly; sky_parallax must never read it
+        e.core.time = 999.0; // poke the wall-clock accumulator directly; sky_parallax must never read it
         let after = e.sky_parallax();
         assert_eq!(
             before, after,
@@ -1389,7 +1389,7 @@ mod field_atlas_cells {
         // (Gate a, thin layer) A file-mode span (sprite None) fills the FILE ranges and leaves the atlas
         // ranges EMPTY — the file path is untouched (the existing field tests carry the byte-for-byte pins).
         let mut e = build(vec![file_field(Side::Both, None)], None);
-        e.position = 0.0;
+        e.core.position = 0.0;
         e.fill_field_buffer();
         assert!(
             !e.field_draw_ranges().is_empty(),
@@ -1407,7 +1407,7 @@ mod field_atlas_cells {
         // cell_span, atlas) — the SAME formula the objects use, against `fields_atlas` (NO scenery declared
         // at all). A 2×2 block at cell 5.
         let mut e = build(vec![atlas_field(5, [2, 2])], Some(ATLAS));
-        e.position = 0.0;
+        e.core.position = 0.0;
         e.fill_field_buffer();
         let atlas = e.field_atlas_draw_ranges();
         assert!(
@@ -1443,7 +1443,7 @@ mod field_atlas_cells {
             vec![file_field(Side::Left, Some(2000.0)), atlas_span],
             Some(ATLAS),
         );
-        e.position = 0.0;
+        e.core.position = 0.0;
         e.fill_field_buffer();
         assert!(
             !e.field_draw_ranges().is_empty(),

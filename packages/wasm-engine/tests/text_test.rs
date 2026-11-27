@@ -329,7 +329,7 @@ fn road_label_emit_pins_glyph_corners_to_camera_project() {
     // BMFont px directly — dx ∈ [−1, 10], dy ∈ [−1, 13] above the y=0 baseline (the road surface at lateral 0).
     let mut engine =
         Engine::demo_with_text(one_road_label(30.0, "A", 17.0)).expect("valid text builds");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     let buf = engine.text_buffer();
     assert_eq!(
@@ -340,7 +340,7 @@ fn road_label_emit_pins_glyph_corners_to_camera_project() {
 
     // PIN [ndc_x, ndc_y, scale] to an INDEPENDENT Camera::project of the KNOWN world corners — proves the
     // road frame (base + N(s)·dx + up·dy) and the projection are correct.
-    let cam = Camera::at(&engine.sample(engine.position));
+    let cam = Camera::at(&engine.sample(engine.core.position));
     let corner = |x: f32, y: f32| Vec3 { x, y, z: 30.0 };
     let emitted = |i: usize| {
         (
@@ -398,7 +398,7 @@ fn road_label_emit_pins_glyph_corners_to_camera_project() {
 fn road_label_draw_range_carries_color_and_fill_is_byte_identical() {
     let mut engine =
         Engine::demo_with_text(one_road_label(30.0, "A", 17.0)).expect("valid text builds");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
 
     // The production refill path must be byte-identical to the pure cargo seam (both run emit_text_into).
     let reference = engine.text_buffer();
@@ -471,7 +471,7 @@ fn road_labels_emit_back_to_front_by_view_depth() {
         ],
     };
     let mut engine = Engine::demo_with_text(cfg).expect("valid text builds");
-    engine.position = 0.0;
+    engine.core.position = 0.0;
     let buf = engine.text_buffer();
     assert_eq!(buf.len(), 8 * T_STRIDE, "two visible labels = 8 unique corners");
     let first_scale = buf[2];
@@ -486,7 +486,7 @@ fn road_labels_emit_back_to_front_by_view_depth() {
 fn road_label_is_culled_when_behind_the_player() {
     let mut engine =
         Engine::demo_with_text(one_road_label(30.0, "A", 17.0)).expect("valid text builds");
-    engine.position = 100.0; // window ≈ (100.25, 260.25); the label at s=30 is behind it
+    engine.core.position = 100.0; // window ≈ (100.25, 260.25); the label at s=30 is behind it
     assert!(
         engine.text_buffer().is_empty(),
         "a label behind the player's window emits nothing (all-or-nothing cull)"
@@ -524,7 +524,7 @@ fn road_label_is_culled_when_beyond_the_far_bound() {
     let mut config = one_road_label(label_s, "A", 17.0);
     set_road_lateral(&mut config.labels[0], lateral);
     let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.text_buffer().is_empty(),
         "a label whose camera-relative depth ({cz}) exceeds CULL_MAX_CZ ({CULL_MAX_CZ}) must be culled, \
@@ -545,7 +545,7 @@ fn road_label_within_the_far_bound_still_renders() {
     let mut config = one_road_label(label_s, "A", 17.0);
     set_road_lateral(&mut config.labels[0], lateral);
     let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
         "a label within CULL_MAX_CZ must still render"
@@ -624,7 +624,7 @@ fn road_label_is_culled_when_rendered_s_falls_more_than_the_buffer_behind_the_pl
         ..Default::default()
     });
     let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.text_buffer().is_empty(),
         "a label whose RENDERED s ({rendered_s}) has fallen more than CULL_PAST_MARGIN_M behind the \
@@ -659,7 +659,7 @@ fn road_label_animated_ahead_of_the_player_is_unaffected_by_the_near_cull() {
         ..Default::default()
     });
     let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
         "an animated label still ahead of the player must render, unaffected by the near-cull"
@@ -698,7 +698,7 @@ fn road_label_within_the_past_buffer_still_renders() {
         ..Default::default()
     });
     let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
         "a label within the CULL_PAST_MARGIN_M grace distance must still render"
@@ -737,7 +737,7 @@ fn road_label_pops_in_once_its_own_heightm_spring_settles_away_from_zero() {
         ..Default::default()
     });
     let mut engine = Engine::demo_with_text(config).expect("height_m == 0 must validate (T4, hidden)");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
         "once its own heightM spring has carried it away from 0 (resolved_after={resolved_after}), a \
@@ -763,7 +763,7 @@ fn a_label_whose_cz_falls_inside_near_plane_is_culled() {
 
     let mut engine =
         Engine::demo_with_text(one_road_label(label_s, "A", 17.0)).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.text_buffer().is_empty(),
         "a label whose cz ({cz}) falls inside the near-clip margin must be culled, not rendered with a \
@@ -784,7 +784,7 @@ fn a_label_just_beyond_near_plane_still_renders() {
 
     let mut engine =
         Engine::demo_with_text(one_road_label(label_s, "A", 17.0)).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
         "a label just beyond the near-clip margin must still render"
@@ -845,7 +845,7 @@ fn a_label_whose_base_clears_near_plane_but_a_glyph_corner_dips_inside_it_is_cul
 
     let mut engine =
         Engine::demo_with_text(one_road_label(label_s, "A", height_m)).expect("valid text builds");
-    engine.position = position;
+    engine.core.position = position;
     assert!(
         engine.text_buffer().is_empty(),
         "a label whose nearest glyph corner ({min_corner_cz}) dips inside NEAR_PLANE must be culled, even \
@@ -888,10 +888,10 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
         labels: vec![label(380.0), label(408.0)],
     };
     let mut engine = Engine::demo_with_text(cfg).expect("valid text builds");
-    engine.position = 249.0; // the bend where s=380 is FARTHER than s=408
+    engine.core.position = 249.0; // the bend where s=380 is FARTHER than s=408
 
     // Divergence precondition, INDEPENDENTLY: cz = (base − eye)·forward (lateral 0 ⇒ base = center).
-    let cam = Camera::at(&engine.sample(engine.position));
+    let cam = Camera::at(&engine.sample(engine.core.position));
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_380, cz_408) = (cz(380.0), cz(408.0));
     assert!(
@@ -1059,8 +1059,8 @@ fn animated_text_is_a_deterministic_function_of_player_s() {
     };
     let mut e1 = Engine::demo_with_text(cfg()).expect("valid");
     let mut e2 = Engine::demo_with_text(cfg()).expect("valid");
-    e1.position = 32.0; // driver = −8 > at −15 ⇒ mid-flight (lateral moved off `from`)
-    e2.position = 32.0;
+    e1.core.position = 32.0; // driver = −8 > at −15 ⇒ mid-flight (lateral moved off `from`)
+    e2.core.position = 32.0;
     assert_eq!(
         e1.text_buffer(),
         e2.text_buffer(),
@@ -1068,11 +1068,11 @@ fn animated_text_is_a_deterministic_function_of_player_s() {
     );
 
     let mut e = Engine::demo_with_text(cfg()).expect("valid");
-    e.position = 32.0;
+    e.core.position = 32.0;
     let at_a = e.text_buffer();
-    e.position = 46.0; // scrub PAST the label (now behind ⇒ culled)
+    e.core.position = 46.0; // scrub PAST the label (now behind ⇒ culled)
     let _ = e.text_buffer();
-    e.position = 32.0; // scrub BACK
+    e.core.position = 32.0; // scrub BACK
     assert_eq!(
         at_a,
         e.text_buffer(),
@@ -1093,11 +1093,11 @@ fn an_animated_lateral_shifts_the_emitted_base_off_the_constant() {
         },
     ))
     .expect("valid");
-    animated.position = 32.0; // driver = −8 ⇒ mid-flight, lateral > 0
+    animated.core.position = 32.0; // driver = −8 ⇒ mid-flight, lateral > 0
     let a = animated.text_buffer();
 
     let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // lateral 0, no anim
-    constant.position = 32.0;
+    constant.core.position = 32.0;
     let c = constant.text_buffer();
 
     assert_eq!(a.len(), c.len(), "same glyph count");
@@ -1123,12 +1123,12 @@ fn an_animated_s_renders_the_base_off_its_authored_anchor() {
         },
     ))
     .expect("valid");
-    animated.position = 32.0; // driver = −8 ⇒ mid-flight, rendered s ∈ (40, 45)
+    animated.core.position = 32.0; // driver = −8 ⇒ mid-flight, rendered s ∈ (40, 45)
     let a = animated.text_buffer();
     assert_eq!(a.len(), 4 * T_STRIDE, "one visible glyph");
 
     let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // s=40, no anim
-    constant.position = 32.0;
+    constant.core.position = 32.0;
     let c = constant.text_buffer();
 
     assert!(
@@ -1171,10 +1171,10 @@ fn a_position_shaped_elevation_derives_the_base_off_the_constant() {
         ..Default::default()
     };
     let mut shaped = Engine::demo_with_text(shaped_label(40.0, shape)).expect("valid");
-    shaped.position = 32.0; // elevationM = 0.1·32 = 3.2
+    shaped.core.position = 32.0; // elevationM = 0.1·32 = 3.2
     let a = shaped.text_buffer();
     let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // elevation 0
-    constant.position = 32.0;
+    constant.core.position = 32.0;
     let c = constant.text_buffer();
     assert_eq!(a.len(), c.len(), "same glyph count");
     assert!(
@@ -1209,11 +1209,11 @@ fn a_parametric_pair_derives_both_props_from_the_shared_t() {
         ..Default::default()
     };
     let mut e = Engine::demo_with_text(shaped_label(40.0, shape)).expect("valid");
-    e.position = 20.0; // raw = (20 − 40 − (−30))/30 = 10/30; t = 0.333·6 = 2.0 ⇒ lateral 2.0, elevationM 1.0
+    e.core.position = 20.0; // raw = (20 − 40 − (−30))/30 = 10/30; t = 0.333·6 = 2.0 ⇒ lateral 2.0, elevationM 1.0
     let a = e.text_buffer();
     assert_eq!(a.len(), 4 * T_STRIDE, "one visible glyph");
     let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid");
-    constant.position = 20.0;
+    constant.core.position = 20.0;
     let c = constant.text_buffer();
     assert!(
         (a[0] - c[0]).abs() > 1e-4,

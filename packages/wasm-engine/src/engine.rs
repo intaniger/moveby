@@ -5,9 +5,8 @@
 use crate::camera::Camera;
 use crate::config_wire;
 use crate::consts::{
-    CAMERA_DEPTH, CULL_MAX_CZ, CULL_MIN_CZ, CULL_PAST_MARGIN_M, FIELD_FLOATS_PER_VERTEX,
-    NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SCENERY_FLOATS_PER_VERTEX, SEGMENT_LENGTH,
-    SKY_PARALLAX_STRENGTH, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED, VIEW_DISTANCE,
+    CULL_MAX_CZ, CULL_MIN_CZ, CULL_PAST_MARGIN_M, FIELD_FLOATS_PER_VERTEX, NEAR_PLANE,
+    SCENERY_FLOATS_PER_VERTEX, SEGMENT_LENGTH, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
 use crate::contract::{
     AtlasGrid, Driver, FieldSpan, LaneSpan, PropKind, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
@@ -18,6 +17,7 @@ use crate::contract::{
 // so the lean flavor has no unused-import warning (engine-build-flavors RFC).
 #[cfg(feature = "studio")]
 use crate::contract::EngineConfig;
+use crate::core::Core;
 use crate::expr::{eval_expr, span_over};
 use crate::geometry::{
     GlyphQuad, cursor_advance, dash_anchor, emit_field_trapezoid, field_tile_anchor, grid_cell_uv,
@@ -35,31 +35,10 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct Engine {
-    /// Arc-length s along the track (m from start). Equals world Z on a straight, diverges on curves.
-    /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive position.
+    /// The state every layer reads: the route, the playhead, the transport and the aspect (core.rs).
+    /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive and read it.
     #[wasm_bindgen(skip)]
-    pub position: f32,
-    /// Wall-clock accumulator (seconds) — the `time`-driver animation clock (scenery-object-animation.v1.3
-    /// §6.12 / Design §7a). `update(dt)` adds `dt` AFTER the `paused` guard (pause freezes it), INDEPENDENT
-    /// of `velocity` (a standstill-but-playing vehicle still advances it — what lets a time spring finish at
-    /// a stop). `seek` does NOT touch it. `#[wasm_bindgen(skip)] pub`: off the JS surface (the getter is
-    /// `time()`), Rust-public so `tests/` can drive + assert it (the `position` twin).
-    #[wasm_bindgen(skip)]
-    pub time: f32,
-    /// Forward speed in meters per second.
-    velocity: f32,
-    /// Viewport aspect ratio (canvasW / canvasH), threaded into every `Camera` via `camera_at` so the
-    /// projection's ndc_x is aspect-corrected — no horizontal stretch on a non-square canvas. Set per
-    /// frame by the binding (`set_aspect`); default 1.0 (square / the byte-identical baseline). Private:
-    /// JS writes it via `set_aspect`, never reads it.
-    aspect: f32,
-    /// Transport pause flag — when true, `update` holds position (the preview freezes; `seek` still works).
-    /// Private: JS toggles it via `set_paused`, never reads it directly.
-    paused: bool,
-    /// Precomputed sample table — one TrackPoint every SEGMENT_LENGTH m.
-    /// `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so `tests/` can read the table.
-    #[wasm_bindgen(skip)]
-    pub samples: Vec<TrackPoint>,
+    pub core: Core,
     /// Reused per-frame vertex scratch for the zero-copy upload (`fill_and_view`): sized once to
     /// `max_floats` (this track's densest-window worst case), only `clear()`ed + refilled, so it never
     /// reallocates ⇒ the `Float32Array::view` handed to JS keeps a stable backing pointer.
@@ -159,7 +138,7 @@ pub struct Engine {
 }
 
 /// The per-object `time`-driver arm-slots — one `Option<f32>` per animatable property (`None` = unarmed,
-/// `Some(τ)` = armed at `self.time == τ`; Design §7b). Mirrors `SceneryAnimation`'s fields so `get`/`set`
+/// `Some(τ)` = armed at `self.core.time == τ`; Design §7b). Mirrors `SceneryAnimation`'s fields so `get`/`set`
 /// stay a by-kind `match` (OQ4); `Default` (all `None`) is a distance-only / un-animated object's resting
 /// state — one scalar per armed property, NOT an `(x, v)` integrator. `pub` fields: the `tests/` idiom.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -284,12 +263,7 @@ impl Engine {
         // spans are construction-known (engine-scenery-field.v1 §2). 0 floats ⇒ no field declared.
         let max_field_floats = max_field_floats(&samples, field_spans.len());
         Engine {
-            position: 0.0,
-            velocity,
-            time: 0.0, // the time-driver clock — advanced by `update`, never by construction or `seek`
-            aspect: 1.0, // no aspect correction until the binding reports the live canvasW/canvasH
-            paused: false,
-            samples,
+            core: Core::new(samples, velocity),
             vbuf: Vec::with_capacity(max_floats),
             max_floats,
             field_spans,
@@ -321,9 +295,7 @@ impl Engine {
     /// degenerate value (non-finite / ≤ 0, e.g. a 0-height frame): keep the prior aspect rather than
     /// poison the projection with NaN/∞.
     pub fn set_aspect(&mut self, aspect: f32) {
-        if aspect.is_finite() && aspect > 0.0 {
-            self.aspect = aspect;
-        }
+        self.core.set_aspect(aspect);
     }
 
     /// The `#[wasm_bindgen(constructor)]` — `new wasm.Engine(config)` from JS. Decodes the JS config
@@ -377,51 +349,49 @@ impl Engine {
     /// span's `end` (contract §3.1). Pure query (CQS): the table is built once at construction and
     /// is never empty (`from_parts`/`demo` guarantee ≥ 1 sample), so the index never underflows.
     pub fn track_length(&self) -> f32 {
-        self.samples[self.samples.len() - 1].arc_length
+        self.core.track_length()
     }
 
     /// Advance the simulation by `dt` seconds.
     /// Call once per animation frame before `vertex_buffer`.
     pub fn update(&mut self, dt: f32) {
-        if self.paused {
+        if self.core.is_paused() {
             return; // transport paused — hold position AND time (seek still scrubs position)
         }
-        self.position += self.velocity * dt;
-        self.time += dt; // wall-clock — speed-INDEPENDENT, so a standstill (velocity 0) still advances it
+        self.core.advance(dt);
         self.arm_time_triggers(); // level-triggered arming of time-driven springs (Design §7c)
     }
 
     pub fn position(&self) -> f32 {
-        self.position
+        self.core.position
     }
 
     /// The wall-clock accumulator (seconds) — the `time`-driver clock + the studio transport readout (OQ10).
     pub fn time(&self) -> f32 {
-        self.time
+        self.core.time
     }
 
     /// Jump the vehicle to `meters` along the track, clamped to `[0, track_length]` — the timeline-scrub
     /// seam. A pure position setter (CQS command); the next `update` resumes the auto-drive from here.
     pub fn seek(&mut self, meters: f32) {
-        let end = self.track_length();
-        self.position = meters.clamp(0.0, end); // time is NOT advanced — scrubbing the distance playhead
+        self.core.seek(meters);
         self.reconcile_time_triggers(); // re-derive the time-driver arm store for the new position (Design §7d)
     }
 
     /// Transport: pause / resume the auto-drive. Paused holds position; `seek` still scrubs.
     pub fn set_paused(&mut self, paused: bool) {
-        self.paused = paused;
+        self.core.set_paused(paused);
     }
 
     /// Transport: set the forward speed (m/s) — the velocity slider. Clamped non-negative (no reverse;
     /// NaN → 0 via `f32::max`).
     pub fn set_velocity(&mut self, mps: f32) {
-        self.velocity = mps.max(0.0);
+        self.core.set_velocity(mps);
     }
 
     /// The current forward speed (m/s) — the slider's initial value.
     pub fn velocity(&self) -> f32 {
-        self.velocity
+        self.core.velocity()
     }
 
     /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, SCALE_FAR]`.
@@ -430,7 +400,7 @@ impl Engine {
     /// constant can drift (unlike the DASH_* duplication). Static (derived from camera consts),
     /// so the renderer reads this ONCE and caches it — no per-frame marshalling. See depth-test.md.
     pub fn depth_bounds(&self) -> Vec<f32> {
-        vec![SCALE_NEAR, SCALE_FAR]
+        self.core.depth_bounds()
     }
 
     /// The live viewport aspect (canvasW / canvasH), for the scenery vertex shader's `u_aspect` — the
@@ -439,7 +409,7 @@ impl Engine {
     /// computed it to call `set_aspect`); this getter exists so the scenery pass can read it back the
     /// same way every other per-frame uniform is read, off `&self`.
     pub fn aspect(&self) -> f32 {
-        self.aspect
+        self.core.aspect()
     }
 
     /// The per-frame camera basis for the scenery vertex shader's projection: `[pos.x,y,z, forward.x,y,z]`
@@ -451,22 +421,14 @@ impl Engine {
     /// what keeps it an auditable line-for-line mirror of `Camera::project` (camera.rs) rather than a
     /// second copy that could silently drift out of orthogonality.
     pub fn camera_basis(&self) -> Vec<f32> {
-        let cam = self.camera_at(&self.sample(self.position));
-        vec![
-            cam.pos.x,
-            cam.pos.y,
-            cam.pos.z,
-            cam.forward.x,
-            cam.forward.y,
-            cam.forward.z,
-        ]
+        self.core.camera_basis()
     }
 
     /// The focal length (`CAMERA_DEPTH`, consts.rs) for the scenery vertex shader's `u_cameraDepth`
     /// uniform — sent so a FOV change in Rust can't silently desync from a hardcoded GLSL literal (OQ4,
     /// project-in-shader.md; the same precedent `depth_bounds` already set for `u_scaleNear/Far`).
     pub fn camera_depth(&self) -> f32 {
-        CAMERA_DEPTH
+        self.core.camera_depth()
     }
 
     /// Per-frame dash anchor for the road vertex shader's `u_dashAnchor` — the largest whole number of
@@ -474,7 +436,7 @@ impl Engine {
     /// dash ruler is `surface_length`, the slant distance, so a climbing road's stripes don't
     /// foreshorten). Thin wrapper on the existing free `dash_anchor` (geometry.rs) — not re-derived.
     pub fn dash_anchor(&self) -> f32 {
-        dash_anchor(self.sample(self.position).surface_length)
+        dash_anchor(self.core.sample(self.core.position).surface_length)
     }
 
     /// The near-clip margin (`NEAR_PLANE`, consts.rs) for the scenery vertex shader's `u_nearPlane`
@@ -484,7 +446,7 @@ impl Engine {
     /// is unsafe" — only flag its OWN). Sent as a uniform, not a GLSL literal, for the same reason
     /// `camera_depth()` is (OQ4) — a `NEAR_PLANE` tune in Rust can't silently desync from the shader.
     pub fn near_plane(&self) -> f32 {
-        NEAR_PLANE
+        self.core.near_plane()
     }
 
     /// The screen height (ndc_y ∈ [-1, 1]) of the visible horizon: the HIGHEST point of the road
@@ -495,39 +457,7 @@ impl Engine {
     /// sky slivers. Per-frame (depends on `position`) but cheap: ~3 projects per window sample, all
     /// flops, no allocation. Returns 0.0 when nothing is visible (player past the track end).
     pub fn horizon_ndc_y(&self) -> f32 {
-        let player = self.sample(self.position);
-        let cam = self.camera_at(&player);
-        let Some((_, _, start, end)) = self.visible_window() else {
-            return 0.0;
-        };
-        let last = self.samples.len() - 1;
-        let mut max_y = f32::NEG_INFINITY;
-        for p in &self.samples[start.saturating_sub(1)..=end.min(last)] {
-            for corner in [p.center, p.edge(-1.0), p.edge(1.0)] {
-                // A corner only defines the VISIBLE horizon if it projects INSIDE the horizontal screen
-                // bounds (|ndc_x| ≤ 1). On a sharp bend the per-frame camera `forward` is fixed and does
-                // not track the curve, so far down a tight turn the road loops out of the horizontal
-                // field of view: its edge corners keep a healthy `cz` (0.25–1.85, verified) yet project
-                // to `ndc_x` = 19…150 — far off the SIDE of the screen — while the perspective divide
-                // lifts their `ndc_y` to 1…8. Those corners paint ZERO on-screen pixels, but a naive max
-                // over all corners takes their inflated `ndc_y` as the horizon, pushing `groundRows` to
-                // full height so the renderer skips the sky overpaint and the WHOLE sky reads ground-olive
-                // (the s≈1171 bug, verified across the animated sweep 1170.3–1171.1). Gating on ndc_x — the
-                // SAME box the GPU clips to — keeps only the road that is actually on screen; with the
-                // dense per-sample walk the on-screen corner nearest the ndc_x=±1 edge captures the true
-                // silhouette height there. A LEGIT full-screen fill (steep climb) is set by a FAR corner
-                // pointing straight ahead (ndc_x ≈ 0, on screen), so this gate leaves it untouched. cz is
-                // no longer the discriminator (a bend corner's cz stays healthy while it swings off-side),
-                // so the earlier NEAR_PLANE floor is gone — this ONE screen-space gate covers both the
-                // off-side loop AND the near-clip spike (that corner's ndc_x is off-screen too).
-                if let Some((ndc_x, ndc_y, _)) = cam.project(corner) {
-                    if ndc_x.abs() <= 1.0 {
-                        max_y = max_y.max(ndc_y);
-                    }
-                }
-            }
-        }
-        if max_y.is_finite() { max_y } else { 0.0 }
+        self.core.horizon_ndc_y()
     }
 
     /// The sky pass's horizontal parallax offset (`u_skyOffset`, sky-cloud.md Decision 5) — a pure
@@ -542,7 +472,7 @@ impl Engine {
     /// convention), no pole at θ = ±90°, and `sin`/`tan` agree to within 3% under 30° — comfortably
     /// inside the shipped route's heading swing (`lib_test.rs`'s `sky_parallax` mod pins it with a tripwire).
     pub fn sky_parallax(&self) -> f32 {
-        -self.sample(self.position).tangent_x() * SKY_PARALLAX_STRENGTH
+        self.core.sky_parallax()
     }
 
     /// Per-texture field draw buckets from the LAST `fill_field_*`: a flat `[texture_id, start_vertex,
@@ -574,27 +504,6 @@ impl Engine {
         self.text_ranges.clone()
     }
 
-    /// The visible arc-length window `[w_lo, w_hi]` and the bracketing sample indices `[start, end)`
-    /// — the strips BOTH the road (`emit_into`) and the field (`emit_field_into`) walk, so they share
-    /// identical breakpoints (the field's watertight inner edge depends on it). `w_lo = NEAR_PLANE`
-    /// ahead of the player (the camera sits ON the road there, so the surface at the player is at
-    /// depth 0 / projects to infinity; one near-plane ahead pins the near edge's cz to NEAR_PLANE,
-    /// above the cull threshold — else a merged straight quad culls wholesale → a flash). `w_hi =
-    /// w_lo + VIEW_DISTANCE` clamped to the track end. None when the player is past the track end.
-    fn visible_window(&self) -> Option<(f32, f32, usize, usize)> {
-        let track_end = self.samples[self.samples.len() - 1].arc_length;
-        let w_lo = self.position + NEAR_PLANE;
-        let w_hi = (w_lo + VIEW_DISTANCE).min(track_end);
-        if w_hi <= w_lo {
-            return None;
-        }
-        // start = first sample with arc_length > w_lo; end = first with arc_length ≥ w_hi. On a
-        // sparse straight there are 0 interior samples ⇒ one quad spans it (the merge).
-        let start = self.samples.partition_point(|p| p.arc_length <= w_lo);
-        let end = self.samples.partition_point(|p| p.arc_length < w_hi);
-        Some((w_lo, w_hi, start, end))
-    }
-
     /// Shared per-frame emit body (DRY, §20) — the single source for both the `vertex_buffer` copy
     /// path and the `fill_and_view` zero-copy path, so the two are byte-identical by construction.
     /// Reads `&self`; `buf` is the lone sink. (`&mut Vec<f32>` is not a JS type ⇒ private, unexported.)
@@ -610,10 +519,10 @@ impl Engine {
         // the surviving corner to the pushed-off-screen point instead of the whole quad vanishing. Verified
         // live: a real sharp S-bend put one edge's `cz` as low as -60 while the other edge stayed ≳0 at the
         // same `s`, producing exactly this wedge (bug report, s≈1048-1055).
-        let cam = self.camera_at(&self.sample(self.position));
+        let cam = self.core.camera_at(&self.core.sample(self.core.position));
 
         // The visible window + strip breakpoints, shared with the field emit (see `visible_window`).
-        let Some((w_lo, w_hi, start, end)) = self.visible_window() else {
+        let Some((w_lo, w_hi, start, end)) = self.core.visible_window() else {
             return; // player past the track end → nothing visible
         };
         let interior = end - start;
@@ -623,7 +532,7 @@ impl Engine {
         // is monotone non-decreasing, so a cursor seeded at `start` (the index `visible_window` already
         // binary-searched) and advanced per breakpoint lands on the SAME bracket `sample()` would —
         // `cursor_advance` IS an incremental `partition_point`. So `sample_between` here is byte-identical to
-        // the old per-quad `self.sample(s)`, minus the redundant per-quad O(log N) search ⇒ O(W) total.
+        // the old per-quad `self.core.sample(s)`, minus the redundant per-quad O(log N) search ⇒ O(W) total.
         let advance = |samples: &[TrackPoint], c: &mut usize, s: f32| -> TrackPoint {
             *c = cursor_advance(samples, *c, s);
             let hi = (*c).min(samples.len() - 1); // clamp s-past-end to the last sample (sample()'s `.min`)
@@ -632,7 +541,7 @@ impl Engine {
         let mut c = start;
         // Materialize each breakpoint ONCE: quad qi's far edge (`top`) becomes quad qi+1's near edge
         // (`bottom`) — kills the adjacent-quad shared-edge re-sample (‹R2›). The near edge starts at w_lo.
-        let mut bottom = advance(&self.samples, &mut c, w_lo);
+        let mut bottom = advance(&self.core.samples, &mut c, w_lo);
 
         // Quad qi (0..=interior) spans breakpoints [bottom, top]. Iterate near→far so quads enter
         // front-to-back (early-Z; the depth buffer, not draw order, resolves occlusion — depth-test.md).
@@ -640,8 +549,8 @@ impl Engine {
             // far edge: an interior table arc_length, or w_hi at the far end — `samples[end].arc_length ≥
             // w_hi` ⇒ `.min(w_hi)` clamps it there, exactly as the old per-quad `s_top` did. (The near edge
             // is carried in `bottom`; the old `.max(w_lo)` is subsumed by seeding the sweep at w_lo.)
-            let s_top = self.samples[start + qi].arc_length.min(w_hi);
-            let top = advance(&self.samples, &mut c, s_top);
+            let s_top = self.core.samples[start + qi].arc_length.min(w_hi);
+            let top = advance(&self.core.samples, &mut c, s_top);
 
             // 4 world-space corners of this strip's road surface — each corner inherits the
             // centreline's elevation via edge() (cross-section stays horizontal: no banking, a Non-goal).
@@ -699,8 +608,8 @@ impl Engine {
             //     far corners top.surface_length — RAW, the shader subtracts u_dashAnchor and ·scales it.
             let vert = |corner: Vec3, lateral: f32, half: f32, s: f32| {
                 [
-                    corner.x, corner.y, corner.z, lateral, half, s, pattern, dash_on, dash_gap, col_r,
-                    col_g, col_b,
+                    corner.x, corner.y, corner.z, lateral, half, s, pattern, dash_on, dash_gap,
+                    col_r, col_g, col_b,
                 ]
             };
             // quad-index-buffer Phase 1: 4 unique corners (BL,BR,TR,TL) via push_quad4! — the JS pass
@@ -721,7 +630,12 @@ impl Engine {
                     bottom.half_width,
                     bottom.surface_length
                 ),
-                &vert(top_right, top.half_width, top.half_width, top.surface_length),
+                &vert(
+                    top_right,
+                    top.half_width,
+                    top.half_width,
+                    top.surface_length
+                ),
                 &vert(
                     top_left,
                     -top.half_width,
@@ -742,14 +656,6 @@ impl Engine {
 type SceneryOrderEntry<'a> = (f32, usize, &'a SceneryObject, TrackPoint, Option<f32>, f32);
 
 impl Engine {
-    /// Build the per-frame camera at a track point, carrying the engine's current viewport `aspect` — the
-    /// ONE place the aspect enters the projection, so every pass (road, field, scenery, text, the horizon
-    /// probe) is aspect-corrected identically. Bare `Camera::at` stays aspect=1.0 (the test baseline);
-    /// the live value arrives via `set_aspect`.
-    fn camera_at(&self, point: &TrackPoint) -> Camera {
-        Camera::at(point).with_aspect(self.aspect)
-    }
-
     /// The dep-free construction CORE. `new(config)` calls this after decoding the JS config; the
     /// `cargo test` suites call it DIRECTLY with plain Rust args, so the JS boundary never enters the test
     /// path (the boundary/core split — contract §3.2 / Core Principle 1). Builds the sample table from the
@@ -811,7 +717,8 @@ impl Engine {
         // sane, and its `cell_span` block must fit it (D-P2-b: also rejects sprite-set-without-atlas, the
         // §5 delta). No dependency on `scenery`/`validate_scenery` any more — `validate_field_atlas_cells`
         // checks `fields_atlas`'s own dims itself (E6).
-        validate_field_atlas_cells(&field_spans, fields_atlas).map_err(|e| JsError::new(e.code()))?;
+        validate_field_atlas_cells(&field_spans, fields_atlas)
+            .map_err(|e| JsError::new(e.code()))?;
         // velocity (dev-toggle): 30 m/s here; 16.666667 ≈ 60 km/h is the deployed-route value.
         let mut engine = Engine::from_samples(samples, 10.0, field_spans, fields_atlas);
         if let Some(s) = scenery {
@@ -874,7 +781,7 @@ impl Engine {
         // not O(in-window). Same structural property as the v1.4 `s_reach` (a big spring widens the whole
         // fleet's window); correct-by-over-admission, profiler-gated: per-OBJECT margins are the future
         // fix if a real scene ever pays for it.
-        let track_length = self.track_length();
+        let track_length = self.core.track_length();
         let shape_reach = validated
             .objects
             .iter()
@@ -915,7 +822,7 @@ impl Engine {
         let Some(scenery) = &self.scenery else {
             return;
         };
-        let (position, time) = (self.position, self.time);
+        let (position, time) = (self.core.position, self.core.time);
         for (i, obj) in scenery.objects.iter().enumerate() {
             let d = position - obj.s;
             // v1.6 shape — the shared `t` track's arm: the SAME level-triggered rule as a per-prop
@@ -946,14 +853,14 @@ impl Engine {
 
     /// RECONCILE the trigger store after a `seek` jumped `position` without advancing `time` (Design §7d):
     /// `d < at` ⇒ un-arm (seeking back before the trigger rewinds it); `d ≥ at` & unarmed ⇒ arm at the
-    /// current `self.time` (crossed in via the seek); `d ≥ at` & already armed ⇒ KEEP `τ` (an in-region
+    /// current `self.core.time` (crossed in via the seek); `d ≥ at` & already armed ⇒ KEEP `τ` (an in-region
     /// nudge must NOT re-stamp the clock and snap a settling spring back to `from`). Deterministic given the
     /// update/seek history — but a crossing `seek` RE-TRIGGERS rather than replays (the owned scrub cost).
     fn reconcile_time_triggers(&mut self) {
         let Some(scenery) = &self.scenery else {
             return;
         };
-        let (position, time) = (self.position, self.time);
+        let (position, time) = (self.core.position, self.core.time);
         for (i, obj) in scenery.objects.iter().enumerate() {
             let d = position - obj.s;
             // v1.6 shape — reconcile the shared `t` track's slot by the SAME three-way rule as a
@@ -1046,7 +953,7 @@ impl Engine {
         // §8 — a SHAPED `s` also renders off its anchor: widen by max |f(vᵢ) − s| over the T8-validated grid
         // (`span_over` is the sampler behind `finite_over`, re-run for its extrema). Single-channel (T8) ⇒ no
         // label carries BOTH an `s` spring and an `s` shape, but different labels may — `fold(max)` covers either.
-        let track_length = self.track_length();
+        let track_length = self.core.track_length();
         let shape_reach = labels
             .iter()
             .filter_map(|l| {
@@ -1089,11 +996,11 @@ impl Engine {
         if self.field_spans.is_empty() {
             return; // road-only baseline: no field declared ⇒ nothing emitted
         }
-        let player = self.sample(self.position);
-        let cam = self.camera_at(&player);
+        let player = self.core.sample(self.core.position);
+        let cam = self.core.camera_at(&player);
         let tile_anchor = field_tile_anchor(player.surface_length);
 
-        let Some(window) = self.visible_window() else {
+        let Some(window) = self.core.visible_window() else {
             return;
         };
 
@@ -1176,17 +1083,20 @@ impl Engine {
     ) {
         // `end` is Some post-construction (resolve_and_validate_fields); unwrap_or(w_hi) is panic-free.
         let span_end = span.end.unwrap_or(w_hi);
-        let (qi_lo, qi_hi) = span_strip_range(&self.samples[start..end], span.start, span_end);
+        let (qi_lo, qi_hi) = span_strip_range(&self.core.samples[start..end], span.start, span_end);
 
         // Forward sample cursor (emit-hotpath-bounds §①), seeded ONCE per span (O(log N)) at the span's
         // effective start — every `cut_b`/`cut_t` below is ≥ this and the sequence is monotone
         // non-decreasing across the qi sweep, so `cursor_advance` only moves forward and lands on the same
         // bracket `partition_point` would ⇒ `sample_between` is byte-identical to the old per-strip
-        // `self.sample(cut)`, minus the per-strip O(log N) search (now O(strips) per span). Monotone even
+        // `self.core.sample(cut)`, minus the per-strip O(log N) search (now O(strips) per span). Monotone even
         // across a skipped strip: `cut_b(qi) ≥ cut_t(qi-1)` — both clamp `samples[start+qi-1].arc_length`
         // (one with `.min`, the other with `.max`), so the cut sequence never steps back.
         let span_lo = span.start.max(w_lo);
-        let mut c = self.samples.partition_point(|p| p.arc_length <= span_lo);
+        let mut c = self
+            .core
+            .samples
+            .partition_point(|p| p.arc_length <= span_lo);
         let materialize = |samples: &[TrackPoint], c: &mut usize, s: f32| -> TrackPoint {
             *c = cursor_advance(samples, *c, s);
             let hi = (*c).min(samples.len() - 1);
@@ -1195,16 +1105,19 @@ impl Engine {
 
         for qi in qi_lo..=qi_hi {
             // strip qi = [samples[start+qi-1], samples[start+qi]], clamped to the window AND the span.
-            let cut_b = self.samples[start + qi - 1]
+            let cut_b = self.core.samples[start + qi - 1]
                 .arc_length
                 .max(w_lo)
                 .max(span.start);
-            let cut_t = self.samples[start + qi].arc_length.min(w_hi).min(span_end);
+            let cut_t = self.core.samples[start + qi]
+                .arc_length
+                .min(w_hi)
+                .min(span_end);
             if cut_b >= cut_t {
                 continue; // a boundary-touching strip contributes nothing
             }
-            let bottom = materialize(&self.samples, &mut c, cut_b);
-            let top = materialize(&self.samples, &mut c, cut_t);
+            let bottom = materialize(&self.core.samples, &mut c, cut_b);
+            let top = materialize(&self.core.samples, &mut c, cut_t);
             for &sign in span.side.signs() {
                 emit_field_trapezoid(buf, cam, &bottom, &top, sign, tile_anchor);
             }
@@ -1233,7 +1146,7 @@ impl Engine {
         let Some(scenery) = &self.scenery else {
             return; // no scenery declared ⇒ byte-identical road + field baseline (contract 6.1)
         };
-        let Some((w_lo, w_hi, _, _)) = self.visible_window() else {
+        let Some((w_lo, w_hi, _, _)) = self.core.visible_window() else {
             return; // player past the track end → nothing visible
         };
 
@@ -1250,7 +1163,7 @@ impl Engine {
             return; // nothing in this frame's window
         }
 
-        let cam = self.camera_at(&self.sample(self.position));
+        let cam = self.core.camera_at(&self.core.sample(self.core.position));
 
         // Back-to-front order (contract guar. 6). One small per-frame Vec over the in-view slice (bounded
         // by N_objects, small) — the same shape as emit_field_into's per-frame `ids` sort, and NOT the
@@ -1279,10 +1192,10 @@ impl Engine {
                 // position back behind the player is caught even when its anchor is still ahead. `cz`
                 // alone can't express "past" (a behind-in-`s` object can have cz > 0 on a bend), so this
                 // is a road-position check, independent of the cz far-cull below.
-                if rendered_s < self.position - CULL_PAST_MARGIN_M {
+                if rendered_s < self.core.position - CULL_PAST_MARGIN_M {
                     return None;
                 }
-                let lp = self.sample(rendered_s);
+                let lp = self.core.sample(rendered_s);
                 // Animated `lateral` is resolved next: it (and only it) perturbs the cz sort key — forward.y
                 // = 0 makes elevation cz-immaterial, and rotation/scale move only corner offsets (Design §4).
                 // Carried forward in the tuple below so the build loop doesn't re-resolve it (see above).
@@ -1293,14 +1206,7 @@ impl Engine {
                     y: lp.center.y + obj.elevation_m, // cz-immaterial (forward.y = 0); the constant foot point
                     z: lp.center.z + lp.right_z() * lateral,
                 };
-                Some((
-                    cam.depth(base),
-                    index,
-                    obj,
-                    lp,
-                    shape_t,
-                    lateral,
-                ))
+                Some((cam.depth(base), index, obj, lp, shape_t, lateral))
             })
             // Camera-relative far cull (object-far-cull.md) AND near-clip cull: a card whose foot sits
             // closer than NEAR_PLANE has `scale = CAMERA_DEPTH / cz` blow up (cz→0⁺ ⇒ scale→∞) in the
@@ -1465,10 +1371,10 @@ impl Engine {
     fn resolve_shape_t(&self, obj: &SceneryObject, index: usize) -> Option<f32> {
         let param = obj.shape.as_ref()?.t.as_ref()?;
         let raw = match param.driver {
-            Driver::Distance => (self.position - obj.s - param.at) / param.over,
+            Driver::Distance => (self.core.position - obj.s - param.at) / param.over,
             Driver::Time => self.scenery_triggers[index]
                 .shape_t
-                .map_or(0.0, |armed_at| (self.time - armed_at) / param.over),
+                .map_or(0.0, |armed_at| (self.core.time - armed_at) / param.over),
         };
         let u = if raw <= 0.0 {
             0.0 // before the trigger ⇒ parked at t0 (both modes)
@@ -1485,10 +1391,10 @@ impl Engine {
         Some(param.range[0] + u * (param.range[1] - param.range[0]))
     }
 
-    /// The animated value of one scenery property at the current `(self.position, self.time, trigger store)`,
+    /// The animated value of one scenery property at the current `(self.core.position, self.core.time, trigger store)`,
     /// or its constant `konst` when the property is not animated (engine-scenery-objects.v1.3 guar. 12). The
     /// closed-form `spring::eval` does the math; this just picks the driving variable: distance ⇒ approach
-    /// distance `d = position − s`; time ⇒ `self.time − τ_trigger` (or `from` while unarmed). `&self` (pure).
+    /// distance `d = position − s`; time ⇒ `self.core.time − τ_trigger` (or `from` while unarmed). `&self` (pure).
     /// `shape_t` is the per-object memoized track value from `resolve_shape_t` (v1.6, guarantee 13).
     fn resolve_prop(
         &self,
@@ -1510,7 +1416,7 @@ impl Engine {
                     Some(t) => t,
                     None => return konst,
                 },
-                ShapeVar::Position => self.position,
+                ShapeVar::Position => self.core.position,
             };
             let y = eval_expr(&binding.program, v);
             // The OQ1 dev-build tripwire for the documented between-samples residual (a pole the O10
@@ -1524,10 +1430,10 @@ impl Engine {
         // base = the spring's value (or the authored constant) — engine-scenery-objects.v1.3.
         let base = match obj.animate.as_ref().and_then(|a| a.get(kind).as_ref()) {
             Some(spring) => match spring.driver {
-                Driver::Distance => eval_chain(spring, self.position - obj.s),
+                Driver::Distance => eval_chain(spring, self.core.position - obj.s),
                 Driver::Time => self.scenery_triggers[index]
                     .get(kind)
-                    .map_or(spring.from, |t0| eval_chain(spring, self.time - t0)),
+                    .map_or(spring.from, |t0| eval_chain(spring, self.core.time - t0)),
             },
             None => konst,
         };
@@ -1535,7 +1441,7 @@ impl Engine {
         // return `base` EXACTLY — a `base + 0.0` would flip a `-0.0` base to `+0.0`, a byte change that would
         // break the byte-identical-when-absent baseline; so we branch, not add zero.
         match obj.oscillate.as_ref().and_then(|o| o.get(kind)) {
-            Some(spec) => base + eval_oscillation(spec, self.time),
+            Some(spec) => base + eval_oscillation(spec, self.core.time),
             None => base,
         }
     }
@@ -1546,7 +1452,7 @@ impl Engine {
     /// `rem_euclid` wrap). Memoized ONCE per label per frame so a parametric pair reads the SAME value. `&self`.
     fn resolve_text_shape_t(&self, label: &LaidLabel) -> Option<f32> {
         let param = label.shape.as_ref()?.t.as_ref()?;
-        let raw = (self.position - label.s - param.at) / param.over; // distance-only (T8)
+        let raw = (self.core.position - label.s - param.at) / param.over; // distance-only (T8)
         let u = if raw <= 0.0 {
             0.0 // before the trigger ⇒ parked at t0
         } else if param.looped {
@@ -1559,11 +1465,11 @@ impl Engine {
         Some(param.range[0] + u * (param.range[1] - param.range[0]))
     }
 
-    /// The resolved value of one text-label property at `self.position`, or its constant `konst` when the
+    /// The resolved value of one text-label property at `self.core.position`, or its constant `konst` when the
     /// property is neither shaped nor sprung (§8 — the scenery `resolve_prop` twin, distance-only). Shape is
     /// OUTERMOST: a shaped positional prop is DERIVED `y = f(variable)`; single-channel (T8) bars a spring on
     /// it, so the shape return never skips a live spring. `shape_t` is the label's memoized track value.
-    /// No trigger store / `self.time` / oscillation (text is distance-only). `&self` (pure — scrub-exact, 6.2).
+    /// No trigger store / `self.core.time` / oscillation (text is distance-only). `&self` (pure — scrub-exact, 6.2).
     fn resolve_text_prop(
         &self,
         label: &LaidLabel,
@@ -1578,7 +1484,7 @@ impl Engine {
                     Some(t) => t,
                     None => return konst,
                 },
-                ShapeVar::Position => self.position,
+                ShapeVar::Position => self.core.position,
             };
             let y = eval_expr(&binding.program, v);
             debug_assert!(
@@ -1588,7 +1494,7 @@ impl Engine {
             return y;
         }
         match label.animate.as_ref().and_then(|a| a.get(kind).as_ref()) {
-            Some(spring) => eval_chain(spring, self.position - label.s),
+            Some(spring) => eval_chain(spring, self.core.position - label.s),
             None => konst,
         }
     }
@@ -1604,10 +1510,10 @@ impl Engine {
         let Some(text) = &self.text else {
             return; // no text declared ⇒ byte-identical road + field + scenery baseline (contract 6.1)
         };
-        let Some((w_lo, w_hi, _, _)) = self.visible_window() else {
+        let Some((w_lo, w_hi, _, _)) = self.core.visible_window() else {
             return; // no road window (player past the track end) ⇒ no road label visible
         };
-        let cam = self.camera_at(&self.sample(self.position));
+        let cam = self.core.camera_at(&self.core.sample(self.core.position));
         // §8 — the anchor-keyed window widens by the max `s`-displacement so a label whose `s` spring moved it
         // into view (authored `s` outside, rendered inside) isn't culled ("fixed anchor, render moves"); 0 for
         // no `s`-animation ⇒ byte-identical cull.
@@ -1646,14 +1552,14 @@ impl Engine {
             // below so a dropped label skips the rest of its per-label work too. Reads the RENDERED s,
             // never the authored anchor `label.s` — a spring/shape swinging the drawn position back
             // behind the player is caught even when its anchor is still ahead.
-            if s_rendered < self.position - CULL_PAST_MARGIN_M {
+            if s_rendered < self.core.position - CULL_PAST_MARGIN_M {
                 continue;
             }
             let lateral =
                 self.resolve_text_prop(label, TextPropKind::Lateral, label.lateral, shape_t);
             let elevation =
                 self.resolve_text_prop(label, TextPropKind::ElevationM, label.elevation_m, shape_t);
-            let lp = self.sample(s_rendered);
+            let lp = self.core.sample(s_rendered);
             let base = Vec3 {
                 x: lp.center.x + lp.right_x() * lateral,
                 y: lp.center.y + elevation,
@@ -1689,25 +1595,8 @@ impl Engine {
     /// Look up the interpolated TrackPoint at arc-length `s`. In a plain (non-`wasm_bindgen`)
     /// impl so it is NOT exported to JS — it returns a `TrackPoint`, not a JS type — yet is
     /// Rust-`pub` so the integration tests in `tests/` can sample the table.
-    ///
-    /// The sample table is sorted by arc_length but NOT uniformly spaced: a straight segment
-    /// contributes a single entry, an arc one per SEGMENT_LENGTH. So it binary-searches the
-    /// bracketing pair by arc_length rather than indexing by s / SEGMENT_LENGTH; on a uniform
-    /// table this returns the identical pair + fraction as the old O(1) index.
     pub fn sample(&self, s: f32) -> TrackPoint {
-        let s = s.max(0.0);
-
-        // partition_point returns the first index whose arc_length is STRICTLY greater than s — the upper
-        // bracket `hi` (clamped into range so s past the track end pins to the last entry via the t clamp in
-        // `sample_between`). The lower bracket is hi − 1 (`hi` ≥ 1: samples[0].arc_length == 0 ≤ s). The
-        // interpolation itself is the shared `sample_between` seam — the per-frame emit forward cursor
-        // (emit_into / emit_field_span) reaches it WITHOUT this binary search (emit-hotpath-bounds §①).
-        let hi = self
-            .samples
-            .partition_point(|p| p.arc_length <= s)
-            .min(self.samples.len() - 1);
-        let lo = hi.saturating_sub(1);
-        sample_between(&self.samples[lo], &self.samples[hi], s)
+        self.core.sample(s)
     }
 }
 
