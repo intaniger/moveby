@@ -185,8 +185,8 @@ the Context says. On a clean clone, `bun install --frozen-lockfile`, `bun run bu
 
 - **D3 (Phase 1).** A clean clone runs `bun install`, then `tsc --noEmit -p packages/engine-binding` with no
   build. What error comes out, and why does the workspace link alone not prevent it?
-- **D4 (Phase 2).** In the GL spy, which value of the fake `horizon_ndc_y` makes the road-only test's
-  `depthMask` list empty? Name the line that does it.
+- **D4 (Phase 2).** The GL spy's canvas is 600 px high. For which values of the fake `horizon_ndc_y` is the
+  road-only test's `depthMask` list empty? Name the line that causes it.
 
 ---
 

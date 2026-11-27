@@ -119,7 +119,7 @@ Questions that Tiger deferred. Each RFC holds the full text. `approved` needs th
 | D1 | lib-baseline-gate | 1 | which call arms a time animation, and with which clock |
 | D2 | lib-baseline-gate | 2 | what the moved-object test's control protects against |
 | D3 | moveby-bootstrap | 1 | what the type check needs before it can pass |
-| D4 | moveby-bootstrap | 2 | which horizon value stops the sky draw in the spy |
+| D4 | moveby-bootstrap | 2 | for which horizon values the sky draw stops in the spy |
 | D5 | lib-core-and-layers | 1 | why the pause check is in the façade, not in `Core` |
 | D6 | lib-core-and-layers | 2 | where the field atlas check lives, and why |
 | D7 | lib-core-and-layers | 3 | who decides a trigger slot after a paused seek |
