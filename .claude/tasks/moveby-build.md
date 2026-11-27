@@ -11,11 +11,11 @@
 Today the only producer of a shipped `.bin` is the studio's Export button
 (`apps/studio/components/ExportPanel.tsx:127`): a person in a browser stands in the loop twice, once to
 load each compile and once to export it (map §11.1). Tiger decided that the studio is a preview, never
-a step in authoring (decision 4). This RFC adds the command `moveby build scene.moveby road.json <atlas file>`. It
+a step in authoring (decision 4). This RFC adds the command `moveby build scene.moveby road.json [atlas.json]`. It
 runs the scene compiler (`scene-grammar`, `scene-wasm-handoff`) and the road reader (`road-file`), and
 writes `track.bin`, `scene.wasm` and `track.d.ts`. With `--watch` it rebuilds on each save. The output is
 a pure function of the inputs: the same inputs give the same bytes. The cost: one more package with a
-command-line entry, and one open name: the third input file's (Open Question 1).
+command-line entry.
 
 ---
 
@@ -33,8 +33,8 @@ command-line entry, and one open name: the third input file's (Open Question 1).
                                                     page and studio preview reload the files
 ```
 
-- **Three inputs, side by side** (decisions 6 and 46, H3): the scene does not name its road or its atlas
-  file.
+- **Three inputs, side by side** (decisions 6 and 46, H3): the scene does not name its road or its
+  `atlas.json`.
 - **Every page has the scene and the road.** The route is required, because the camera follows it (decision 28). The scene
   is required, because it holds the state and the camera's offsets (decisions 25–27). A page that draws
   scenery only still has a road file with a route, and lists no `road()`.
@@ -47,7 +47,7 @@ command-line entry, and one open name: the third input file's (Open Question 1).
 |---|---|---|
 | `scene.moveby` | the lowered ride; STATE; the assets and the placed SCENERY and TEXT entries; `track.d.ts`; `scene.wasm` | `scene-grammar`, `scene-wasm-handoff` |
 | `road.json` | ROUTE (version 2), LANES, FIELD | `road-file` |
-| the atlas file (its name: Open Question 1) | the sprite atlas grid, the field tiles' grid and the font's glyph table, which SCENERY, FIELD and TEXT need | H2, decision 46 |
+| `atlas.json`, only when used (decision 55) | the sprite atlas grid, the field tiles' grid and the font's glyph table, which SCENERY, FIELD and TEXT need | H2, decision 46 |
 
 **Foundations.** This RFC writes no engine sector. It produces the construction-time bytes that §6's
 per-frame seam starts from.
@@ -59,10 +59,12 @@ per-frame seam starts from.
 1. **The command.**
 
    ```
-   moveby build <scene.moveby> <road.json> <atlas file> [--out <dir>] [--watch]
+   moveby build <scene.moveby> <road.json> [atlas.json] [--out <dir>] [--watch]
    ```
 
    Outputs go to `--out` (default: the scene file's folder): `track.bin`, `scene.wasm`, `track.d.ts`.
+   `atlas.json` is needed only when the scene declares an asset or a sign, or the road names field tiles
+   (decision 55). Then, without it, the build exits `1` and names the first asset, sign or tile that needs it.
 2. **One pure core, one thin shell.** `build(sceneText, roadText, atlasText) → { files } |
    { diagnostics }` does all the work with no file system. The command reads files, calls it, and writes
    the results. The studio preview (`studio-preview`) can call the same core.
@@ -96,7 +98,7 @@ per-frame seam starts from.
 
 1. Write the core `build(...)` and the command `moveby build` without `--watch`.
 2. Golden tests: the Quick Start scene with a one-segment road; the Quick Start scene with the `road-file`
-   example; both with the Quick Start's atlas file. Each gives the same three outputs twice in a row,
+   example; both with the Quick Start's `atlas.json`. Each gives the same three outputs twice in a row,
    byte for byte.
 3. **Test gate (objective):** the golden tests green; the built files load with `loadTrack` and draw
    (the `scene-wasm-handoff` Phase 4 page).
@@ -107,7 +109,8 @@ per-frame seam starts from.
 
 1. The diagnostic format and the exit codes. The atomic write, and "no output on error".
 2. Tests: a scene error and a road error each print the expected line and exit `1`; a bad argument exits
-   `2`; after an error the previous outputs are unchanged on disk.
+   `2`; after an error the previous outputs are unchanged on disk; a road-only page builds from two
+   inputs; a scene with an asset and no `atlas.json` exits `1` and names the asset.
 3. **Test gate (objective):** the tests green.
 4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:2`.
@@ -127,8 +130,9 @@ per-frame seam starts from.
 
 ### Functional
 
-- [ ] `moveby build scene.moveby road.json <atlas file>` writes the three outputs. With the scene or the
-      road left out, it exits `2` (decision 28). When the atlas file is required: Open Question 1.
+- [ ] `moveby build scene.moveby road.json [atlas.json]` writes the three outputs. With the scene or the
+      road left out, it exits `2` (decision 28). With an asset, a sign or a field tile and no `atlas.json`,
+      it exits `1` and names the first one (decision 55).
 - [ ] No output is written when an input has an error.
 - [ ] `--watch` rebuilds once per save burst.
 
@@ -150,12 +154,7 @@ per-frame seam starts from.
 
 ## Open Questions
 
-1. **The third input file** (H2, decision 46): its name, and when a page needs it. It holds the sprite
-   atlas grid, the field tiles' grid and the font's glyph table. The name: (a) `atlas.json`; (b) another
-   name. **Recommendation:** (a). It names what the file describes. Not `assets.json`: decision 30 gives
-   the word "asset" to a scene form (`feedback_one_word_per_meaning.md`). When it is needed: (a) always;
-   (b) only when the scene declares an asset or a sign, or the road names field tiles.
-   **Recommendation:** (b). A page with only a road needs no atlas.
+*None.* The third input file is `atlas.json`, needed only when used (decision 55).
 
 ---
 

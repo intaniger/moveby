@@ -16,7 +16,7 @@ npm package with a prebuilt engine `.wasm` (M1, decision 14), the shaders inside
 JavaScript with types, the `moveby` command, and no React dependency. It proves the first program of
 09-the-first-program.md in a fresh Vite app and in a plain HTML page with no bundler settings. It stops
 at `npm publish --dry-run`: the real publish needs the npm scope `i7r`, which is Tiger's account action.
-F2, F3 and F4 are decided (decisions 54, 48, 49). One question is open: how the package gets ride.
+F2, F3 and F4 are decided (decisions 54, 48, 49). ride's compiler is bundled into the `moveby` command (decision 56).
 
 ---
 
@@ -82,6 +82,8 @@ y-flip); the library owns them. §6: the build flavors decide which exports ship
    package's `docs/`, or are cut.
 8. **Size budget.** The engine `.wasm` stays within 5 % of 144 469 B raw, measured the same way
    (technical/wasm-size.md). The JavaScript, gzipped, is recorded at Phase 1 and becomes the budget.
+9. **ride is bundled** (decision 56). The package build bundles ride's compiler, from the `file:` dependency
+   on `~/works/ride`, into the `moveby` command. ride stays unpublished. A ride change needs a moveby rebuild.
 
 ---
 
@@ -166,13 +168,7 @@ y-flip); the library owns them. §6: the build flavors decide which exports ship
 
 ## Open Questions
 
-1. **How does the package get ride?** The `moveby` command needs ride's compiler (`scene-grammar`,
-   `scene-wasm-handoff`). ride is a `file:` dependency on `~/works/ride` and is not on npm. (a) Bundle
-   ride's compiler into the `moveby` command when the package builds; ride stays unpublished. (b) Publish
-   ride to npm first, as a dependency. (c) Copy ride's source into this repository. **Recommendation:**
-   (a). It needs no work in ride, and no second copy to keep equal. The cost: ride's code ships inside
-   moveby's tarball, and a ride change needs a moveby rebuild. This is a choice about how another project
-   is distributed, so it is Tiger's.
+*None.* ride's compiler is bundled into the `moveby` command (decision 56).
 
 ---
 
