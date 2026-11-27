@@ -12,6 +12,7 @@
 //! by a checked-in fixture + adversarial `W7` guards), label placement/animation is the same
 //! lossy-but-bounded grain as (d).
 
+use wasm_engine::config_wire::{WIRE_VERSION_5, decode_v5, encode_v5};
 use wasm_engine::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
     KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropertyAnimation, RoadLabel,
@@ -1353,4 +1354,250 @@ fn fields_every_prefix_errs_never_panics() {
         );
     }
     assert!(decode_config(&bytes).is_ok(), "the full blob decodes");
+}
+
+// ── (h) Format 5 — one tagged section per layer (lib-tagged-track) ────────────────────────────────────
+
+/// A config that declares every layer: lanes, scenery, a field span with its atlas, and text.
+fn every_layer() -> EngineConfig {
+    let mut config = wrap(vec![base_object(1.0), base_object(2.0)]); // lanes + scenery
+    config.fields = vec![FieldSpan {
+        start: 0.0,
+        end: Some(50.0),
+        side: Side::Both,
+        texture_id: 0,
+        sprite: Some(2),
+        cell_span: [1, 1],
+    }];
+    config.fields_atlas = Some(AtlasGrid {
+        cols: 8,
+        rows: 8,
+        px_width: 8,
+        px_height: 8,
+    });
+    config.text = Some(wasm_engine::TextConfig {
+        font: mock_font(),
+        labels: vec![base_label(5.0)],
+    });
+    config
+}
+
+/// `every_layer` without the layers whose bit is clear. Bit 0 lanes, 1 field, 2 scenery, 3 text.
+fn layers_of(mask: u8) -> EngineConfig {
+    let mut config = every_layer();
+    if mask & 0b0001 == 0 {
+        config.lane_spans.clear();
+    }
+    if mask & 0b0010 == 0 {
+        config.fields.clear();
+        config.fields_atlas = None;
+    }
+    if mask & 0b0100 == 0 {
+        config.scenery = None;
+    }
+    if mask & 0b1000 == 0 {
+        config.text = None;
+    }
+    config
+}
+
+/// The `(tag, end offset)` of every section, walked by hand so a second reader checks the frame, not the
+/// decoder under test. Every section here is shorter than 16 384 bytes (a length of at most 2 bytes).
+fn sections(bytes: &[u8]) -> Vec<(u8, usize)> {
+    let mut found = Vec::new();
+    let mut at = 1; // past the format byte
+    while at < bytes.len() {
+        let (tag, version) = (bytes[at], bytes[at + 1]);
+        assert_eq!(version, 1, "every section is at layout version 1");
+        at += 2;
+        let mut len = usize::from(bytes[at] & 0x7f);
+        if bytes[at] & 0x80 != 0 {
+            at += 1;
+            len |= usize::from(bytes[at]) << 7;
+        }
+        at += 1 + len;
+        found.push((tag, at));
+    }
+    found
+}
+
+/// A format-5 blob holding only the route "ab" with no elevation: the smallest legal file.
+const ROUTE_ONLY: [u8; 8] = [
+    5, // format
+    1, 1, 4, // ROUTE, layout version 1, 4 payload bytes
+    2, 97, 98, // polyline "ab"
+    0,  // elevation "" (absent)
+];
+
+/// `ROUTE_ONLY` followed by more bytes.
+fn route_then(rest: &[u8]) -> Vec<u8> {
+    [&ROUTE_ONLY, rest].concat()
+}
+
+#[test]
+fn v5_route_only_byte_exact() {
+    let config = EngineConfig {
+        polyline: "ab".to_owned(),
+        elevation: None,
+        fields: Vec::new(),
+        fields_atlas: None,
+        lane_spans: Vec::new(),
+        scenery: None,
+        text: None,
+    };
+    assert_eq!(encode_v5(&config).unwrap(), ROUTE_ONLY);
+    assert_eq!(decode_v5(&ROUTE_ONLY), Ok(config));
+    assert_eq!(ROUTE_ONLY[0], WIRE_VERSION_5);
+}
+
+#[test]
+fn v5_roundtrips_every_subset_of_layers() {
+    for mask in 0..16u8 {
+        let config = layers_of(mask);
+        let bytes = encode_v5(&config).unwrap();
+        // A section for each layer the config declares, in tag order, and nothing for the others.
+        let optional = (0..4u8)
+            .filter(|bit| mask & (1 << bit) != 0)
+            .map(|bit| bit + 2);
+        let expected_tags: Vec<u8> = std::iter::once(1).chain(optional).collect();
+        let tags: Vec<u8> = sections(&bytes).iter().map(|&(tag, _)| tag).collect();
+        assert_eq!(tags, expected_tags, "sections of subset {mask:04b}");
+        assert_eq!(
+            decode_v5(&bytes),
+            Ok(config),
+            "round trip of subset {mask:04b}"
+        );
+    }
+}
+
+/// Format 5 has no section count and no end mark, and an absent layer is legal. So a blob cut exactly
+/// between two sections IS a valid blob, with the later layers absent. Every other cut is an error. The
+/// engine cannot see this loss; a page that lists the lost layer can (lib-layer-composer, LAYER_MISSING).
+#[test]
+fn v5_prefix_errs_except_between_sections() {
+    let bytes = encode_v5(&every_layer()).unwrap();
+    let ends: Vec<usize> = sections(&bytes).iter().map(|&(_, end)| end).collect();
+    // Cut after ROUTE, LANES, FIELD, SCENERY: the layers that remain.
+    let remaining = [0b0000, 0b0001, 0b0011, 0b0111];
+    for k in 0..bytes.len() {
+        match ends.iter().position(|&end| end == k) {
+            Some(i) => assert_eq!(
+                decode_v5(&bytes[..k]),
+                Ok(layers_of(remaining[i])),
+                "a cut after section {i} loses the later layers"
+            ),
+            None => assert!(
+                decode_v5(&bytes[..k]).is_err(),
+                "prefix of length {k} cuts a section and must error"
+            ),
+        }
+    }
+}
+
+#[test]
+fn v5_rejects_a_section_the_frame_does_not_allow() {
+    let section = |tag| Err(WireError::Section(tag));
+    assert_eq!(decode_v5(&[5, 0, 1, 0]), section(0), "tag 0");
+    assert_eq!(
+        decode_v5(&route_then(&[9, 1, 0])),
+        section(9),
+        "unknown tag"
+    );
+    assert_eq!(
+        decode_v5(&route_then(&[6, 1, 0])),
+        section(6),
+        "reserved tag"
+    );
+    assert_eq!(
+        decode_v5(&route_then(&ROUTE_ONLY[1..])),
+        section(1),
+        "a repeated tag"
+    );
+    assert_eq!(
+        decode_v5(&route_then(&[2, 1, 1, 0])),
+        section(2),
+        "LANES with no span"
+    );
+    assert_eq!(
+        decode_v5(&route_then(&[3, 1, 1, 0])),
+        section(3),
+        "FIELD with no span"
+    );
+}
+
+/// Every section here is well formed and holds its entries, so the order rule alone can reject the file.
+#[test]
+fn v5_rejects_sections_out_of_order() {
+    let bytes = encode_v5(&every_layer()).unwrap();
+    let mut start = 1; // past the format byte
+    let whole: Vec<(u8, &[u8])> = sections(&bytes)
+        .into_iter()
+        .map(|(tag, end)| {
+            let section = &bytes[start..end];
+            start = end;
+            (tag, section)
+        })
+        .collect();
+    assert_eq!(whole.len(), 5, "ROUTE, LANES, FIELD, SCENERY, TEXT");
+    for first in 0..whole.len() - 1 {
+        let mut order: Vec<&[u8]> = whole.iter().map(|&(_, section)| section).collect();
+        order.swap(first, first + 1);
+        let swapped = [&[5u8][..], &order.concat()].concat();
+        assert_eq!(
+            decode_v5(&swapped),
+            Err(WireError::Section(whole[first].0)),
+            "the smaller tag after the larger one is rejected"
+        );
+    }
+}
+
+#[test]
+fn v5_rejects_a_file_with_no_route() {
+    assert_eq!(decode_v5(&[5]), Err(WireError::Route));
+    // A SCENERY section alone: well formed, and still no route.
+    assert_eq!(
+        decode_v5(&[5, 4, 1, 6, 0, 0, 0, 0, 0, 0]),
+        Err(WireError::Route)
+    );
+}
+
+#[test]
+fn v5_rejects_a_bad_length() {
+    // The length runs past the end of the file.
+    assert_eq!(
+        decode_v5(&[5, 1, 1, 100, 2, 97, 98, 0]),
+        Err(WireError::Truncated(4))
+    );
+    // The payload holds one byte more than its content.
+    assert_eq!(
+        decode_v5(&[5, 1, 1, 5, 2, 97, 98, 0, 0]),
+        Err(WireError::Trailing(8))
+    );
+    // The section ends inside the polyline string. The bytes that would finish it are in the file, but
+    // outside the section: a section's reader never reads past its own length.
+    assert!(matches!(
+        decode_v5(&[5, 1, 1, 2, 2, 97, 98, 0]),
+        Err(WireError::Truncated(_))
+    ));
+}
+
+#[test]
+fn v5_rejects_an_unknown_version() {
+    assert_eq!(
+        decode_v5(&[5, 1, 2, 4, 2, 97, 98, 0]),
+        Err(WireError::Version(2)),
+        "a section layout this reader does not know"
+    );
+    assert_eq!(
+        decode_v5(&[4]),
+        Err(WireError::Version(4)),
+        "another format"
+    );
+    assert_eq!(decode_v5(&[]), Err(WireError::Truncated(0)));
+}
+
+#[test]
+fn v5_codes_are_stable() {
+    assert_eq!(WireError::Section(0).code(), "WIRE_SECTION");
+    assert_eq!(WireError::Route.code(), "WIRE_ROUTE");
 }

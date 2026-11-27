@@ -82,6 +82,40 @@ use wasm_bindgen::prelude::*;
 /// field itself was added (JS-object path only, this RFC's predecessor by 9 days).
 pub const WIRE_VERSION: u8 = 4;
 
+/// The version byte of the sectioned format (`encode_v5` / `decode_v5`): one tagged section per layer.
+pub const WIRE_VERSION_5: u8 = 5;
+
+/// The layout version of a section's payload. Each section carries its own, so one layer's layout can
+/// change without a new format byte.
+const SECTION_VERSION: u8 = 1;
+
+/// What a section holds. The discriminant is the tag byte on the wire. A section is
+/// `[tag u8][section version u8][length uvarint][payload]`; tags strictly ascend, so each appears at most
+/// once. Tag 0 is never valid. 6 (STATE) and 7 (SCENE) are reserved for later formats.
+#[derive(Clone, Copy)]
+enum SectionTag {
+    Route = 1,
+    Lanes = 2,
+    Field = 3,
+    Scenery = 4,
+    Text = 5,
+}
+
+impl TryFrom<u8> for SectionTag {
+    type Error = u8;
+
+    fn try_from(tag: u8) -> Result<SectionTag, u8> {
+        match tag {
+            1 => Ok(SectionTag::Route),
+            2 => Ok(SectionTag::Lanes),
+            3 => Ok(SectionTag::Field),
+            4 => Ok(SectionTag::Scenery),
+            5 => Ok(SectionTag::Text),
+            other => Err(other),
+        }
+    }
+}
+
 // Fixed-point grains (OQ4). `scale` is deliberately NOT quantized (carried as `f32`); see the module doc.
 const METRE_SCALE: f32 = 100.0; // metre → cm
 const DEGREE_SCALE: f32 = 10.0; // degree → 0.1°
@@ -127,6 +161,12 @@ pub enum WireError {
     /// `u1`/`v1`. `encode` refuses fail-loud rather than silently drifting off byte-identical (Core
     /// Principle 3). Carries the offending glyph's index.
     GlyphMetric(usize),
+    /// W8 (format 5) — a section the frame does not allow: tag 0, a tag nothing reads, a repeated or
+    /// out-of-order tag, or a list section with no entry (an empty list is written as no section).
+    /// Carries the tag byte.
+    Section(u8),
+    /// W9 (format 5) — no ROUTE section. Every track has a route, because the camera follows it.
+    Route,
 }
 
 impl WireError {
@@ -139,6 +179,8 @@ impl WireError {
             WireError::Unsupported(_) => "WIRE_UNSUPPORTED",
             WireError::BadProgram(_) => "WIRE_PROGRAM",
             WireError::GlyphMetric(_) => "WIRE_GLYPH_METRIC",
+            WireError::Section(_) => "WIRE_SECTION",
+            WireError::Route => "WIRE_ROUTE",
         }
     }
 }
@@ -170,14 +212,8 @@ fn slot_grain(kind: PropKind) -> Grain {
 pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
     let mut buf = Vec::new();
     buf.push(WIRE_VERSION);
-    write_str(&mut buf, &config.polyline);
-    // `""` encodes an absent elevation channel (the engine's own absent → level canonicalization).
-    write_str(&mut buf, config.elevation.as_deref().unwrap_or(""));
-
-    write_uvarint(&mut buf, config.lane_spans.len() as u32);
-    for span in &config.lane_spans {
-        write_lane_span(&mut buf, span);
-    }
+    write_route(&mut buf, config);
+    write_lanes(&mut buf, &config.lane_spans);
 
     match &config.scenery {
         None => buf.push(0),
@@ -196,6 +232,62 @@ pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
         }
     }
     Ok(buf)
+}
+
+/// Encode an `EngineConfig` as format 5: the version byte, then one section for each layer the config
+/// declares, in tag order. A layer the config does not have writes no section. The payloads are the bytes
+/// the format-4 writers produce.
+pub fn encode_v5(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
+    let mut buf = vec![WIRE_VERSION_5];
+
+    let mut route = Vec::new();
+    write_route(&mut route, config);
+    write_section(&mut buf, SectionTag::Route, &route);
+
+    if !config.lane_spans.is_empty() {
+        let mut lanes = Vec::new();
+        write_lanes(&mut lanes, &config.lane_spans);
+        write_section(&mut buf, SectionTag::Lanes, &lanes);
+    }
+    // The field spans and their atlas share one section: the atlas is only readable beside the spans.
+    if !config.fields.is_empty() {
+        let mut field = Vec::new();
+        write_fields(&mut field, &config.fields)?;
+        write_fields_atlas(&mut field, &config.fields, config.fields_atlas)?;
+        write_section(&mut buf, SectionTag::Field, &field);
+    }
+    if let Some(scenery) = &config.scenery {
+        let mut payload = Vec::new();
+        write_scenery(&mut payload, scenery);
+        write_section(&mut buf, SectionTag::Scenery, &payload);
+    }
+    if let Some(text) = &config.text {
+        let mut payload = Vec::new();
+        write_text(&mut payload, text)?;
+        write_section(&mut buf, SectionTag::Text, &payload);
+    }
+    Ok(buf)
+}
+
+fn write_section(buf: &mut Vec<u8>, tag: SectionTag, payload: &[u8]) {
+    buf.push(tag as u8);
+    buf.push(SECTION_VERSION);
+    write_uvarint(buf, payload.len() as u32);
+    buf.extend_from_slice(payload);
+}
+
+/// The route payload: the polyline string, then the elevation string (`""` = no elevation channel, the
+/// engine's own absent → level canonicalization).
+fn write_route(buf: &mut Vec<u8>, config: &EngineConfig) {
+    write_str(buf, &config.polyline);
+    write_str(buf, config.elevation.as_deref().unwrap_or(""));
+}
+
+fn write_lanes(buf: &mut Vec<u8>, lane_spans: &[LaneSpan]) {
+    write_uvarint(buf, lane_spans.len() as u32);
+    for span in lane_spans {
+        write_lane_span(buf, span);
+    }
 }
 
 /// The studio EXPORT seam (P3, OQ2-B — Tiger's fork): decode the LIVE JS-object config through the SAME
@@ -759,7 +851,33 @@ struct Reader<'a> {
     i: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn at_end(&self) -> bool {
+        self.i == self.bytes.len()
+    }
+
+    /// A reader over the next `len` bytes; this reader moves past them. The new reader sees the same blob
+    /// cut at the section's end, with the same cursor, so an offset in an error names the same byte either
+    /// way. W1 when fewer than `len` bytes remain.
+    fn sub(&mut self, len: usize) -> Result<Reader<'a>, WireError> {
+        let end = self
+            .i
+            .checked_add(len)
+            .ok_or(WireError::Truncated(self.i))?;
+        let bytes = self.bytes.get(..end).ok_or(WireError::Truncated(self.i))?;
+        let section = Reader { bytes, i: self.i };
+        self.i = end;
+        Ok(section)
+    }
+
+    /// W2 — every byte of this reader must have been read.
+    fn finish(&self) -> Result<(), WireError> {
+        if !self.at_end() {
+            return Err(WireError::Trailing(self.i));
+        }
+        Ok(())
+    }
+
     fn u8(&mut self) -> Result<u8, WireError> {
         let byte = *self.bytes.get(self.i).ok_or(WireError::Truncated(self.i))?;
         self.i += 1;
@@ -834,21 +952,8 @@ pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
     if version != WIRE_VERSION {
         return Err(WireError::Version(version));
     }
-    let polyline = reader.string()?;
-    let elevation_str = reader.string()?;
-    let elevation = if elevation_str.is_empty() {
-        None
-    } else {
-        Some(elevation_str)
-    };
-
-    // Counts drive a `for` loop over a `Vec::new()` (NOT `with_capacity(count)`): a hostile count can't
-    // pre-allocate — it just reads until the buffer runs short and fails loud (bound-before-alloc).
-    let lane_count = reader.uvarint()? as usize;
-    let mut lane_spans = Vec::new();
-    for _ in 0..lane_count {
-        lane_spans.push(read_lane_span(&mut reader)?);
-    }
+    let (polyline, elevation) = read_route(&mut reader)?;
+    let lane_spans = read_lanes(&mut reader)?;
 
     let scenery = if reader.u8()? != 0 {
         Some(read_scenery(&mut reader)?)
@@ -865,10 +970,7 @@ pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
         None
     };
 
-    // W2 — no bytes may remain after the whole config decodes.
-    if reader.i != bytes.len() {
-        return Err(WireError::Trailing(reader.i));
-    }
+    reader.finish()?; // no bytes may remain after the whole config decodes
     Ok(EngineConfig {
         polyline,
         elevation,
@@ -878,6 +980,92 @@ pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
         scenery,
         text,
     })
+}
+
+/// Decode a format-5 blob, with the same untrusted-input discipline as `decode`.
+pub fn decode_v5(bytes: &[u8]) -> Result<EngineConfig, WireError> {
+    let mut reader = Reader { bytes, i: 0 };
+    let version = reader.u8()?;
+    if version != WIRE_VERSION_5 {
+        return Err(WireError::Version(version));
+    }
+    read_sections(&mut reader)
+}
+
+/// Read tagged sections to the end of the blob. A section that is not there leaves its member empty; the
+/// route is the one section that must be there.
+fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
+    let mut route = None;
+    let mut lane_spans = Vec::new();
+    let mut fields = Vec::new();
+    let mut fields_atlas = None;
+    let mut scenery = None;
+    let mut text = None;
+
+    let mut last_tag = 0u8;
+    while !reader.at_end() {
+        let tag = reader.u8()?;
+        // One comparison rejects tag 0, a repeated tag and a wrong order: the tags strictly ascend.
+        if tag <= last_tag {
+            return Err(WireError::Section(tag));
+        }
+        let section = SectionTag::try_from(tag).map_err(WireError::Section)?;
+        last_tag = tag;
+        let version = reader.u8()?;
+        if version != SECTION_VERSION {
+            return Err(WireError::Version(version));
+        }
+        let len = reader.uvarint()? as usize;
+        let mut payload = reader.sub(len)?; // nothing below can read past this section
+        match section {
+            SectionTag::Route => route = Some(read_route(&mut payload)?),
+            SectionTag::Lanes => lane_spans = non_empty(read_lanes(&mut payload)?, tag)?,
+            SectionTag::Field => {
+                fields = non_empty(read_fields(&mut payload)?, tag)?;
+                fields_atlas = read_fields_atlas(&mut payload, &fields)?;
+            }
+            SectionTag::Scenery => scenery = Some(read_scenery(&mut payload)?),
+            SectionTag::Text => text = Some(read_text(&mut payload)?),
+        }
+        payload.finish()?;
+    }
+
+    let (polyline, elevation) = route.ok_or(WireError::Route)?;
+    Ok(EngineConfig {
+        polyline,
+        elevation,
+        fields,
+        fields_atlas,
+        lane_spans,
+        scenery,
+        text,
+    })
+}
+
+/// A list section holds at least one entry: an empty list is written as no section, so a section with
+/// none would be a second byte form of the same config.
+fn non_empty<T>(entries: Vec<T>, tag: u8) -> Result<Vec<T>, WireError> {
+    if entries.is_empty() {
+        return Err(WireError::Section(tag));
+    }
+    Ok(entries)
+}
+
+fn read_route(reader: &mut Reader) -> Result<(String, Option<String>), WireError> {
+    let polyline = reader.string()?;
+    let elevation = Some(reader.string()?).filter(|encoded| !encoded.is_empty());
+    Ok((polyline, elevation))
+}
+
+/// Counts drive a `for` loop over a `Vec::new()` (NOT `with_capacity(count)`): a hostile count can't
+/// pre-allocate — it just reads until the buffer runs short and fails loud (bound-before-alloc).
+fn read_lanes(reader: &mut Reader) -> Result<Vec<LaneSpan>, WireError> {
+    let count = reader.uvarint()? as usize;
+    let mut lane_spans = Vec::new();
+    for _ in 0..count {
+        lane_spans.push(read_lane_span(reader)?);
+    }
+    Ok(lane_spans)
 }
 
 fn read_lane_span(reader: &mut Reader) -> Result<LaneSpan, WireError> {

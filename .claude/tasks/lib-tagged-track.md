@@ -66,12 +66,15 @@ any read, and no count pre-allocates (`config_wire.rs:845-846`, "bound-before-al
    holds what `write_scenery` writes. TEXT holds what `write_text` writes. The presence bytes for scenery
    and text go away: the section's presence replaces them.
 4. **One canonical order.** Sections appear in ascending tag order, each at most once. The encoder
-   writes that order. The decoder rejects anything else. So one config has exactly one byte form.
+   writes that order. The decoder rejects anything else. An empty list writes no section, and the
+   decoder rejects a LANES or FIELD section with no entry (`WIRE_SECTION`). So one config has exactly one
+   frame. The rule covers the frame, not the payloads: a payload writer can keep a presence bit for a
+   value that quantizes to 0 (`track.bin` holds one such bit).
 5. **Absent means empty.** No LANES gives no lane spans. No FIELD gives no fields. No SCENERY or TEXT gives
    `None`. A route is always required: no ROUTE is an error. Every page has a route, because the camera
    follows it (decision 28).
-6. **Fail loud.** Two new codes: `WIRE_SECTION` (tag 0, unknown tag, duplicate, or out of order) and
-   `WIRE_ROUTE` (no ROUTE section). A payload that ends early is `WIRE_TRUNCATED`. A payload with bytes
+6. **Fail loud.** Two new codes: `WIRE_SECTION` (tag 0, unknown tag, duplicate, out of order, or a list
+   section with no entry) and `WIRE_ROUTE` (no ROUTE section). A payload that ends early is `WIRE_TRUNCATED`. A payload with bytes
    left over is `WIRE_TRAILING`. An unknown section version is `WIRE_VERSION`.
 7. **No v4 reader.** The two committed files migrate in this RFC. After it, a v4 blob gives
    `WIRE_VERSION`, and the studio message says "re-export from this studio" (`errors.ts:53`).
@@ -89,6 +92,18 @@ any read, and no count pre-allocates (`config_wire.rs:845-846`, "bound-before-al
 ```
 
 The cost per section is 2 bytes plus the length varint, so about 15 bytes per file.
+
+### A cut between two sections is not an error (found in Phase 1)
+
+The format has no section count and no end mark. A file that is cut exactly after a section is a legal
+file with fewer layers. The engine cannot see the loss. Version 4 rejected every cut.
+
+- `lib-layer-composer` rejects the file when the page lists the lost layer (`LAYER_MISSING`).
+- Nothing rejects a lost LANES section, because `road()` draws a route without lanes.
+
+The test `v5_prefix_errs_except_between_sections` records this behaviour. A fix needs a section count or
+a total length in the format. That is a change of Decision 1, so Tiger decides it. No version-5 file is
+published yet.
 
 ---
 
@@ -132,8 +147,9 @@ The existing readers do not change. Only the frame around them changes.
    order, a length past the end, bytes left in a payload, no ROUTE, an unknown section version).
 5. **Test gate (objective):** `cargo test` and `cargo test --no-default-features` are green.
    `lib-baseline-gate` is green with no bless (nothing reads v5 yet).
-6. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:1`.
+6. **Comprehension gate (deferred by Tiger's order, D9):** "A v5 file holds all five sections. You cut it
+   (a) exactly after the LANES section, (b) one byte later. What does `decode_v5` return for each cut,
+   and which line of `read_sections` returns it?"
 
 ### Phase 2 — migrate the files
 
