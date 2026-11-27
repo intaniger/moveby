@@ -142,7 +142,8 @@ fn lean_flavor_constructs_and_renders_from_bytes() {
 #[wasm_bindgen_test]
 fn lean_flavor_truncated_blob_throws_stable_code() {
     let bytes = encode_config(&fixture()).expect("fixture encodes");
-    let err: JsValue = Engine::from_config_bytes(&bytes[..bytes.len() / 2])
+    // One byte short always cuts a section; a cut between two sections would be a legal file.
+    let err: JsValue = Engine::from_config_bytes(&bytes[..bytes.len() - 1])
         .err()
         .expect("a truncated blob must throw, never a blank render")
         .into();

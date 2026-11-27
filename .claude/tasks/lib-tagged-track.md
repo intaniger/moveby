@@ -162,8 +162,14 @@ The existing readers do not change. Only the frame around them changes.
 4. **Test gate (objective):** `migrated_tracks_decode_equal` is green. `lib-baseline-gate` is green with
    **no bless**: the fixture bytes changed, and every frame stayed the same. (The studio Export check is gone:
    the studio keeps interactive-resume's engine until `studio-preview`. Changed 2026-11-28, decision 54.)
-5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:2`.
+5. **Comprehension gate (deferred by Tiger's order, D10):** "The payloads of the new `track.bin` are 1 byte
+   shorter than the old ones, yet `decode(new) == decode(old)`. Which line of `write_object` and which line of
+   `read_object` together make this possible?"
+
+**Measured (2026-11-28).** `home.bin` 332 → 343 B (+11). `track.bin` 22 140 → 22 155 B (+15). The old
+payloads and the new payloads of `home.bin` are the same bytes. In `track.bin` they differ by one presence
+bit and its zero value. `WIRE_VERSION` became `5` in this phase, so that the constant never disagrees with
+what `encode` writes. The version-4 files stay in `tests/fixtures/v4/`.
 
 ### Phase 3 — remove v4
 

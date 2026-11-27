@@ -12,7 +12,6 @@
 //! by a checked-in fixture + adversarial `W7` guards), label placement/animation is the same
 //! lossy-but-bounded grain as (d).
 
-use wasm_engine::config_wire::{WIRE_VERSION_5, decode_v5, encode_v5};
 use wasm_engine::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
     KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropertyAnimation, RoadLabel,
@@ -326,9 +325,9 @@ fn wire_hostile_origin_byte_passes_through_decode_unvalidated() {
     let mut obj = base_object(1.0);
     obj.rotation_origin = [1.0, 1.0]; // any non-default origin to set has_origin
     let mut bytes = encode_config(&wrap(vec![obj])).unwrap();
-    // The two qo bytes are the last two bytes of the blob (no animate/oscillate/shape, no fields/text
-    // beyond the trailing 0/0 — corrupt the second-to-last byte, which is originX).
-    let origin_byte_index = bytes.len() - 4; // fields count byte + text-absent byte follow the object
+    // SCENERY is the last section and this object has no animate/oscillate/shape, so its two origin
+    // bytes end the blob. originX is the second-to-last byte.
+    let origin_byte_index = bytes.len() - 2;
     assert_eq!(
         bytes[origin_byte_index], 254,
         "sanity: this is really the originX byte (1.0 * 254 = 254)"
@@ -402,12 +401,11 @@ fn byte_exact_fixture() {
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
-        4,            // version (bumped 3→4, config-wire-rotation-origin — a widened object header;
-                      // otherwise unchanged from v3 since empty `fields` ⇒ no fields_atlas bytes)
+        5,            // format
+        1, 1, 4,      // ROUTE, layout 1, 4 bytes
         2, 97, 98,    // polyline "ab"
         0,            // elevation ""  (absent)
-        0,            // lane span count
-        1,            // scenery present
+        4, 1, 21,     // SCENERY, layout 1, 21 bytes
         1, 1, 1, 1,   // atlas cols/rows/pxW/pxH
         1,            // sprite count
         0, 0,         // sprite.sprite u16 = 0
@@ -416,12 +414,10 @@ fn byte_exact_fixture() {
         1, 1,         // cell_span [1, 1]
         1,            // object count
         0,            // object header (all defaults)
-        0,            // object header2 (bit0 hasOrigin = 0, default [0.5,0.0]) — config-wire-rotation-origin
+        0,            // object header2 (bit0 hasOrigin = 0, default [0.5,0.0])
         0, 0,         // object.sprite u16 = 0
         200, 1,       // Δs = 1.0 → qm(100) → uvarint(200)
         0,            // lateral = 0.0
-        0,            // fields count (empty) — config-wire-fields v1.1
-        0,            // text absent
     ];
     assert_eq!(
         encode_config(&config).unwrap(),
@@ -442,7 +438,7 @@ fn fields_byte_exact_fixture() {
     // the flags byte, `start`/`end` qm (incl. the zigzag+uvarint path for a positive quantum: qm(1.0) =
     // svarint(100) = zigzag_encode(100) = 200 = uvarint [200, 1]), `side`, and the required `sprite` u16
     // with NO mode bit and `cellSpan` elided (default [1,1]) — PLUS `fields_atlas` (v1.2, field-owned
-    // atlas), REQUIRED the instant `fields` is non-empty. Scenery absent keeps the fixture minimal
+    // atlas), REQUIRED the instant `fields` is non-empty. No SCENERY section keeps the fixture minimal
     // (matches `text_byte_exact_fixture`'s own precedent) — proves `fields_atlas` needs no scenery.
     let config = EngineConfig {
         polyline: "ab".to_owned(),
@@ -467,21 +463,19 @@ fn fields_byte_exact_fixture() {
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
-        4,            // version (bumped 3→4, config-wire-rotation-origin — no object here, so this
-                      // fixture is otherwise unchanged from v3)
+        5,            // format
+        1, 1, 4,      // ROUTE, layout 1, 4 bytes
         2, 97, 98,    // polyline "ab"
         0,            // elevation "" (absent)
-        0,            // lane span count
-        0,            // scenery absent
+        3, 1, 12,     // FIELD, layout 1, 12 bytes
         1,            // fields count
         1,            // span flags: bit0 hasEnd=1, bit1 cellSpan-default=0
         0,            // start = 0.0 → qm(0) → zigzag(0) → uvarint(0)
         200, 1,       // end = 1.0 → qm(100) → zigzag(200) → uvarint(200,1)
         0,            // side = Left = 0
         5, 0,         // sprite u16 = 5 (no mode bit — FILE mode cannot reach the wire, OQ2)
-        8, 1, 8, 1,   // fields_atlas cols=8, rows=1, pxWidth=8, pxHeight=1 (no presence byte — implied
-                      // by `fields` non-empty)
-        0,            // text absent
+        8, 1, 8, 1,   // fields_atlas cols=8, rows=1, pxWidth=8, pxHeight=1 (no presence byte — it
+                      // travels with the spans)
     ];
     assert_eq!(
         encode_config(&config).unwrap(),
@@ -497,45 +491,47 @@ fn fields_byte_exact_fixture() {
 
 // ── (c) Adversarial decode — the blob is UNTRUSTED input ───────────────────────────────────────────────
 
-#[test]
-fn every_prefix_errs_never_panics() {
-    // A strict prefix of a valid blob must fail loud (truncated mid-structure), never panic / over-read.
-    let bytes = encode_config(&wrap(vec![base_object(1.0), base_object(2.0)])).unwrap();
+/// A prefix that cuts a section errors; one that ends between two sections decodes, with the later
+/// layers absent (`v5_prefix_errs_except_between_sections` says what it decodes to). No prefix panics.
+#[track_caller]
+fn assert_only_cuts_between_sections_decode(bytes: &[u8]) {
+    let ends: Vec<usize> = sections(bytes).iter().map(|&(_, end)| end).collect();
     for k in 0..bytes.len() {
-        assert!(
-            decode_config(&bytes[..k]).is_err(),
-            "prefix of length {k} must error, not decode"
+        assert_eq!(
+            decode_config(&bytes[..k]).is_ok(),
+            ends.contains(&k),
+            "prefix of length {k}"
         );
     }
-    assert!(decode_config(&bytes).is_ok(), "the full blob decodes");
+    assert!(decode_config(bytes).is_ok(), "the full blob decodes");
+}
+
+#[test]
+fn every_prefix_errs_never_panics() {
+    let bytes = encode_config(&wrap(vec![base_object(1.0), base_object(2.0)])).unwrap();
+    assert_only_cuts_between_sections_decode(&bytes);
 }
 
 #[test]
 fn overlong_varint_rejected() {
     // 6 continuation bytes where the polyline length varint is expected — over-length, not wrapped.
-    let bytes = [WIRE_VERSION, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
-    assert_eq!(decode_config(&bytes), Err(WireError::Truncated(6)));
+    let bytes = [WIRE_VERSION, 1, 1, 6, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+    assert_eq!(decode_config(&bytes), Err(WireError::Truncated(9)));
 }
 
 #[test]
 fn oversize_count_does_not_allocate() {
     // A huge object count with no object data behind it: decode must fail at the first missing object
     // byte (bound-before-alloc) — NOT `Vec::with_capacity(268M)`-OOM.
+    #[rustfmt::skip]
     let bytes = [
         WIRE_VERSION,
-        0, // polyline ""
-        0, // elevation ""
-        0, // lane count
-        1, // scenery present
-        1,
-        1,
-        1,
-        1, // atlas
-        0, // sprite count
-        0xFF,
-        0xFF,
-        0xFF,
-        0x7F, // object count ≈ 268M
+        1, 1, 2,                // ROUTE
+        0, 0,                   // polyline "", elevation ""
+        4, 1, 9,                // SCENERY
+        1, 1, 1, 1,             // atlas
+        0,                      // sprite count
+        0xFF, 0xFF, 0xFF, 0x7F, // object count ≈ 268M
     ];
     assert!(matches!(
         decode_config(&bytes),
@@ -546,7 +542,7 @@ fn oversize_count_does_not_allocate() {
 #[test]
 fn invalid_utf8_string_rejected() {
     // polyline length 2, then two bytes that are not valid UTF-8 — `from_utf8` err, never a panic.
-    let bytes = [WIRE_VERSION, 2, 0xFF, 0xFE];
+    let bytes = [WIRE_VERSION, 1, 1, 3, 2, 0xFF, 0xFE];
     assert!(matches!(
         decode_config(&bytes),
         Err(WireError::Truncated(_))
@@ -555,10 +551,11 @@ fn invalid_utf8_string_rejected() {
 
 #[test]
 fn trailing_garbage_rejected() {
+    // A byte after the last section reads as the next tag, and no section has this one. (WIRE_TRAILING
+    // is for bytes left inside a section: `v5_rejects_a_bad_length`.)
     let mut bytes = encode_config(&wrap(vec![base_object(1.0)])).unwrap();
-    let clean_len = bytes.len();
     bytes.push(0x42); // one extra byte
-    assert_eq!(decode_config(&bytes), Err(WireError::Trailing(clean_len)));
+    assert_eq!(decode_config(&bytes), Err(WireError::Section(0x42)));
 }
 
 #[test]
@@ -609,9 +606,9 @@ fn roundtrip_multiarg_shape_program() {
         decoded, config,
         "opcodes 14-18 round-trip exactly, additive, no WIRE_VERSION change FOR THIS FEATURE"
     );
-    // WIRE_VERSION is 4 (bumped for config-wire-rotation-origin, an unrelated change) — this assertion
-    // pins that the multiarg opcodes themselves stayed additive (they did not force this or any other bump).
-    assert_eq!(WIRE_VERSION, 4);
+    // The format is 5 for the sectioned frame, an unrelated change: the multiarg opcodes themselves
+    // stayed additive. This pin makes the next bump a deliberate act.
+    assert_eq!(WIRE_VERSION, 5);
 }
 
 /// A hostile blob whose `Mix` (opcode 17, ternary — needs 3 live operands) has only 2 pushed ahead
@@ -663,7 +660,7 @@ fn roundtrip_select_shape_program() {
         decoded, config,
         "opcode 19 (select) round-trips exactly, additive, no WIRE_VERSION change"
     );
-    assert_eq!(WIRE_VERSION, 4);
+    assert_eq!(WIRE_VERSION, 5);
 }
 
 /// A hostile blob whose `Select` (opcode 19, quaternary — needs 4 live operands) has only 3 pushed
@@ -958,9 +955,9 @@ fn text_label_utf8_and_empty_string_roundtrip() {
 
 #[test]
 fn text_byte_exact_fixture() {
-    // A hand-computed minimal blob — pins the version byte (2), the font (f32 scales + sv line_height/
+    // A hand-computed minimal blob — pins the TEXT section: the font (f32 scales + sv line_height/
     // base), one glyph (id uvarint, x/y u8, 5 metrics sv), one label (header, Δs/lateral/elevationM/
-    // heightM qm, color ×255, text str). Scenery absent (byte `0`) keeps the fixture minimal.
+    // heightM qm, color ×255, text str).
     let config = EngineConfig {
         polyline: "ab".to_owned(),
         elevation: None,
@@ -981,14 +978,11 @@ fn text_byte_exact_fixture() {
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
-        4,                 // version (bumped 3→4, config-wire-rotation-origin — no object here, so this
-                           // fixture is otherwise unchanged from v3)
+        5,                 // format
+        1, 1, 4,           // ROUTE, layout 1, 4 bytes
         2, 97, 98,         // polyline "ab"
         0,                 // elevation "" (absent)
-        0,                 // lane span count
-        0,                 // scenery absent
-        0,                 // fields count (empty) — config-wire-fields v1.1; empty ⇒ no fields_atlas bytes
-        1,                 // text present
+        5, 1, 32,          // TEXT, layout 1, 32 bytes
         0, 0, 128, 67,     // scale_w f32 = 256.0
         0, 0, 128, 67,     // scale_h f32 = 256.0
         34,                // line_height sv(17) → zigzag 34
@@ -1080,28 +1074,19 @@ fn text_every_prefix_errs_never_panics() {
         font: mock_font(),
         labels: vec![base_label(5.0), base_label(20.0)],
     });
-    let bytes = encode_config(&config).unwrap();
-    for k in 0..bytes.len() {
-        assert!(
-            decode_config(&bytes[..k]).is_err(),
-            "prefix of length {k} (of a text-carrying blob) must error, not decode"
-        );
-    }
-    assert!(decode_config(&bytes).is_ok(), "the full blob decodes");
+    assert_only_cuts_between_sections_decode(&encode_config(&config).unwrap());
 }
 
 #[test]
 fn oversize_glyph_count_does_not_allocate() {
     // A huge glyph count with no glyph data behind it: decode must fail at the first missing byte
     // (bound-before-alloc), not `Vec::with_capacity(268M)`-OOM.
+    #[rustfmt::skip]
     let mut bytes = vec![
         WIRE_VERSION,
-        0, // polyline ""
-        0, // elevation ""
-        0, // lane count
-        0, // scenery absent
-        0, // fields count (empty) — config-wire-fields v1.1
-        1, // text present
+        1, 1, 2,  // ROUTE
+        0, 0,     // polyline "", elevation ""
+        5, 1, 14, // TEXT: two f32, two metrics, the 4-byte count below
     ];
     bytes.extend_from_slice(&256.0_f32.to_le_bytes()); // scale_w
     bytes.extend_from_slice(&256.0_f32.to_le_bytes()); // scale_h
@@ -1346,14 +1331,7 @@ fn fields_every_prefix_errs_never_panics() {
         px_width: 8,
         px_height: 8,
     }); // required the instant `fields` is non-empty (v1.2, field-owned atlas)
-    let bytes = encode_config(&config).unwrap();
-    for k in 0..bytes.len() {
-        assert!(
-            decode_config(&bytes[..k]).is_err(),
-            "prefix of length {k} (of a fields-carrying blob) must error, not decode"
-        );
-    }
-    assert!(decode_config(&bytes).is_ok(), "the full blob decodes");
+    assert_only_cuts_between_sections_decode(&encode_config(&config).unwrap());
 }
 
 // ── (h) Format 5 — one tagged section per layer (lib-tagged-track) ────────────────────────────────────
@@ -1445,16 +1423,16 @@ fn v5_route_only_byte_exact() {
         scenery: None,
         text: None,
     };
-    assert_eq!(encode_v5(&config).unwrap(), ROUTE_ONLY);
-    assert_eq!(decode_v5(&ROUTE_ONLY), Ok(config));
-    assert_eq!(ROUTE_ONLY[0], WIRE_VERSION_5);
+    assert_eq!(encode_config(&config).unwrap(), ROUTE_ONLY);
+    assert_eq!(decode_config(&ROUTE_ONLY), Ok(config));
+    assert_eq!(ROUTE_ONLY[0], WIRE_VERSION);
 }
 
 #[test]
 fn v5_roundtrips_every_subset_of_layers() {
     for mask in 0..16u8 {
         let config = layers_of(mask);
-        let bytes = encode_v5(&config).unwrap();
+        let bytes = encode_config(&config).unwrap();
         // A section for each layer the config declares, in tag order, and nothing for the others.
         let optional = (0..4u8)
             .filter(|bit| mask & (1 << bit) != 0)
@@ -1463,7 +1441,7 @@ fn v5_roundtrips_every_subset_of_layers() {
         let tags: Vec<u8> = sections(&bytes).iter().map(|&(tag, _)| tag).collect();
         assert_eq!(tags, expected_tags, "sections of subset {mask:04b}");
         assert_eq!(
-            decode_v5(&bytes),
+            decode_config(&bytes),
             Ok(config),
             "round trip of subset {mask:04b}"
         );
@@ -1475,19 +1453,19 @@ fn v5_roundtrips_every_subset_of_layers() {
 /// engine cannot see this loss; a page that lists the lost layer can (lib-layer-composer, LAYER_MISSING).
 #[test]
 fn v5_prefix_errs_except_between_sections() {
-    let bytes = encode_v5(&every_layer()).unwrap();
+    let bytes = encode_config(&every_layer()).unwrap();
     let ends: Vec<usize> = sections(&bytes).iter().map(|&(_, end)| end).collect();
     // Cut after ROUTE, LANES, FIELD, SCENERY: the layers that remain.
     let remaining = [0b0000, 0b0001, 0b0011, 0b0111];
     for k in 0..bytes.len() {
         match ends.iter().position(|&end| end == k) {
             Some(i) => assert_eq!(
-                decode_v5(&bytes[..k]),
+                decode_config(&bytes[..k]),
                 Ok(layers_of(remaining[i])),
                 "a cut after section {i} loses the later layers"
             ),
             None => assert!(
-                decode_v5(&bytes[..k]).is_err(),
+                decode_config(&bytes[..k]).is_err(),
                 "prefix of length {k} cuts a section and must error"
             ),
         }
@@ -1497,29 +1475,29 @@ fn v5_prefix_errs_except_between_sections() {
 #[test]
 fn v5_rejects_a_section_the_frame_does_not_allow() {
     let section = |tag| Err(WireError::Section(tag));
-    assert_eq!(decode_v5(&[5, 0, 1, 0]), section(0), "tag 0");
+    assert_eq!(decode_config(&[5, 0, 1, 0]), section(0), "tag 0");
     assert_eq!(
-        decode_v5(&route_then(&[9, 1, 0])),
+        decode_config(&route_then(&[9, 1, 0])),
         section(9),
         "unknown tag"
     );
     assert_eq!(
-        decode_v5(&route_then(&[6, 1, 0])),
+        decode_config(&route_then(&[6, 1, 0])),
         section(6),
         "reserved tag"
     );
     assert_eq!(
-        decode_v5(&route_then(&ROUTE_ONLY[1..])),
+        decode_config(&route_then(&ROUTE_ONLY[1..])),
         section(1),
         "a repeated tag"
     );
     assert_eq!(
-        decode_v5(&route_then(&[2, 1, 1, 0])),
+        decode_config(&route_then(&[2, 1, 1, 0])),
         section(2),
         "LANES with no span"
     );
     assert_eq!(
-        decode_v5(&route_then(&[3, 1, 1, 0])),
+        decode_config(&route_then(&[3, 1, 1, 0])),
         section(3),
         "FIELD with no span"
     );
@@ -1528,7 +1506,7 @@ fn v5_rejects_a_section_the_frame_does_not_allow() {
 /// Every section here is well formed and holds its entries, so the order rule alone can reject the file.
 #[test]
 fn v5_rejects_sections_out_of_order() {
-    let bytes = encode_v5(&every_layer()).unwrap();
+    let bytes = encode_config(&every_layer()).unwrap();
     let mut start = 1; // past the format byte
     let whole: Vec<(u8, &[u8])> = sections(&bytes)
         .into_iter()
@@ -1544,7 +1522,7 @@ fn v5_rejects_sections_out_of_order() {
         order.swap(first, first + 1);
         let swapped = [&[5u8][..], &order.concat()].concat();
         assert_eq!(
-            decode_v5(&swapped),
+            decode_config(&swapped),
             Err(WireError::Section(whole[first].0)),
             "the smaller tag after the larger one is rejected"
         );
@@ -1553,10 +1531,10 @@ fn v5_rejects_sections_out_of_order() {
 
 #[test]
 fn v5_rejects_a_file_with_no_route() {
-    assert_eq!(decode_v5(&[5]), Err(WireError::Route));
+    assert_eq!(decode_config(&[5]), Err(WireError::Route));
     // A SCENERY section alone: well formed, and still no route.
     assert_eq!(
-        decode_v5(&[5, 4, 1, 6, 0, 0, 0, 0, 0, 0]),
+        decode_config(&[5, 4, 1, 6, 0, 0, 0, 0, 0, 0]),
         Err(WireError::Route)
     );
 }
@@ -1565,18 +1543,18 @@ fn v5_rejects_a_file_with_no_route() {
 fn v5_rejects_a_bad_length() {
     // The length runs past the end of the file.
     assert_eq!(
-        decode_v5(&[5, 1, 1, 100, 2, 97, 98, 0]),
+        decode_config(&[5, 1, 1, 100, 2, 97, 98, 0]),
         Err(WireError::Truncated(4))
     );
     // The payload holds one byte more than its content.
     assert_eq!(
-        decode_v5(&[5, 1, 1, 5, 2, 97, 98, 0, 0]),
+        decode_config(&[5, 1, 1, 5, 2, 97, 98, 0, 0]),
         Err(WireError::Trailing(8))
     );
     // The section ends inside the polyline string. The bytes that would finish it are in the file, but
     // outside the section: a section's reader never reads past its own length.
     assert!(matches!(
-        decode_v5(&[5, 1, 1, 2, 2, 97, 98, 0]),
+        decode_config(&[5, 1, 1, 2, 2, 97, 98, 0]),
         Err(WireError::Truncated(_))
     ));
 }
@@ -1584,20 +1562,67 @@ fn v5_rejects_a_bad_length() {
 #[test]
 fn v5_rejects_an_unknown_version() {
     assert_eq!(
-        decode_v5(&[5, 1, 2, 4, 2, 97, 98, 0]),
+        decode_config(&[5, 1, 2, 4, 2, 97, 98, 0]),
         Err(WireError::Version(2)),
         "a section layout this reader does not know"
     );
     assert_eq!(
-        decode_v5(&[4]),
-        Err(WireError::Version(4)),
+        decode_config(&[3]),
+        Err(WireError::Version(3)),
         "another format"
     );
-    assert_eq!(decode_v5(&[]), Err(WireError::Truncated(0)));
+    assert_eq!(decode_config(&[]), Err(WireError::Truncated(0)));
 }
 
 #[test]
 fn v5_codes_are_stable() {
     assert_eq!(WireError::Section(0).code(), "WIRE_SECTION");
     assert_eq!(WireError::Route.code(), "WIRE_ROUTE");
+}
+
+// ── (i) The migration of the committed tracks ─────────────────────────────────────────────────────────
+
+/// The two tracks as interactive-resume committed them at `663e262` (version 4), and as migrated.
+const MIGRATIONS: [(&str, &[u8], &[u8]); 2] = [
+    (
+        "home",
+        include_bytes!("fixtures/v4/home.bin"),
+        include_bytes!("fixtures/home.bin"),
+    ),
+    (
+        "track",
+        include_bytes!("fixtures/v4/track.bin"),
+        include_bytes!("fixtures/track.bin"),
+    ),
+];
+
+#[test]
+fn migrated_tracks_decode_equal() {
+    for (name, old, new) in MIGRATIONS {
+        assert_eq!(
+            (old[0], new[0]),
+            (4, WIRE_VERSION),
+            "{name}: old and new format"
+        );
+        let before = decode_config(old).expect("the version-4 file decodes");
+        assert_eq!(decode_config(new), Ok(before), "{name}");
+        assert!(
+            new.len() < old.len() + 32,
+            "{name}: {} -> {} bytes",
+            old.len(),
+            new.len()
+        );
+    }
+}
+
+/// Writes the two migrated files from the version-4 ones. Run by hand, once:
+/// `cargo test --test config_wire_test write_migrated_tracks -- --ignored`
+#[test]
+#[ignore = "rewrites the committed fixtures"]
+fn write_migrated_tracks() {
+    for (name, old, _) in MIGRATIONS {
+        let config = decode_config(old).expect("the version-4 file decodes");
+        let path = format!("{}/tests/fixtures/{name}.bin", env!("CARGO_MANIFEST_DIR"));
+        std::fs::write(path, encode_config(&config).expect("it encodes")).expect("written");
+    }
 }

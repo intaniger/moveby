@@ -80,10 +80,10 @@ use wasm_bindgen::prelude::*;
 /// a v3 decoder reading a v4 blob would misparse the shifted stream from the very first object, hence
 /// the bump. See `write_object`/`read_object` for the frame; `scenery-rotation-origin.md` is where the
 /// field itself was added (JS-object path only, this RFC's predecessor by 9 days).
-pub const WIRE_VERSION: u8 = 4;
+pub const WIRE_VERSION: u8 = 5;
 
-/// The version byte of the sectioned format (`encode_v5` / `decode_v5`): one tagged section per layer.
-pub const WIRE_VERSION_5: u8 = 5;
+/// The unsectioned format that `decode` still reads, until the committed files are migrated.
+const LEGACY_VERSION: u8 = 4;
 
 /// The layout version of a section's payload. Each section carries its own, so one layer's layout can
 /// change without a new format byte.
@@ -206,39 +206,12 @@ fn slot_grain(kind: PropKind) -> Grain {
 
 // ── Encode ────────────────────────────────────────────────────────────────────────────────────────
 
-/// Encode an `EngineConfig` to the X2 wire, or fail loud on an out-of-v1-scope member. `encode`'s input
-/// is the TRUSTED construction config (studio-authored / decoded), so saturating casts are fine here —
-/// the adversarial hardening is all on `decode`.
+/// Encode an `EngineConfig` to the wire: the version byte, then one section for each layer the config
+/// declares, in tag order. A layer the config does not have writes no section. `encode`'s input is the
+/// TRUSTED construction config (studio-authored / decoded), so saturating casts are fine here — the
+/// adversarial hardening is all on `decode`. A member the wire cannot carry fails loud.
 pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
-    let mut buf = Vec::new();
-    buf.push(WIRE_VERSION);
-    write_route(&mut buf, config);
-    write_lanes(&mut buf, &config.lane_spans);
-
-    match &config.scenery {
-        None => buf.push(0),
-        Some(scenery) => {
-            buf.push(1);
-            write_scenery(&mut buf, scenery);
-        }
-    }
-    write_fields(&mut buf, &config.fields)?;
-    write_fields_atlas(&mut buf, &config.fields, config.fields_atlas)?;
-    match &config.text {
-        None => buf.push(0),
-        Some(text) => {
-            buf.push(1);
-            write_text(&mut buf, text)?;
-        }
-    }
-    Ok(buf)
-}
-
-/// Encode an `EngineConfig` as format 5: the version byte, then one section for each layer the config
-/// declares, in tag order. A layer the config does not have writes no section. The payloads are the bytes
-/// the format-4 writers produce.
-pub fn encode_v5(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
-    let mut buf = vec![WIRE_VERSION_5];
+    let mut buf = vec![WIRE_VERSION];
 
     let mut route = Vec::new();
     write_route(&mut route, config);
@@ -943,29 +916,34 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Decode an X2 blob back to an `EngineConfig` — the untrusted-input entry (P2's `from_config_bytes`
-/// wraps this). The round-trip identity holds for in-scope configs (the encode side rejects the rest —
-/// a FILE-mode `fields` span, or a non-atlas-cell glyph metric).
+/// Decode a blob back to an `EngineConfig` — the untrusted-input entry (`from_config_bytes` wraps this).
+/// The round-trip identity holds for in-scope configs (the encode side rejects the rest — a FILE-mode
+/// `fields` span, or a non-atlas-cell glyph metric).
 pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
     let mut reader = Reader { bytes, i: 0 };
-    let version = reader.u8()?;
-    if version != WIRE_VERSION {
-        return Err(WireError::Version(version));
+    match reader.u8()? {
+        WIRE_VERSION => read_sections(&mut reader),
+        LEGACY_VERSION => read_unsectioned(&mut reader),
+        other => Err(WireError::Version(other)),
     }
-    let (polyline, elevation) = read_route(&mut reader)?;
-    let lane_spans = read_lanes(&mut reader)?;
+}
+
+/// The body of a version-4 blob: every member in one fixed order, with presence bytes.
+fn read_unsectioned(reader: &mut Reader) -> Result<EngineConfig, WireError> {
+    let (polyline, elevation) = read_route(reader)?;
+    let lane_spans = read_lanes(reader)?;
 
     let scenery = if reader.u8()? != 0 {
-        Some(read_scenery(&mut reader)?)
+        Some(read_scenery(reader)?)
     } else {
         None
     };
 
-    let fields = read_fields(&mut reader)?;
-    let fields_atlas = read_fields_atlas(&mut reader, &fields)?;
+    let fields = read_fields(reader)?;
+    let fields_atlas = read_fields_atlas(reader, &fields)?;
 
     let text = if reader.u8()? != 0 {
-        Some(read_text(&mut reader)?)
+        Some(read_text(reader)?)
     } else {
         None
     };
@@ -980,16 +958,6 @@ pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
         scenery,
         text,
     })
-}
-
-/// Decode a format-5 blob, with the same untrusted-input discipline as `decode`.
-pub fn decode_v5(bytes: &[u8]) -> Result<EngineConfig, WireError> {
-    let mut reader = Reader { bytes, i: 0 };
-    let version = reader.u8()?;
-    if version != WIRE_VERSION_5 {
-        return Err(WireError::Version(version));
-    }
-    read_sections(&mut reader)
 }
 
 /// Read tagged sections to the end of the blob. A section that is not there leaves its member empty; the

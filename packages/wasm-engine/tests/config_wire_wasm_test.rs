@@ -366,7 +366,8 @@ fn truncated_blob_throws_stable_code() {
     let cfg = EngineConfig::decode(&parse(CONFIG_JSON)).unwrap();
     let bytes = encode_config(&cfg).unwrap();
     // A truncated blob must throw a JsError carrying the SHORT STABLE code (no prose) across the seam.
-    let err: JsValue = Engine::from_config_bytes(&bytes[..bytes.len() / 2])
+    // One byte short always cuts a section; a cut between two sections would be a legal file.
+    let err: JsValue = Engine::from_config_bytes(&bytes[..bytes.len() - 1])
         .err()
         .expect("a truncated blob must throw")
         .into();
@@ -394,10 +395,9 @@ fn hostile_origin_byte_throws_scenery_origin_across_seam() {
     }"#;
     let cfg = EngineConfig::decode(&parse(origin_json)).expect("JS-object decode succeeds");
     let mut bytes = encode_config(&cfg).expect("in-scope config encodes");
-    // Tail of the blob: ..., originX, originY, fields_count(0), text_absent(0) — no animate/oscillate/
-    // shape/elevation/scale/rotation/pitch/roll on this object, so the two qo bytes are its only variable
-    // trailing bytes (the same offset arithmetic the native test verifies).
-    let origin_byte_index = bytes.len() - 4;
+    // SCENERY is the last section, and this object has no animate/oscillate/shape/elevation/scale/
+    // rotation/pitch/roll, so its two origin bytes end the blob (the offset the native test verifies).
+    let origin_byte_index = bytes.len() - 2;
     assert_eq!(
         bytes[origin_byte_index], 254,
         "sanity: this is really the originX byte (1.0 * 254 = 254)"
