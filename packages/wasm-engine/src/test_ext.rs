@@ -106,12 +106,12 @@ impl EngineTestExt for Engine {
     }
 
     /// Pure allocating vertex producer — the deterministic `cargo test` reference the zero-copy path is
-    /// checked byte-identical against (both run the single shared `emit_into`). Plain impl: Rust-`pub` for
+    /// checked byte-identical against (both run the single shared `RoadLayer::emit`). Plain impl: Rust-`pub` for
     /// the `tests/` crate, NOT on the JS surface ⇒ unreachable from the `#[wasm_bindgen]` roots, so it is
     /// dead-code-eliminated from the shipped `.wasm` (production uploads via `fill_and_view`).
     fn vertex_buffer(&self) -> Vec<f32> {
-        let mut buf = Vec::with_capacity(self.max_floats);
-        self.emit_into(&mut buf);
+        let mut buf = Vec::with_capacity(self.road.max_floats);
+        self.road.emit(&self.core, &mut buf);
         buf
     }
 
@@ -125,7 +125,7 @@ impl EngineTestExt for Engine {
     /// (production uses `fill_and_view`).
     fn fill_vertex_buffer(&mut self) -> usize {
         self.refill();
-        self.vbuf.len()
+        self.road.vbuf.len()
     }
 
     /// The MOCK demo track WITH text labels (`demo()` is the no-text case) — validates the config against
@@ -149,17 +149,19 @@ impl EngineTestExt for Engine {
         let mut buf = Vec::new();
         let mut ranges = Vec::new();
         let mut atlas_ranges = Vec::new(); // atlas-cell buckets — discarded here (this seam pins the VERTS);
-        self.emit_field_into(&mut buf, &mut ranges, &mut atlas_ranges); // atlas-cell tests read field_atlas_draw_ranges()
+        if let Some(field) = &self.field {
+            field.emit(&self.core, &mut buf, &mut ranges, &mut atlas_ranges); // atlas-cell tests read field_atlas_draw_ranges()
+        }
         buf
     }
 
-    /// Refill the reused `field_vbuf` + `field_ranges`; return the float count — the NATIVE `cargo test`
+    /// Refill the field layer’s `vbuf` + `ranges`; return the float count — the NATIVE `cargo test`
     /// entry to the production refill path (`fill_field_and_view` is wasm-only: it returns a `js_sys`
-    /// type). After it, `field_vbuf[..n]` is this frame's field geometry and `field_draw_ranges()` its
+    /// type). After it, the layer's `vbuf[..n]` is this frame's field geometry and `field_draw_ranges()` its
     /// buckets. The road `fill_vertex_buffer` twin; off the JS surface (production uses the view).
     fn fill_field_buffer(&mut self) -> usize {
         self.refill_field();
-        self.field_vbuf.len()
+        self.field.as_ref().map_or(0, |field| field.vbuf.len())
     }
 
     /// Refill the reused `scenery_vbuf`; return the float count — the NATIVE `cargo test` entry to the

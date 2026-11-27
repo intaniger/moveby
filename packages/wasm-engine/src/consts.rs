@@ -219,7 +219,7 @@ pub const MOCK_SEGMENTS: [TrackSegment; 8] = [
 // project-in-shader: projection now runs in the vertex shader (road.vert.glsl) — Rust emits absolute
 // world-space corners + the raw per-corner lateral/half/arc-length; the shader re-derives
 // sScaled/lateralScaled/scale itself from its own camera uniforms (the identical math this used to do
-// in Rust, only relocated CPU → GPU). The WHOLE-QUAD near-clip decision stays in Rust (`emit_into`),
+// in Rust, only relocated CPU → GPU). The WHOLE-QUAD near-clip decision stays in Rust (`RoadLayer::emit`),
 // mirroring scenery's `emit_scenery_into` — a GLSL vertex invocation can't see its quad's siblings.
 
 pub const FLOATS_PER_VERTEX: usize = 12;

@@ -11,8 +11,72 @@
 /// call that could grow it; `render()` uploads it (`bufferSubData`) on the very next line. Each invocation
 /// passes `$why` — that pass's DISTINCT reason the bound holds (§C.1). Expanded as a whole impl + invoked
 /// at module level: `#[wasm_bindgen]` rejects a macro CALL *inside* an impl, but accepts a macro that
-/// EXPANDS TO a `#[wasm_bindgen] impl` (wasm-bindgen#3707). Two arms: 1-buffer (road, scenery) · field (+ `field_ranges`).
+/// EXPANDS TO a `#[wasm_bindgen] impl` (wasm-bindgen#3707).
+///
+/// The first argument is the layer the pass lives in. `required $layer` is a layer every engine has (the
+/// road). `optional $layer` is an `Option`: when it is absent, the getter is 0, the refill does nothing
+/// and the fill returns an empty view. `[…]` names the layer's range caches, which are cleared and
+/// refilled with the buffer. The arms without a layer serve the passes that are still fields of `Engine`.
 macro_rules! zero_copy_pass {
+    (required $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $max:ident, $emit:ident, $why:literal) => {
+        #[wasm_bindgen]
+        impl Engine {
+            pub fn $getter(&self) -> usize {
+                self.$layer.$max * 4
+            }
+            pub fn $fill(&mut self) -> js_sys::Float32Array {
+                self.$refill();
+                debug_assert!(
+                    self.$layer.$vbuf.len() <= self.$layer.$max,
+                    "zero-copy emit exceeded its store ({} > {}): {}",
+                    self.$layer.$vbuf.len(),
+                    self.$layer.$max,
+                    $why
+                );
+                unsafe { js_sys::Float32Array::view(&self.$layer.$vbuf) }
+            }
+            pub(crate) fn $refill(&mut self) {
+                let mut buf = std::mem::take(&mut self.$layer.$vbuf);
+                buf.clear();
+                self.$layer.$emit(&self.core, &mut buf);
+                self.$layer.$vbuf = buf;
+            }
+        }
+    };
+    (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, $emit:ident, $why:literal) => {
+        #[wasm_bindgen]
+        impl Engine {
+            pub fn $getter(&self) -> usize {
+                self.$layer.as_ref().map_or(0, |layer| layer.$max * 4)
+            }
+            pub fn $fill(&mut self) -> js_sys::Float32Array {
+                self.$refill();
+                let Some(layer) = &self.$layer else {
+                    return unsafe { js_sys::Float32Array::view(&[]) }; // an absent layer draws nothing
+                };
+                debug_assert!(
+                    layer.$vbuf.len() <= layer.$max,
+                    "zero-copy emit exceeded its store ({} > {}): {}",
+                    layer.$vbuf.len(),
+                    layer.$max,
+                    $why
+                );
+                unsafe { js_sys::Float32Array::view(&layer.$vbuf) }
+            }
+            pub(crate) fn $refill(&mut self) {
+                let Some(layer) = &mut self.$layer else {
+                    return;
+                };
+                let mut buf = std::mem::take(&mut layer.$vbuf);
+                $(let mut $ranges = std::mem::take(&mut layer.$ranges);)*
+                buf.clear();
+                $($ranges.clear();)*
+                layer.$emit(&self.core, &mut buf $(, &mut $ranges)*);
+                layer.$vbuf = buf;
+                $(layer.$ranges = $ranges;)*
+            }
+        }
+    };
     ($getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $max:ident, $emit:ident, $why:literal) => {
         #[wasm_bindgen]
         impl Engine {
@@ -63,39 +127,6 @@ macro_rules! zero_copy_pass {
                 self.$emit(&mut buf, &mut ranges);
                 self.$vbuf = buf;
                 self.$ranges = ranges;
-            }
-        }
-    };
-    // Field-with-atlas-cell arm: TWO range caches — the file `$ranges` (texture_id buckets) AND the
-    // atlas-cell `$atlas_ranges` (sub-rect buckets). Same disjoint-borrow `mem::take` dance, one more Vec.
-    ($getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $ranges:ident, $atlas_ranges:ident, $max:ident, $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
-        impl Engine {
-            pub fn $getter(&self) -> usize {
-                self.$max * 4
-            }
-            pub fn $fill(&mut self) -> js_sys::Float32Array {
-                self.$refill();
-                debug_assert!(
-                    self.$vbuf.len() <= self.$max,
-                    "zero-copy emit exceeded its store ({} > {}): {}",
-                    self.$vbuf.len(),
-                    self.$max,
-                    $why
-                );
-                unsafe { js_sys::Float32Array::view(&self.$vbuf) }
-            }
-            pub(crate) fn $refill(&mut self) {
-                let mut buf = std::mem::take(&mut self.$vbuf);
-                let mut ranges = std::mem::take(&mut self.$ranges);
-                let mut atlas_ranges = std::mem::take(&mut self.$atlas_ranges);
-                buf.clear();
-                ranges.clear();
-                atlas_ranges.clear();
-                self.$emit(&mut buf, &mut ranges, &mut atlas_ranges);
-                self.$vbuf = buf;
-                self.$ranges = ranges;
-                self.$atlas_ranges = atlas_ranges;
             }
         }
     };

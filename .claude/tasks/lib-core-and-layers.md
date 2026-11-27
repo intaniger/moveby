@@ -280,11 +280,27 @@ same clippy warnings and wasm results as the base.
 - `Engine::sample` stays, and delegates. The tests call it.
 - `engine.rs` is rustfmt-formatted. It had 4 hunks of drift before.
 
+**Phase 2 (2026-11-28).** `road_layer.rs` and `field_layer.rs`. Gate green: 322 passed in both flavors,
+the goldens unchanged, `.d.ts` and `.js` byte-identical, core `.wasm` 144 576 bytes (+0.07 %), same clippy
+and wasm results. The GL spy: 14 pass, and `tsc` is green.
+
+- `zero_copy_pass!` has two layer forms. `required road` reads `self.road`. `optional field […]` answers 0,
+  does nothing, or returns an empty view when the layer is absent.
+- `FieldLayer::new` returns `Option` and cannot fail. The field checks stay in `from_parts`, at their old
+  positions: E1–E4 first, and E5/E6 after text. The Decision's diagram puts E1–E5 together. That order
+  would change which error a config with two faults reports. And E6 must run for an atlas with no spans,
+  where there is no field layer.
+- The field emit's "no spans, return" check is gone, because the layer exists only with a span.
+- The layer's fields lost their `field_` prefix (`spans`, `vbuf`, `ranges`, `atlas_ranges`, `max_floats`,
+  `atlas`).
+
 **Deferred comprehension questions (debt D).** Tiger deferred them by executive order on 2026-11-28.
 `approved` needs every one passed.
 
 - **D5 (Phase 1).** Move the pause check from `Engine::update` into `Core::advance`. A track is paused from
   the start. What does its first `update` now do that it did not do before, and why?
+- **D6 (Phase 2).** A config declares `fieldsAtlas` with `cols: 0` and no field span. Does it build? Name
+  the function that decides, and say why `FieldLayer::new` cannot be that function.
 
 ---
 

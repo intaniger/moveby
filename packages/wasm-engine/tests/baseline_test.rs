@@ -511,8 +511,12 @@ fn reused_buffers_equal_their_allocating_twins() {
         for &(_, s) in steps.iter().filter(|step| step.0 == Segment::Forward) {
             let parts = frame(&mut engine, s, ASPECTS[0]);
             let twin = |name| &lists(&parts, name)[0];
-            assert_eq!(&bits(&engine.vbuf), twin("road"), "road at s = {s}");
-            assert_eq!(&bits(&engine.field_vbuf), twin("field"), "field at s = {s}");
+            assert_eq!(&bits(&engine.road.vbuf), twin("road"), "road at s = {s}");
+            assert_eq!(
+                &bits(&engine.field.as_ref().unwrap().vbuf),
+                twin("field"),
+                "field at s = {s}"
+            );
             assert_eq!(
                 &bits(&engine.scenery_vbuf),
                 twin("scenery"),

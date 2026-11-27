@@ -29,7 +29,7 @@ pub fn field_tile_anchor(pos: f32) -> f32 {
     (pos / FIELD_TILE_M).floor() * FIELD_TILE_M
 }
 /// The densest VIEW_DISTANCE-wide window's quad count (+ 2 margin) — the per-frame worst-case quad budget
-/// for THIS sample table. `emit_into` emits (interior + 1) quads (interior = samples strictly inside the
+/// for THIS sample table. `RoadLayer::emit` emits (interior + 1) quads (interior = samples strictly inside the
 /// open window); the two-pointer sweep finds the max. A uniform ⌈VIEW_DISTANCE/SEGMENT_LENGTH⌉ estimate is
 /// WRONG for `from_polyline` (one segment per GPS edge packs a dense window tighter than SEGMENT_LENGTH —
 /// the deployed route peaks at 327 quads vs the uniform 321). `+ 2` covers the near/far boundary slivers
@@ -63,7 +63,7 @@ pub(crate) fn max_window_floats(samples: &[TrackPoint]) -> usize {
 /// overlap (≤ 1 span covers a side at any arc point), and a strip straddling a `[start | end)` boundary is
 /// shared by the two abutting spans (≤ 2 per span) — so per side ≤ `max_window_quads + 2·n_spans`, both
 /// sides ≤ `2·(…)`. A field trapezoid is VERTS_PER_QUAD_INDEXED (4 unique corners), like a road quad
-/// (quad-index-buffer RFC). Sizes the reused `field_vbuf` + GL field store so neither reallocates nor
+/// (quad-index-buffer RFC). Sizes the field layer's reused `vbuf` + GL field store so neither reallocates nor
 /// overflows (engine-scenery-field.v1 Appendix A).
 /// `n_spans = 0` ⇒ 0 (road-only baseline, byte-identical to today, §6.1).
 pub(crate) fn max_field_floats(samples: &[TrackPoint], n_spans: usize) -> usize {

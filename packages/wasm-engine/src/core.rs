@@ -107,7 +107,7 @@ impl Core {
         // bracket `hi` (clamped into range so s past the track end pins to the last entry via the t clamp in
         // `sample_between`). The lower bracket is hi − 1 (`hi` ≥ 1: samples[0].arc_length == 0 ≤ s). The
         // interpolation itself is the shared `sample_between` seam — the per-frame emit forward cursor
-        // (emit_into / emit_field_span) reaches it WITHOUT this binary search (emit-hotpath-bounds §①).
+        // (RoadLayer::emit / FieldLayer::emit_span) reaches it WITHOUT this binary search (emit-hotpath-bounds §①).
         let hi = self
             .samples
             .partition_point(|p| p.arc_length <= s)
@@ -125,7 +125,7 @@ impl Core {
     }
 
     /// The visible arc-length window `[w_lo, w_hi]` and the bracketing sample indices `[start, end)`
-    /// — the strips BOTH the road (`emit_into`) and the field (`emit_field_into`) walk, so they share
+    /// — the strips BOTH the road (`RoadLayer::emit`) and the field (`FieldLayer::emit`) walk, so they share
     /// identical breakpoints (the field's watertight inner edge depends on it). `w_lo = NEAR_PLANE`
     /// ahead of the player (the camera sits ON the road there, so the surface at the player is at
     /// depth 0 / projects to infinity; one near-plane ahead pins the near edge's cz to NEAR_PLANE,

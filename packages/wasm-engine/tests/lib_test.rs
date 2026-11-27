@@ -287,8 +287,11 @@ mod field_config {
             Ok(e) => e,
             Err(_) => panic!("a valid whole-track apron must build on the deployed fixture"),
         };
-        assert_eq!(engine.field_spans.len(), 1);
-        assert_eq!(engine.field_spans[0].end, Some(engine.track_length()));
+        assert_eq!(engine.field.as_ref().unwrap().spans.len(), 1);
+        assert_eq!(
+            engine.field.as_ref().unwrap().spans[0].end,
+            Some(engine.track_length())
+        );
     }
 }
 
@@ -824,7 +827,7 @@ mod zero_copy_seam {
             let n = engine.fill_vertex_buffer();
             assert_eq!(n, expected.len(), "pos={pos}: float count");
             assert_eq!(
-                &engine.vbuf[..n],
+                &engine.road.vbuf[..n],
                 expected.as_slice(),
                 "pos={pos}: byte-identical"
             );
@@ -860,8 +863,8 @@ mod zero_copy_seam {
 
         // Prime the buffer, then pin the pointer + capacity for both sweeps.
         engine.fill_vertex_buffer();
-        let cap0 = engine.vbuf.capacity();
-        let ptr0 = engine.vbuf.as_ptr();
+        let cap0 = engine.road.vbuf.capacity();
+        let ptr0 = engine.road.vbuf.as_ptr();
 
         // Reusable per-position check for invariant (A): fill, return the emitted quad count, and assert
         // the store fits and the backing buffer never moved.
@@ -873,12 +876,12 @@ mod zero_copy_seam {
                 "pos={pos:.1}m: {n} floats > GL store {store_floats} — bufferSubData would overflow"
             );
             assert_eq!(
-                engine.vbuf.capacity(),
+                engine.road.vbuf.capacity(),
                 cap0,
                 "pos={pos:.1}m: vbuf reallocated (capacity moved)"
             );
             assert_eq!(
-                engine.vbuf.as_ptr(),
+                engine.road.vbuf.as_ptr(),
                 ptr0,
                 "pos={pos:.1}m: vbuf pointer moved — view would dangle"
             );
@@ -959,8 +962,8 @@ mod zero_copy_seam {
         let center = engine.core.samples[densest_window_start(&engine.core.samples)].arc_length;
 
         engine.fill_field_buffer(); // prime, then pin the pointer + capacity for the sweeps
-        let cap0 = engine.field_vbuf.capacity();
-        let ptr0 = engine.field_vbuf.as_ptr();
+        let cap0 = engine.field.as_ref().unwrap().vbuf.capacity();
+        let ptr0 = engine.field.as_ref().unwrap().vbuf.as_ptr();
 
         let check = |engine: &mut Engine, pos: f32| -> usize {
             engine.core.position = pos;
@@ -970,12 +973,12 @@ mod zero_copy_seam {
                 "pos={pos:.1}m: field {n} floats > store {store_floats} — view would dangle / bufferSubData overflow"
             );
             assert_eq!(
-                engine.field_vbuf.capacity(),
+                engine.field.as_ref().unwrap().vbuf.capacity(),
                 cap0,
                 "pos={pos:.1}m: field_vbuf reallocated"
             );
             assert_eq!(
-                engine.field_vbuf.as_ptr(),
+                engine.field.as_ref().unwrap().vbuf.as_ptr(),
                 ptr0,
                 "pos={pos:.1}m: field_vbuf pointer moved — view dangles"
             );

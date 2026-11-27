@@ -5,8 +5,8 @@
 use crate::camera::Camera;
 use crate::config_wire;
 use crate::consts::{
-    CULL_MAX_CZ, CULL_MIN_CZ, CULL_PAST_MARGIN_M, FIELD_FLOATS_PER_VERTEX, NEAR_PLANE,
-    SCENERY_FLOATS_PER_VERTEX, SEGMENT_LENGTH, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
+    CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, SEGMENT_LENGTH,
+    TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
 use crate::contract::{
     AtlasGrid, Driver, FieldSpan, LaneSpan, PropKind, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
@@ -19,12 +19,11 @@ use crate::contract::{
 use crate::contract::EngineConfig;
 use crate::core::Core;
 use crate::expr::{eval_expr, span_over};
-use crate::geometry::{
-    GlyphQuad, cursor_advance, dash_anchor, emit_field_trapezoid, field_tile_anchor, grid_cell_uv,
-    layout, max_field_floats, max_window_floats, sample_between, span_strip_range,
-};
+use crate::field_layer::FieldLayer;
+use crate::geometry::{GlyphQuad, grid_cell_uv, layout};
 use crate::macros::{push_quad4, zero_copy_pass};
 use crate::polyline;
+use crate::road_layer::RoadLayer;
 use crate::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 use crate::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
@@ -39,48 +38,12 @@ pub struct Engine {
     /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive and read it.
     #[wasm_bindgen(skip)]
     pub core: Core,
-    /// Reused per-frame vertex scratch for the zero-copy upload (`fill_and_view`): sized once to
-    /// `max_floats` (this track's densest-window worst case), only `clear()`ed + refilled, so it never
-    /// reallocates ⇒ the `Float32Array::view` handed to JS keeps a stable backing pointer.
-    /// `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so `tests/` can assert against it.
+    /// The road ribbon: always there, because every track has a route (road_layer.rs).
     #[wasm_bindgen(skip)]
-    pub vbuf: Vec<f32>,
-    /// `max_window_floats(samples)` — this track's per-frame worst case, computed ONCE at construction
-    /// (NOT derived on demand: the per-frame fill bound-assert reads it, and recomputing the O(n·log n)
-    /// densest-window sweep every frame tanked dev FPS). Sizes both `vbuf` (above) and the GL store
-    /// (`max_draw_bytes`), so neither reallocates nor overflows.
-    pub(crate) max_floats: usize,
-    /// The textured-ground field spans (engine-scenery-field.v1), validated + sorted by `start` at
-    /// construction, immutable thereafter. `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so
-    /// `tests/` can assert the validated/resolved result.
+    pub road: RoadLayer,
+    /// The textured ground (field_layer.rs). `None` when the track has no field spans.
     #[wasm_bindgen(skip)]
-    pub field_spans: Vec<FieldSpan>,
-    /// Reused per-frame FIELD vertex scratch for the zero-copy field upload (`fill_field_and_view`),
-    /// sized once at construction to `max_field_floats`, so it never reallocates ⇒ the `Float32Array::view`
-    /// keeps a stable backing pointer (the road `vbuf` twin). `#[wasm_bindgen(skip)] pub`: not a JS type;
-    /// Rust-public so `tests/` can assert against it.
-    #[wasm_bindgen(skip)]
-    pub field_vbuf: Vec<f32>,
-    /// Per-texture draw buckets `[texture_id, start_vertex, count, …]` from the LAST `fill_field_*` —
-    /// cached so `field_draw_ranges()` need not re-emit (a re-emit would re-allocate a field-sized `Vec`
-    /// every frame, the GC churn zero-copy kills). VALID ONLY after a `fill_field_*` for the current
-    /// position; empty before the first fill. Reused (cleared + refilled), never reallocated.
-    #[wasm_bindgen(skip)]
-    pub field_ranges: Vec<u32>,
-    /// v1.1 (scenery-atlas-cells) — ATLAS-CELL field draw buckets from the last `fill_field_*`: a flat
-    /// `[u0, v0, u1, v1, start_vertex, count]` per atlas-cell span (f32 — the `text_ranges` index-as-f32
-    /// idiom). The renderer sets `u_cellRect = [u0,v0,u1,v1]`, binds the field's OWN atlas, and fract-tiles.
-    /// Empty for a file-only scene ⇒ byte-identical (the file `field_ranges` path is untouched).
-    #[wasm_bindgen(skip)]
-    pub field_atlas_ranges: Vec<f32>,
-    /// `max_field_floats(samples, field_spans.len())` — the field's per-frame worst case, computed once
-    /// at construction. Sizes `field_vbuf` AND the GL field store (`max_field_draw_bytes`). 0 ⇒ no spans.
-    max_field_floats: usize,
-    /// v1.2 (field-owned atlas) — the grid an ATLAS-CELL field span's `sprite`/`cell_span` index into.
-    /// Independent of `scenery.atlas` (E5/E6, contract.rs) — set once at construction (`from_parts`),
-    /// immutable thereafter. `None` ⇒ no atlas-cell field draws this frame (the file-tile path is
-    /// unaffected). Private: not a JS type, read only by the per-frame field-atlas emit.
-    fields_atlas: Option<AtlasGrid>,
+    pub field: Option<FieldLayer>,
     /// The validated, s-sorted scenery objects (engine-scenery-objects.v1), or `None` when no scenery is
     /// declared. `#[wasm_bindgen(skip)] pub`: not a JS type; Rust-public so `tests/` can assert the result.
     #[wasm_bindgen(skip)]
@@ -208,13 +171,14 @@ struct TextData {
 }
 
 zero_copy_pass!(
+    required road,
     max_draw_bytes,
     fill_and_view,
     refill,
     vbuf,
     max_floats,
-    emit_into,
-    "vbuf is sized to this track's densest window and only clear()+refilled, so it never reallocates"
+    emit,
+    "road.vbuf is sized to this track's densest window and only clear()+refilled, so it never reallocates"
 );
 zero_copy_pass!(
     max_scenery_draw_bytes,
@@ -226,15 +190,15 @@ zero_copy_pass!(
     "set_scenery sized the store for every declared object, and the cull only DROPS objects"
 );
 zero_copy_pass!(
+    optional field,
     max_field_draw_bytes,
     fill_field_and_view,
     refill_field,
-    field_vbuf,
-    field_ranges,
-    field_atlas_ranges,
-    max_field_floats,
-    emit_field_into,
-    "field_vbuf's worst case is verified by dense_track_field_view_fits_the_field_store"
+    vbuf,
+    [ranges, atlas_ranges],
+    max_floats,
+    emit,
+    "field.vbuf's worst case is verified by dense_track_field_view_fits_the_field_store"
 );
 zero_copy_pass!(
     max_text_draw_bytes,
@@ -249,29 +213,22 @@ zero_copy_pass!(
 
 #[wasm_bindgen]
 impl Engine {
-    /// Build an Engine from an integrated sample table, sized for the zero-copy upload. Single-sources
-    /// the `vbuf` ↔ `max_floats` invariant: if the two ever diverged, `fill_and_view`'s `unsafe` view
-    /// could outrun the store. Private — `Vec<TrackPoint>` is not a JS type, so this is not exported.
+    /// Build an Engine from an integrated sample table: the core, the road layer and, when there are field
+    /// spans, the field layer, each with its store sized. Scenery and text are set after. Private —
+    /// `Vec<TrackPoint>` is not a JS type, so this is not exported.
     pub(crate) fn from_samples(
         samples: Vec<TrackPoint>,
         velocity: f32,
         field_spans: Vec<FieldSpan>,
         fields_atlas: Option<AtlasGrid>,
     ) -> Engine {
-        let max_floats = max_window_floats(&samples);
-        // Field store sized at construction — TRUE parity with the road's zero-copy seam, because the
-        // spans are construction-known (engine-scenery-field.v1 §2). 0 floats ⇒ no field declared.
-        let max_field_floats = max_field_floats(&samples, field_spans.len());
+        let core = Core::new(samples, velocity);
+        let road = RoadLayer::new(&core);
+        let field = FieldLayer::new(&core, field_spans, fields_atlas);
         Engine {
-            core: Core::new(samples, velocity),
-            vbuf: Vec::with_capacity(max_floats),
-            max_floats,
-            field_spans,
-            field_vbuf: Vec::with_capacity(max_field_floats),
-            field_ranges: Vec::new(),
-            field_atlas_ranges: Vec::new(),
-            max_field_floats,
-            fields_atlas,
+            core,
+            road,
+            field,
             // Scenery is set by `set_scenery` (from_parts / demo_with_scenery) AFTER validation, which
             // also sizes the two below together; `demo`/`from_samples` carry no scenery (0 ⇒ pass skipped).
             scenery: None,
@@ -436,7 +393,7 @@ impl Engine {
     /// dash ruler is `surface_length`, the slant distance, so a climbing road's stripes don't
     /// foreshorten). Thin wrapper on the existing free `dash_anchor` (geometry.rs) — not re-derived.
     pub fn dash_anchor(&self) -> f32 {
-        dash_anchor(self.core.sample(self.core.position).surface_length)
+        self.road.dash_anchor(&self.core)
     }
 
     /// The near-clip margin (`NEAR_PLANE`, consts.rs) for the scenery vertex shader's `u_nearPlane`
@@ -483,7 +440,9 @@ impl Engine {
     /// after this frame's fill, **empty before the first fill**. Per-frame order:
     /// `update → fill_field_and_view → bufferSubData → field_draw_ranges → bind+draw`.
     pub fn field_draw_ranges(&self) -> Vec<u32> {
-        self.field_ranges.clone()
+        self.field
+            .as_ref()
+            .map_or_else(Vec::new, FieldLayer::draw_ranges)
     }
 
     /// v1.1 (scenery-atlas-cells) — ATLAS-CELL field draw buckets from the last `fill_field_*`: a flat
@@ -491,7 +450,9 @@ impl Engine {
     /// the vertex range). The renderer draws these with the fract-tile program on the SHARED atlas (NEAREST/
     /// no-mips). CACHED like `field_draw_ranges` — valid only after this frame's `fill_field_*`, empty before.
     pub fn field_atlas_draw_ranges(&self) -> Vec<f32> {
-        self.field_atlas_ranges.clone()
+        self.field
+            .as_ref()
+            .map_or_else(Vec::new, FieldLayer::atlas_draw_ranges)
     }
 
     /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b]`
@@ -502,150 +463,6 @@ impl Engine {
     /// `update → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
     pub fn text_draw_ranges(&self) -> Vec<f32> {
         self.text_ranges.clone()
-    }
-
-    /// Shared per-frame emit body (DRY, §20) — the single source for both the `vertex_buffer` copy
-    /// path and the `fill_and_view` zero-copy path, so the two are byte-identical by construction.
-    /// Reads `&self`; `buf` is the lone sink. (`&mut Vec<f32>` is not a JS type ⇒ private, unexported.)
-    pub(crate) fn emit_into(&self, buf: &mut Vec<f32>) {
-        // project-in-shader: the FINAL per-vertex projection moved to GLSL (road.vert.glsl's per-vertex
-        // branchless step()), and the dash anchor moved to `Engine::dash_anchor()`. But the WHOLE-QUAD
-        // near-clip DECISION stays here, same as scenery's `emit_scenery_into` (see below) — a GLSL vertex
-        // invocation sees only its own corner, never its quad's siblings, so it structurally cannot express
-        // "drop the whole quad if any corner is unsafe": on a sharp bend the per-frame camera `forward` is
-        // fixed and does not track the curve, so far down a tight turn one side's `cz = dot(ray, forward)`
-        // can swing deeply negative while the other side stays positive at the same `s` — the shader's
-        // per-vertex `step(1e-4, cz)` then culls only the bad corner, and the GPU rasterizes a wedge from
-        // the surviving corner to the pushed-off-screen point instead of the whole quad vanishing. Verified
-        // live: a real sharp S-bend put one edge's `cz` as low as -60 while the other edge stayed ≳0 at the
-        // same `s`, producing exactly this wedge (bug report, s≈1048-1055).
-        let cam = self.core.camera_at(&self.core.sample(self.core.position));
-
-        // The visible window + strip breakpoints, shared with the field emit (see `visible_window`).
-        let Some((w_lo, w_hi, start, end)) = self.core.visible_window() else {
-            return; // player past the track end → nothing visible
-        };
-        let interior = end - start;
-
-        // Forward sample cursor (emit-hotpath-bounds §①). The breakpoint sweep
-        //   w_lo, samples[start].arc_length, …, samples[end-1].arc_length, w_hi
-        // is monotone non-decreasing, so a cursor seeded at `start` (the index `visible_window` already
-        // binary-searched) and advanced per breakpoint lands on the SAME bracket `sample()` would —
-        // `cursor_advance` IS an incremental `partition_point`. So `sample_between` here is byte-identical to
-        // the old per-quad `self.core.sample(s)`, minus the redundant per-quad O(log N) search ⇒ O(W) total.
-        let advance = |samples: &[TrackPoint], c: &mut usize, s: f32| -> TrackPoint {
-            *c = cursor_advance(samples, *c, s);
-            let hi = (*c).min(samples.len() - 1); // clamp s-past-end to the last sample (sample()'s `.min`)
-            sample_between(&samples[hi.saturating_sub(1)], &samples[hi], s)
-        };
-        let mut c = start;
-        // Materialize each breakpoint ONCE: quad qi's far edge (`top`) becomes quad qi+1's near edge
-        // (`bottom`) — kills the adjacent-quad shared-edge re-sample (‹R2›). The near edge starts at w_lo.
-        let mut bottom = advance(&self.core.samples, &mut c, w_lo);
-
-        // Quad qi (0..=interior) spans breakpoints [bottom, top]. Iterate near→far so quads enter
-        // front-to-back (early-Z; the depth buffer, not draw order, resolves occlusion — depth-test.md).
-        for qi in 0..=interior {
-            // far edge: an interior table arc_length, or w_hi at the far end — `samples[end].arc_length ≥
-            // w_hi` ⇒ `.min(w_hi)` clamps it there, exactly as the old per-quad `s_top` did. (The near edge
-            // is carried in `bottom`; the old `.max(w_lo)` is subsumed by seeding the sweep at w_lo.)
-            let s_top = self.core.samples[start + qi].arc_length.min(w_hi);
-            let top = advance(&self.core.samples, &mut c, s_top);
-
-            // 4 world-space corners of this strip's road surface — each corner inherits the
-            // centreline's elevation via edge() (cross-section stays horizontal: no banking, a Non-goal).
-            //   left  = centre − right × half_width
-            //   right = centre + right × half_width
-            //
-            //   top_left ------- top_right     ← far edge (appears at screen top)
-            //       |                 |
-            //   bottom_left - bottom_right     ← near edge (appears at screen bottom)
-            let bottom_left = bottom.edge(-1.0);
-            let bottom_right = bottom.edge(1.0);
-            let top_right = top.edge(1.0);
-            let top_left = top.edge(-1.0);
-
-            // Authoritative per-corner behind-camera cull (the scenery `emit_scenery_into` precedent,
-            // feedback_near_clip_cull_needs_per_corner.md, adapted per
-            // feedback_dont_mirror_fix_across_asymmetric_passes.md): drop the WHOLE quad if ANY of its 4
-            // corners has `cz < CULL_MIN_CZ` — deliberately CULL_MIN_CZ (1e-4), NOT NEAR_PLANE (0.25).
-            // Road's near edge sits EXACTLY at `w_lo = position + NEAR_PLANE` by construction (unlike a
-            // scenery object's arbitrary placement), so its own near corners legitimately compute to
-            // `cz ≈ NEAR_PLANE` — a strict `< NEAR_PLANE` threshold flickers on float noise right at that
-            // boundary (confirmed: it dropped the merged-straight window wholesale in testing). CULL_MIN_CZ
-            // is the SAME threshold the GLSL safety net already uses (`step(1e-4, cz)`, road.vert.glsl) and
-            // sits comfortably below every legitimate near-edge corner (cz ≈ 0.25 ≫ 1e-4), so it only fires
-            // for the actual hazard: a sharp bend where `cam.forward` (fixed per frame) does not track the
-            // curve, so a far corner's cz can swing deeply negative while its quad-mate at the same `s`
-            // stays positive — verified live (cz as low as -60 on a real S-bend, bug report s≈1048-1055).
-            if [bottom_left, bottom_right, top_right, top_left]
-                .iter()
-                .any(|c| cam.depth(*c) < CULL_MIN_CZ)
-            {
-                bottom = top;
-                continue;
-            }
-
-            // The quad's DIVIDER STYLE (indices 6–11) — taken from the NEAR (bottom) sample and written on
-            // ALL 4 corners, so the discrete code is CONSTANT across the quad and never interpolates to a
-            // phantom blended style. The split plants a vertex at EVERY span boundary (lane_breakpoints), so a
-            // quad never straddles a style change ⇒ its surface lies wholly in the near sample's span, whose
-            // style covers it. pattern: 0=Dashed/1=Solid/2=Double (the GLSL `v_pattern` codes).
-            let pattern = bottom.divider_pattern as u8 as f32;
-            let [col_r, col_g, col_b] = bottom.divider_color;
-            let (dash_on, dash_gap) = (bottom.dash_on, bottom.dash_gap);
-
-            // Emit one vertex: [cornerX, cornerY, cornerZ, lateral, half, s, pattern, dashOn, dashGap,
-            // r, g, b] (top-of-file layout). 0–5 PER-CORNER; 6–11 the PER-QUAD style above (same on all 4).
-            // ABSOLUTE WORLD-SPACE now (project-in-shader) — no projection, no dash-anchor subtraction:
-            // the vertex shader forms sScaled/lateralScaled/scale itself from these raw inputs + its own
-            // camera uniforms, the identical math this fn used to do (project-in-shader.md § Decision).
-            //   corner = this quad corner's world position (y = the row's elevation; 0 on a flat road).
-            //   lateral = sign · half_width (signed metres from the centreline) — RAW, not ·scale: the
-            //     shader multiplies by its own computed `scale` (the old lateralScaled = lateral·scale).
-            //   half = this corner's road half-width (m), per-vertex — the fragment uses it to skip edges.
-            //   s = this corner's SURFACE arc-length (Scope A): near corners use bottom.surface_length,
-            //     far corners top.surface_length — RAW, the shader subtracts u_dashAnchor and ·scales it.
-            let vert = |corner: Vec3, lateral: f32, half: f32, s: f32| {
-                [
-                    corner.x, corner.y, corner.z, lateral, half, s, pattern, dash_on, dash_gap,
-                    col_r, col_g, col_b,
-                ]
-            };
-            // quad-index-buffer Phase 1: 4 unique corners (BL,BR,TR,TL) via push_quad4! — the JS pass
-            // draws them with ELEMENT_ARRAY_BUFFER + the static index pattern [0,1,2,0,2,3], which
-            // reproduces push_quad!'s exact BL,BR,TR|BL,TR,TL triangle split without duplicating BL/TR.
-            // Each corner's L = sign · its row's half_width (left = −half, right = +half).
-            push_quad4!(
-                buf,
-                &vert(
-                    bottom_left,
-                    -bottom.half_width,
-                    bottom.half_width,
-                    bottom.surface_length
-                ),
-                &vert(
-                    bottom_right,
-                    bottom.half_width,
-                    bottom.half_width,
-                    bottom.surface_length
-                ),
-                &vert(
-                    top_right,
-                    top.half_width,
-                    top.half_width,
-                    top.surface_length
-                ),
-                &vert(
-                    top_left,
-                    -top.half_width,
-                    top.half_width,
-                    top.surface_length
-                ),
-            );
-
-            bottom = top; // slide: this quad's far edge is the next quad's near edge (‹R2› materialize-once)
-        }
     }
 }
 
@@ -979,149 +796,6 @@ impl Engine {
             * TEXT_FLOATS_PER_VERTEX;
         self.text_vbuf = Vec::with_capacity(self.max_text_floats);
         self.text = Some(TextData { labels });
-    }
-
-    /// Emit the textured-ground field for this frame, GROUPED by `texture_id` (ascending) so each
-    /// ground texture is one contiguous, separately-drawable bucket (`ranges`: [id, start, count] per
-    /// non-empty bucket). Rides the SAME visible window + strips as the road (`visible_window`), so
-    /// the field's inner edge re-emits the road's own edge corners (watertight). Per id × strip ×
-    /// span-of-that-id × side: cut the strip to the span's half-open `[start, end)` (merge-safe via
-    /// `sample`) and emit one trapezoid. Single-texture is one bucket ⇒ byte-identical to ungrouped.
-    pub(crate) fn emit_field_into(
-        &self,
-        buf: &mut Vec<f32>,
-        ranges: &mut Vec<u32>,
-        atlas_ranges: &mut Vec<f32>,
-    ) {
-        if self.field_spans.is_empty() {
-            return; // road-only baseline: no field declared ⇒ nothing emitted
-        }
-        let player = self.core.sample(self.core.position);
-        let cam = self.core.camera_at(&player);
-        let tile_anchor = field_tile_anchor(player.surface_length);
-
-        let Some(window) = self.core.visible_window() else {
-            return;
-        };
-
-        // Emit buckets in ASCENDING texture_id (each id = one contiguous draw bucket) WITHOUT the old
-        // per-frame `ids` Vec (collect + sort + dedup) — emit-hotpath-bounds §③: track the last id emitted
-        // and find the next-larger present id by a single `min`. ZERO per-frame allocation; `buf` + `ranges`
-        // are byte-identical to the old sort-then-filter (same ascending order, same within-id span order).
-        // O(D·S) like the old per-id filter (D, S tiny ⇒ the alloc was the only realistic cost; a counting
-        // sort would need a reusable scratch threaded through the `&self` emit for a sub-negligible compare
-        // saving — not worth the plumbing, §③ rationale).
-        let mut last: Option<u32> = None;
-        loop {
-            // The next distinct id strictly greater than `last` (None ⇒ the smallest) — the ascending walk.
-            let next = self
-                .field_spans
-                .iter()
-                .filter(|s| s.sprite.is_none()) // FILE spans only; ATLAS-CELL spans emit in the loop below
-                .map(|s| s.texture_id)
-                .filter(|&id| last.is_none_or(|l| id > l))
-                .min();
-            let Some(texture_id) = next else { break };
-            last = Some(texture_id);
-
-            let bucket_start = (buf.len() / FIELD_FLOATS_PER_VERTEX) as u32;
-            // The id-filter runs ONCE per id (not per strip); each span walks only the strips it covers
-            // (emit_field_span → span_strip_range), not the whole window. Within-id order = field_spans order.
-            for span in self
-                .field_spans
-                .iter()
-                .filter(|s| s.sprite.is_none() && s.texture_id == texture_id)
-            {
-                self.emit_field_span(buf, &cam, span, window, tile_anchor);
-            }
-            let count = (buf.len() / FIELD_FLOATS_PER_VERTEX) as u32 - bucket_start;
-            if count > 0 {
-                ranges.extend_from_slice(&[texture_id, bucket_start, count]);
-            }
-        }
-
-        // ── ATLAS-CELL buckets (`sprite` set): one bucket per span, carrying its fields-atlas sub-rect
-        // [u0,v0,u1,v1] (grid_cell_uv on `self.fields_atlas` — the objects' UV twin, against its OWN grid
-        // rather than scenery's) + [start, count] as f32 (the `text_ranges` index-as-f32 idiom). The verts
-        // are the SAME stride-5 records file spans emit (only the FRAGMENT differs — fract-tile vs REPEAT),
-        // so `max_field_floats` is unchanged. NO panic on the emit path: skip if the atlas is absent — E5
-        // guarantees `sprite` set ⟹ `fields_atlas` present, so this `else continue` is the §3 fail-safe,
-        // never taken in a validated engine.
-        let atlas = self.fields_atlas;
-        for span in self.field_spans.iter().filter(|s| s.sprite.is_some()) {
-            let (Some(sprite), Some(atlas)) = (span.sprite, atlas) else {
-                continue;
-            };
-            let [u0, v0, u1, v1] = grid_cell_uv(sprite, span.cell_span, &atlas);
-            let bucket_start = (buf.len() / FIELD_FLOATS_PER_VERTEX) as u32;
-            self.emit_field_span(buf, &cam, span, window, tile_anchor);
-            let count = (buf.len() / FIELD_FLOATS_PER_VERTEX) as u32 - bucket_start;
-            if count > 0 {
-                atlas_ranges.extend_from_slice(&[
-                    u0,
-                    v0,
-                    u1,
-                    v1,
-                    bucket_start as f32,
-                    count as f32,
-                ]);
-            }
-        }
-    }
-
-    /// Emit one field span's trapezoids: the strips it covers × its side(s). Walks ONLY the contiguous
-    /// `qi` sub-range the span overlaps (`span_strip_range`), not the whole window; each strip is cut to
-    /// the span's half-open `[start, end)` (merge-safe via `sample`) then handed to `emit_field_trapezoid`.
-    /// The bucket caller (`emit_field_into`) orders by `texture_id`; within a span this emits near→far.
-    fn emit_field_span(
-        &self,
-        buf: &mut Vec<f32>,
-        cam: &Camera,
-        span: &FieldSpan,
-        (w_lo, w_hi, start, end): (f32, f32, usize, usize),
-        tile_anchor: f32,
-    ) {
-        // `end` is Some post-construction (resolve_and_validate_fields); unwrap_or(w_hi) is panic-free.
-        let span_end = span.end.unwrap_or(w_hi);
-        let (qi_lo, qi_hi) = span_strip_range(&self.core.samples[start..end], span.start, span_end);
-
-        // Forward sample cursor (emit-hotpath-bounds §①), seeded ONCE per span (O(log N)) at the span's
-        // effective start — every `cut_b`/`cut_t` below is ≥ this and the sequence is monotone
-        // non-decreasing across the qi sweep, so `cursor_advance` only moves forward and lands on the same
-        // bracket `partition_point` would ⇒ `sample_between` is byte-identical to the old per-strip
-        // `self.core.sample(cut)`, minus the per-strip O(log N) search (now O(strips) per span). Monotone even
-        // across a skipped strip: `cut_b(qi) ≥ cut_t(qi-1)` — both clamp `samples[start+qi-1].arc_length`
-        // (one with `.min`, the other with `.max`), so the cut sequence never steps back.
-        let span_lo = span.start.max(w_lo);
-        let mut c = self
-            .core
-            .samples
-            .partition_point(|p| p.arc_length <= span_lo);
-        let materialize = |samples: &[TrackPoint], c: &mut usize, s: f32| -> TrackPoint {
-            *c = cursor_advance(samples, *c, s);
-            let hi = (*c).min(samples.len() - 1);
-            sample_between(&samples[hi.saturating_sub(1)], &samples[hi], s)
-        };
-
-        for qi in qi_lo..=qi_hi {
-            // strip qi = [samples[start+qi-1], samples[start+qi]], clamped to the window AND the span.
-            let cut_b = self.core.samples[start + qi - 1]
-                .arc_length
-                .max(w_lo)
-                .max(span.start);
-            let cut_t = self.core.samples[start + qi]
-                .arc_length
-                .min(w_hi)
-                .min(span_end);
-            if cut_b >= cut_t {
-                continue; // a boundary-touching strip contributes nothing
-            }
-            let bottom = materialize(&self.core.samples, &mut c, cut_b);
-            let top = materialize(&self.core.samples, &mut c, cut_t);
-            for &sign in span.side.signs() {
-                emit_field_trapezoid(buf, cam, &bottom, &top, sign, tile_anchor);
-            }
-        }
     }
 
     /// Emit this frame's textured billboards. Reads the validated, s-sorted `scenery.objects`, culls them
