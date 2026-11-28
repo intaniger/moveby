@@ -109,6 +109,23 @@ classDiagram
   TextLayer ..> Core : reads
 ```
 
+**What each class does.** The examples use the two test tracks, `home.bin` and `track.bin`, at a canvas
+shape of 16:9.
+
+| Class | Responsibility | Example |
+|---|---|---|
+| `Engine` | It is the only class here that JavaScript sees. It checks the track, builds the core and the layers, and sends each call to them. | `seek(100)` calls `Core::seek`, then `SceneryLayer::reconcile`. |
+| `Core` | It holds what all layers need: the route, the position and the time. It moves the position and finds the visible window. | The speed is 10 m/s. `update(0.5)` moves `position` from 0 m to 5 m. |
+| `Camera` | It changes a world point into a screen point. | The eye is at `(0, 2, 0)` and looks along +Z. `project((3.25, 0, 10))` gives `(0.049, −0.054, 0.027)`: `ndc_x`, `ndc_y`, `scale`. |
+| `TrackPoint` | It describes the road at one `s`: the centre, the heading, the width and the lane line style. | `home.bin`, `s = 100`: 3 lanes × 3.25 m / 2 gives `half_width` = 4.875 m. `edge(1.0)` gives the right edge, `(4.875, 0, 100)`. |
+| `RoadLayer` | It writes the road quads for each frame. It drops a quad when any corner is behind the camera. | `home.bin`, `s = 0`: the road is straight, so 1 quad covers 160 m. That is 48 floats. |
+| `FieldLayer` | It writes the ground beside the road. It uses the road's edge corners, so there is no gap. | `home.bin`, `s = 0`: 1 span on both sides gives 2 trapezoids, 40 floats. |
+| `SceneryLayer` | It writes one card for each visible object, far cards first. It also keeps the start time of each time animation. No other layer keeps animation state. | `home.bin`, `s = 0`: 15 of 16 cards, 300 floats. The layer drops the object at `s = 0`, because that object is at the camera. |
+| `TextLayer` | It places the glyphs of each label one time, at load. For each frame, it writes one quad for each visible glyph, already projected. | `track.bin`, `s = 0`: 1 label with 8 glyphs, 160 floats. `home.bin` has no `TextLayer`. |
+
+For all methods, see [3. The engine: structs and methods](03-engine-structs.md). For the projection math,
+see [9. From a point to a pixel](09-point-to-pixel.md).
+
 **What to look at.**
 
 - **One owner.** `Engine` holds everything. Nothing else holds a layer struct. So the borrow checker
@@ -226,4 +243,5 @@ classDiagram
   two methods, and the image setters have different names. `LayeredScene` knows each one by name.
 
 Sources: `engine.rs`, `core.rs`, `camera.rs`, `track.rs`, the four `*_layer.rs`, `contract.rs`,
-`scene.ts`, `passes/*.ts`, `errors.ts` at `878ceca`.
+`scene.ts`, `passes/*.ts`, `errors.ts` at `878ceca`. The example values come from scratch programs that load
+both fixtures at that commit.

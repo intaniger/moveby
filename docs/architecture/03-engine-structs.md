@@ -110,8 +110,8 @@ Real output, at `s = 0`, aspect 16:9:
 |---|---|---|
 | `RoadLayer` | 1 quad (48 floats); store 64 quads | 321 quads (15,408 floats); store 327 quads |
 | `FieldLayer` | 2 trapezoids (40 floats), one atlas bucket | 642 trapezoids (12,840 floats) |
-| `SceneryLayer` | 15 of 16 cards (300 floats) | 1 card (80 floats) |
-| `TextLayer` | absent | 2 glyph quads (160 floats), 1 label range |
+| `SceneryLayer` | 15 of 16 cards (300 floats) | 4 cards (80 floats) |
+| `TextLayer` | absent | 8 glyph quads (160 floats), 1 label range |
 
 Points to know about each struct:
 
