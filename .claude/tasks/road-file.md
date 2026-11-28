@@ -55,16 +55,16 @@ in the engine (segments), and a converter in Rust, compiled to WASM for the buil
   `end`, and no overlap error.
 - `lanes`: `count` 1–8 (default 2); `divider` `"dashed"`, `"solid"` or `"double"`; `color` `"#rrggbb"`;
   `dash` `[on, gap]`, default `[3, 9]`, dashed only. Width per lane is `LANE_WIDTH = 3.25` m
-  (`consts.rs:21`); a count change tapers over `LANE_TAPER_M = 30` m (`consts.rs:26`).
+  (`base/consts.rs:20`); a count change tapers over `LANE_TAPER_M = 30` m (`base/consts.rs:25`).
 
 **The engine's types today.**
 
 | road.json | engine | file |
 |---|---|---|
-| a segment | `TrackSegment { length, kind: Straight \| Arc { curvature }, slope, slope_rate }` | `track.rs:19-38` |
-| `gps` points | polyline text → `(lat, lng)` → local metres → `xz_to_segments` | `polyline.rs:86-143, 238` |
-| a lane entry | `LaneSpan { start, end, lane_count, divider_pattern, divider_color, dash_on, dash_gap }` | `contract.rs:108-122` |
-| an `along` entry | two `FieldSpan { start, end, side, sprite, cell_span, … }`, one per side | `contract.rs:80-99` |
+| a segment | `TrackSegment { length, kind: Straight \| Arc { curvature }, slope, slope_rate }` | `route/track.rs:19-39` |
+| `gps` points | polyline text → `(lat, lng)` → local metres → `xz_to_segments` | `route/polyline.rs:86-143, 238` |
+| a lane entry | `LaneSpan { start, end, lane_count, divider_pattern, divider_color, dash_on, dash_gap }` | `route/schema.rs:38-58` |
+| an `along` entry | two `FieldSpan { start, end, side, sprite, cell_span, … }`, one per side | `layers/field/schema.rs:51-73` |
 
 - The GPS path smooths the vertical profile so that the slope is C¹ and the net rise is kept
   (slope-ramp, "construction A"; `polyline.rs:180-202`).
@@ -210,7 +210,7 @@ captures go through a separate join tool, later (decision 45).
 ## Sub-tasks
 
 **ST1 — a `turn` and its arc.** `turn: 90`, `length: 157.08` → `κ = (π/2) / 157.08 = 0.0100000` (R =
-100 m). The heading grows by `κ·length = π/2`. A positive κ is a right turn (`track.rs:21`), so the road
+100 m). The heading grows by `κ·length = π/2`. A positive κ is a right turn (`route/track.rs:21`), so the road
 bends toward +X from a +Z start.
 
 ---
@@ -221,8 +221,8 @@ bends toward +X from a +Z start.
 |-------|-----------|
 | Decisions 5, 6, 11, 16 | `docs/engine-library/10-decisions.md` |
 | The approved shape | Quick Start Artifact `1GKLHpb2MbTAhM1k2bNZGk`, "Writing a road file" |
-| Segments and arcs | `packages/wasm-engine/src/track.rs:19-38` |
-| The GPS importer | `packages/wasm-engine/src/polyline.rs:86-143, 238` |
-| Lane and field spans | `packages/wasm-engine/src/contract.rs:80-122`; `consts.rs:21` |
+| Segments and arcs | `packages/wasm-engine/src/route/track.rs:19-39` |
+| The GPS importer | `packages/wasm-engine/src/route/polyline.rs:86-143, 238` |
+| Lane and field spans | `packages/wasm-engine/src/route/schema.rs:38-58` + `layers/field/schema.rs:51-73`; `base/consts.rs:20` |
 | Route as `C(s)`, lanes as samples | `.claude/ENGINE_FOUNDATIONS.md` §3, §4 |
 | The track sections | `.claude/tasks/lib-tagged-track.md` |

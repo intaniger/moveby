@@ -29,7 +29,7 @@ moveby (decision 54).
 ```
   SIDE VIEW                                        TOP VIEW
      eye ● = C(position) + (0, CAMERA_HEIGHT, 0)      z ▲   forward = T(position) = (sin θ, 0, cos θ)
-         │   CAMERA_HEIGHT = 2.0 (consts.rs:59)         │  ↗
+         │   CAMERA_HEIGHT = 2.0 (base/consts.rs:58)         │  ↗
    ──────●──────── road (it rides the hills)            │ ● eye on the centreline
        C(position)                                      └──────► x
 ```
@@ -198,6 +198,6 @@ pub fn at(point: &TrackPoint, x: f32, y: f32) -> Camera {
 | The camera | `packages/wasm-engine/src/camera.rs:43-61`; `engine.rs:749` |
 | The window, the horizon, the sky | `engine.rs:497, 544, 584-595` |
 | The integrator and the apps' calls | `engine.rs:385-425`; `EngineCanvas.svelte:624-626`; `Preview.tsx:251-253, 268` |
-| The tangent and right vectors | `packages/wasm-engine/src/track.rs:85-97` |
+| The tangent and right vectors | `packages/wasm-engine/src/route/track.rs:85-97` |
 | A similar offset | `.claude/tasks/camera-turn-in.md`; `_index.md` C9; `_library-extraction.md` LC3 |
 | Foundations | `.claude/ENGINE_FOUNDATIONS.md` §1, §2, §4, §9, §15 |

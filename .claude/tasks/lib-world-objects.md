@@ -47,7 +47,7 @@ checked against the code on 2026-11-27):
   (`engine.rs:1311`). The kept objects sort by `cz`, farthest first, because the pass blends
   (Foundations §13).
 - **Text** uses the same frame: each glyph line runs along `N(s)` and faces down the road
-  (`engine.rs:1603-1696`; `RoadLabel` at `contract.rs:886`).
+  (`layers/text.rs` `emit` at `:179`, `emit_label` at `:330`; `RoadLabel` at `layers/text/schema.rs:60`).
 
 **The sign of yaw today.** The card's facing after a yaw `y` is `−sin y · N(s) + cos y · T(s)`. At θ = 0
 and y = 90°, the card faces −X, to the left. So a positive object yaw turns **counter-clockwise** seen
@@ -66,7 +66,7 @@ together in one back-to-front order. §15: the cull is camera depth only, and it
 1. **An asset and a placed object** (decision 30) each have static data in the track and values each frame.
    - An asset: static, in the SCENERY section, its atlas cell and its cell span. Values, 2 `f32` each
      frame: `width, height`, in metres before `scale`. This is today's `Sprite`
-     (`contract.rs:147-156`), with `world_size` filled each frame.
+     (`layers/scenery/schema.rs:34-87`), with `world_size` filled each frame.
    - A placed object: static, in the SCENERY section, its asset and its rotation origin. Values, one
      record of 7 `f32` each frame: `x, y, z, yaw, pitch, roll, scale`. `y` is the foot of the card. Its size
      is its asset's `width` and `height` times `scale`, as today's emit joins an object to its sprite.
@@ -77,7 +77,7 @@ together in one back-to-front order. §15: the cull is camera depth only, and it
    its own yaw. Yaw is positive clockwise, seen from above (decision 34): at +90° the card faces +X.
    Today's rotation (`engine.rs:1375-1394`) turns a +90° card to −X: its facing is `(−sin ψ, 0, cos ψ)`.
    So the placed path passes `−yaw` into it. Pitch and roll turn the card exactly as today. The
-   road-frame path keeps its own sign and its bits. Note: the comment at `contract.rs:175` calls today's
+   road-frame path keeps its own sign and its bits. Note: the comment at `layers/scenery/schema.rs:53` calls today's
    yaw clockwise. The code turns it counter-clockwise. Trust the code.
 4. **One sort.** Road-frame objects and placed objects go into one list, sorted by `cz`, farthest first.
    So the blend order stays right when both kinds are on screen.
@@ -242,7 +242,7 @@ negates `yaw` once, before `emit_card`.
 | Decisions 18, 19, 20 | `docs/engine-library/10-decisions.md` |
 | Today's object frame | `docs/engine-library/technical/object-frame.md` |
 | Scenery emit | `packages/wasm-engine/src/engine.rs:1232-1420`; `resolve_prop` `:1493` |
-| Text emit | `packages/wasm-engine/src/engine.rs:1603-1696`; `RoadLabel` `contract.rs:886` |
-| `SceneryObject` fields | `packages/wasm-engine/src/contract.rs:164-201` |
+| Text emit | `packages/wasm-engine/src/layers/text.rs:179,330`; `RoadLabel` `layers/text/schema.rs:60` |
+| `SceneryObject` fields | `packages/wasm-engine/src/layers/scenery/schema.rs:34-87` |
 | Foundations | `.claude/ENGINE_FOUNDATIONS.md` §1, §2, §4, §13, §15 |
 | The split it builds on | `.claude/tasks/lib-core-and-layers.md` |

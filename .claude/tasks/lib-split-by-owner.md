@@ -13,7 +13,8 @@ three files that all layers share: `contract.rs`, `config_wire.rs` and `geometry
 those three files by owner. Every frame, every track byte, every error code and the JS surface stay the
 same. The cost is a large move of code. Tiger's answers widen 43 private items and several module
 declarations to `pub(crate)`. Tiger answered the six Open Questions on 2026-11-28
-("The six answers", below). The RFC is ready for T3.
+("The six answers", below), and ordered the build the same day — every phase on the test gate alone
+(the executive order; the comprehension questions are booked as D16+, "Deferred comprehension questions").
 
 ---
 
@@ -52,7 +53,7 @@ independent: no layer file names another layer's type (page 6, seam 1).
 | field | itself | `FieldSpan`, `Side`, rules E1–E6, FIELD section, the trapezoid mesh |
 | scenery | itself | `SceneryConfig`, rules O1–O11, SCENERY section |
 | text | itself | `TextConfig`, rules T1–T8, TEXT section, `layout` |
-| route | core, camera, the layers | `polyline.rs`, `track.rs`, the sample helpers, ROUTE section, lanes (OQ3: Route) |
+| route | core, camera, the layers | `polyline.rs`, `track.rs`, the sample helpers, the ROUTE section's read side + lanes (OQ3: Route). The ROUTE write side reads the envelope itself (`EngineConfig.polyline`/`elevation`), so it stays in the frame — a route-owned copy would import a TOP module and close a contract ↔ route cycle |
 | animation | scenery, text | `PropertyAnimation`, `Oscillation`, `ShapeBinding`, `anim_bad`, `spring.rs`, their codecs |
 | atlas | field, scenery | `AtlasGrid`, `grid_cell_uv` |
 | envelope | all | `EngineConfig`, `SectionTag`, `WireError`, `Reader`, `encode`, `decode` |
@@ -157,12 +158,14 @@ frame. So the imports have no cycle: the frame calls the owners, and the owners 
 
 ### What the split widens
 
-I measured this with a script on the code of `878ceca`. A hand count gives 41 to 44. The compiler gives
-the final number.
+A script measured the draft on the code of `878ceca`; its hand count gave 41 to 44. The build gave the
+final number: **47 items** widened to `pub(crate)` — 45 in the `config_wire` split, `anim_bad`, and
+`max_window_quads` (the two tables below name them; the deltas from the hand count are in the Phase 4
+build notes).
 
 | Where it comes from | Items that widen |
 |---|---|
-| `config_wire.rs`, codec next to its owner | 41 to `pub(crate)`: 10 primitives, 11 `Reader` methods, 1 `Reader` field, 7 shared animation codecs, 12 section functions |
+| `config_wire.rs`, codec next to its owner | 45 to `pub(crate)`: the `Reader` struct, its 14 methods and 2 fields, `Grain`, 8 write primitives, 7 shared animation codecs, 12 section functions |
 | `contract.rs` | 1: `anim_bad` (scenery and text) |
 | `geometry.rs` | 1: `max_window_quads` (road and field) |
 
@@ -305,16 +308,16 @@ both flavors.
 
 ### Functional
 
-- [ ] Each owner's types, rules, codec and helpers are with that owner.
-- [ ] `geometry.rs` does not exist. `contract.rs` holds `EngineConfig`. `config_wire.rs` holds the frame.
-- [ ] The import rule holds.
-- [ ] The JS surface, the track bytes and the error codes are unchanged.
+- [x] Each owner's types, rules, codec and helpers are with that owner.
+- [x] `geometry.rs` does not exist. `contract.rs` holds `EngineConfig`. `config_wire.rs` holds the frame.
+- [x] The import rule holds (Phase 5's greps; the one red they caught — `write_route` reading the envelope — is fixed in place, see the build record).
+- [x] The JS surface, the track bytes and the error codes are unchanged.
 
 ### Non-functional
 
-- [ ] No bless of a golden, after every phase.
-- [ ] The core `.wasm` size changes by less than 1 %.
-- [ ] No `dead_code` suppression.
+- [x] No bless of a golden, after every phase.
+- [x] The core `.wasm` size changes by less than 1 % (+0.074 % full, +0.097 % core).
+- [x] No `dead_code` suppression.
 
 ---
 
@@ -339,6 +342,30 @@ section, "The six answers".
 
 ---
 
+## Build record (the shared gate, base → final)
+
+Base recorded before the first edit (branch `rfc/lib-split-by-owner`, base `5150930` on `main`
+`0a860de`); tools: rustc **1.94.1** (the goldens' pin), wasm-pack 0.15.1, bun 1.3.10.
+
+| Gate | Base | Final (after Phase 5) |
+|---|---|---|
+| `cargo test` (studio) | 334 passed / 0 failed | 334 / 0 |
+| `cargo test --no-default-features` | 334 / 0 | 334 / 0 |
+| goldens (`baseline_test`) | 6/6, no bless | 6/6, no bless |
+| `cargo clippy --all-targets` | 10 warning lines | 10 (no new) |
+| `bun test` | 33 / 0 | 33 / 0 |
+| `test:wasm` (both flavors) | 55 / 0 | 55 / 0 |
+| `.d.ts` / `.js` | byte-identical | `.js` byte-identical; each `.d.ts` differs by exactly ONE line — `Engine::dash_anchor`'s doc now names `layers/road.rs` (the gate's allowed doc-comment exception; proven by rebuilding the base tree and diffing) |
+| core `.wasm` size | 271,850 B / 180,585 B | 272,050 B (+0.074 %) / 180,761 B (+0.097 %) |
+| move proof | 0 delta at base | 4 code lines: 3 `crate::` path strings + the corrected `half_width` comment; 45 visibility items + the 2 `Reader` fields — each one a row of "What the split widens" |
+| `tests/` | — | no change (45 path uses keep working through the root re-exports, OQ6 a) |
+
+**One gate caught a defect and it was fixed in place (the T5′ self-loop).** Phase 5's import-rule grep
+found `route/wire.rs` importing `contract::EngineConfig`: `write_route` reads the envelope's own
+fields, so a route-owned copy closes a contract ↔ route cycle (PRINCIPLES.md §4). The placement fix is
+move-only: `write_route` stays in the frame (`config_wire.rs`) beside `encode`; the ROUTE read side
+stays in `route/wire.rs`. No signature changed.
+
 ## Deferred comprehension questions (debt D)
 
 The executive order of 2026-11-28 defers the comprehension gate over every phase. Each question here is
@@ -350,6 +377,8 @@ asked at its phase boundary and stays until Tiger answers it at review (`approve
 - **D18 (Phase 3).** Which item does the `geometry.rs` split widen, and which two stores does it size?
 - **D19 (Phase 4).** Why do the owner codecs reach the `Reader` through `pub(crate)` methods, and where
   does the whole `impl Reader` stay?
+- **D20 (Phase 5).** Which ROUTE codec stayed in the frame, what does it read that no route-owned copy
+  could, and which two-module cycle does that placement avoid?
 
 ---
 
@@ -403,6 +432,6 @@ the struct and its whole `impl`, and `layers/field/` holds its other pieces.
 | The layer split that came before | `.claude/tasks/lib-core-and-layers.md` |
 | The later cleanup | `~/works/interactive-resume/.claude/tasks/resume-on-moveby.md`, Decision 7 |
 | The clearance rule | `.claude/tasks/_index.md` §4 (interactive-resume) |
-| The frame and the readers | `packages/wasm-engine/src/config_wire.rs`, `contract.rs`, `geometry.rs` |
+| The frame and the readers | `packages/wasm-engine/src/config_wire.rs` (frame), `base/wire.rs`, and the per-owner `wire.rs` files |
 | The error-code test | `packages/engine-binding/tests/errors.test.mts:22-30` |
 | Prove the surface after a move | `.claude/DO_AND_DONTS.md`, "After refactoring `#[wasm_bindgen]`-exported code" |
