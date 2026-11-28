@@ -21,7 +21,7 @@ const NOT_FROM_THE_ENGINE = [
 /// directly, and `expr`, the key a shape equation fails under (decode.rs).
 function engineCodes(): string[] {
   const folder = new URL('../../wasm-engine/src/', import.meta.url)
-  const source = readdirSync(folder)
+  const source = readdirSync(folder, { recursive: true })
     .filter((file) => file.endsWith('.rs'))
     .map((file) => readFileSync(new URL(file, folder), 'utf8'))
     .join('\n')

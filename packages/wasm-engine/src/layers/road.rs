@@ -2,12 +2,12 @@
 //! reused vertex store. Every track has a route, so this layer is always there. It reads the core and no
 //! other layer (lib-core-and-layers).
 
-use crate::consts::CULL_MIN_CZ;
+use crate::base::consts::CULL_MIN_CZ;
 use crate::core::Core;
 use crate::geometry::{cursor_advance, dash_anchor, max_window_floats, sample_between};
 use crate::macros::push_quad4;
-use crate::track::TrackPoint;
-use crate::vec::Vec3;
+use crate::route::track::TrackPoint;
+use crate::base::vec::Vec3;
 
 pub struct RoadLayer {
     /// Reused per-frame vertex scratch for the zero-copy upload (`fill_and_view`): sized once to

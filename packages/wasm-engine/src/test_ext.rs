@@ -6,20 +6,73 @@
 //! surface and DCE'd from the shipped `.wasm`. A `pub` trait (not `pub(crate)`): `tests/` are SEPARATE
 //! crates, so the API they reach must be crate-`pub`; the internals it calls stay `pub(crate)`.
 
-use crate::consts::{MOCK_SEGMENTS, SEGMENT_LENGTH};
+use crate::base::consts::SEGMENT_LENGTH;
 use crate::contract::{
     AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
     validate_field_atlas_cells,
 };
 use crate::core::Core;
-use crate::scenery_layer::SceneryLayer;
-use crate::text_layer::TextLayer;
-use crate::track::{
-    TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
-    split_segments_at, validate_lanes,
+use crate::layers::scenery::SceneryLayer;
+use crate::layers::text::TextLayer;
+use crate::route::track::{
+    SegmentKind, TrackPoint, TrackSegment, assign_lane_types, assign_lane_widths,
+    integrate_track, lane_breakpoints, split_segments_at, validate_lanes,
 };
 use crate::{Engine, FieldSpan};
 use wasm_bindgen::prelude::*;
+
+/// The hand-authored demo track driven by `Engine::demo()`. (The deployed page builds from a polyline
+/// instead — see `Engine::from_parts` / the `new(config)` constructor.) Kept as data, not inline in the constructor.
+pub const MOCK_SEGMENTS: [TrackSegment; 8] = [
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Straight,
+        slope: 0.0,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 30.0,
+        kind: SegmentKind::Arc { curvature: 0.05 },
+        slope: 0.2,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Straight,
+        slope: 0.06,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 30.0,
+        kind: SegmentKind::Arc { curvature: -0.05 },
+        slope: 0.2,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 100.0,
+        kind: SegmentKind::Straight,
+        slope: 0.08, // climb's slope EASES +8% → 0 by the crest (s=260), not a constant +8%…
+        slope_rate: -0.0008, // r = (0 − 0.08)/100 ⇒ slope reaches 0 exactly at the crest (rounded approach)
+    },
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Arc { curvature: -0.01 },
+        slope: 0.0, // descent STARTS at the crest's 0 slope (C¹ — no roof-peak crease) and…
+        slope_rate: -0.0016, // …eases 0 → −8% over 50 m: the down-slope of a smooth dome
+    },
+    TrackSegment {
+        length: 100.0,
+        kind: SegmentKind::Arc { curvature: -0.02 },
+        slope: 0.0,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 1000.0,
+        kind: SegmentKind::Straight,
+        slope: -0.02, // long gentle runout descent
+        slope_rate: 0.0,
+    },
+];
 
 /// The test-only Engine API (see the module doc). `use wasm_engine::EngineTestExt;` in a `tests/` file
 /// brings them all into scope; the `demo*` associated fns resolve as `Engine::demo()` only when imported.

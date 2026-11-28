@@ -5,14 +5,14 @@
 //! `impl Engine` is in engine.rs.
 
 use crate::camera::Camera;
-use crate::consts::{
+use crate::base::consts::{
     CULL_MAX_CZ, CULL_MIN_CZ, DASH_FULL_PERIOD, FIELD_FLOATS_PER_VERTEX, FIELD_MAX_LATERAL,
     FIELD_TILE_M, FLOATS_PER_VERTEX, NEAR_PLANE, VERTS_PER_QUAD_INDEXED, VIEW_DISTANCE,
 };
 use crate::contract::{AtlasGrid, GlyphRecord};
 use crate::macros::push_quad4;
-use crate::track::TrackPoint;
-use crate::vec::Vec3;
+use crate::route::track::TrackPoint;
+use crate::base::vec::Vec3;
 
 /// Largest whole number of FULL dash periods at or below `pos` (m). The fragment derives the dash phase
 /// from `s − dash_anchor`, and subtracting the anchor must NOT change `mod(s, DASH_FULL_PERIOD)` — so the

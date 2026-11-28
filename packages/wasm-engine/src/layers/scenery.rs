@@ -3,7 +3,7 @@
 //! the reused vertex store. A track with no scenery has no scenery layer. It reads the core and no other
 //! layer (lib-core-and-layers).
 
-use crate::consts::{
+use crate::base::consts::{
     CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
 use crate::contract::{
@@ -11,12 +11,12 @@ use crate::contract::{
     SceneryObject, ShapeVar, validate_scenery,
 };
 use crate::core::Core;
-use crate::expr::{eval_expr, span_over};
+use crate::base::expr::{eval_expr, span_over};
 use crate::geometry::grid_cell_uv;
 use crate::macros::push_quad4;
 use crate::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
-use crate::track::TrackPoint;
-use crate::vec::Vec3;
+use crate::route::track::TrackPoint;
+use crate::base::vec::Vec3;
 
 pub struct SceneryLayer {
     /// The validated, s-sorted scenery objects with their sprites and atlas grid (engine-scenery-objects.v1).

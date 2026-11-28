@@ -6,7 +6,7 @@
 //! test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
-use crate::consts::SEGMENT_LENGTH;
+use crate::base::consts::SEGMENT_LENGTH;
 use crate::contract::{
     AtlasGrid, FieldSpan, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
     validate_field_atlas_cells,
@@ -16,13 +16,13 @@ use crate::contract::{
 #[cfg(feature = "studio")]
 use crate::contract::EngineConfig;
 use crate::core::Core;
-use crate::field_layer::FieldLayer;
+use crate::layers::field::FieldLayer;
 use crate::macros::zero_copy_pass;
-use crate::polyline;
-use crate::road_layer::RoadLayer;
-use crate::scenery_layer::SceneryLayer;
-use crate::text_layer::TextLayer;
-use crate::track::{
+use crate::route::polyline;
+use crate::layers::road::RoadLayer;
+use crate::layers::scenery::SceneryLayer;
+use crate::layers::text::TextLayer;
+use crate::route::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
     split_segments_at, validate_lanes,
 };

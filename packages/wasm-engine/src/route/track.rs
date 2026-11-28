@@ -1,8 +1,8 @@
-use crate::consts::{
+use crate::base::consts::{
     DASH_GAP_LENGTH, DASH_ON_LENGTH, LANE_TAPER_M, LANE_WIDTH, RAMP_EPSILON, SEGMENT_LENGTH,
 };
 use crate::contract::{DividerPattern, LaneError, LaneSpan};
-use crate::vec::Vec3;
+use crate::base::vec::Vec3;
 
 // ── Track data model ──────────────────────────────────────────────────────────
 //
@@ -132,7 +132,7 @@ impl TrackPoint {
 /// When k ≈ 0 the divisor vanishes; use the straight-line limit instead
 /// (L'Hôpital: (cos θ0 − cos(θ0+ku))/k → u·sin θ0 as k→0).
 pub fn integrate_arc(x0: f32, z0: f32, theta0: f32, k: f32, u: f32) -> (f32, f32, f32) {
-    if k.abs() < crate::consts::STRAIGHT_CURVATURE_EPSILON {
+    if k.abs() < crate::base::consts::STRAIGHT_CURVATURE_EPSILON {
         // Straight line: T = (sin θ0, cos θ0), constant heading.
         (x0 + theta0.sin() * u, z0 + theta0.cos() * u, theta0)
     } else {

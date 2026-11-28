@@ -1,6 +1,6 @@
-use crate::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, CULL_MIN_CZ};
-use crate::track::TrackPoint;
-use crate::vec::Vec3;
+use crate::base::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, CULL_MIN_CZ};
+use crate::route::track::TrackPoint;
+use crate::base::vec::Vec3;
 
 /// Project inputs through `$cam.project(..)`; yields `Some((p1, p2, …))` if every
 /// projection succeeds, else `None`. The input list may be parenthesized or flat.

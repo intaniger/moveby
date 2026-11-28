@@ -1,4 +1,3 @@
-use crate::track::{SegmentKind, TrackSegment};
 
 // ── Simulation ────────────────────────────────────────────────────────────────
 
@@ -133,58 +132,6 @@ pub fn depth_ndc(scale: f32) -> f32 {
     (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - SCALE_FAR)).clamp(-1.0, 1.0)
 }
 
-/// The hand-authored demo track driven by `Engine::demo()`. (The deployed page builds from a polyline
-/// instead — see `Engine::from_parts` / the `new(config)` constructor.) Kept as data, not inline in the constructor.
-pub const MOCK_SEGMENTS: [TrackSegment; 8] = [
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Straight,
-        slope: 0.0,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 30.0,
-        kind: SegmentKind::Arc { curvature: 0.05 },
-        slope: 0.2,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Straight,
-        slope: 0.06,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 30.0,
-        kind: SegmentKind::Arc { curvature: -0.05 },
-        slope: 0.2,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 100.0,
-        kind: SegmentKind::Straight,
-        slope: 0.08, // climb's slope EASES +8% → 0 by the crest (s=260), not a constant +8%…
-        slope_rate: -0.0008, // r = (0 − 0.08)/100 ⇒ slope reaches 0 exactly at the crest (rounded approach)
-    },
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Arc { curvature: -0.01 },
-        slope: 0.0, // descent STARTS at the crest's 0 slope (C¹ — no roof-peak crease) and…
-        slope_rate: -0.0016, // …eases 0 → −8% over 50 m: the down-slope of a smooth dome
-    },
-    TrackSegment {
-        length: 100.0,
-        kind: SegmentKind::Arc { curvature: -0.02 },
-        slope: 0.0,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 1000.0,
-        kind: SegmentKind::Straight,
-        slope: -0.02, // long gentle runout descent
-        slope_rate: 0.0,
-    },
-];
 
 // ── Vertex layout ─────────────────────────────────────────────────────────────
 //

@@ -4,11 +4,11 @@
 //! reads the core and never another layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::consts::{
+use crate::base::consts::{
     CAMERA_DEPTH, NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SKY_PARALLAX_STRENGTH, VIEW_DISTANCE,
 };
 use crate::geometry::sample_between;
-use crate::track::TrackPoint;
+use crate::route::track::TrackPoint;
 
 pub struct Core {
     /// Arc-length s along the track (m from start). Equals world Z on a straight, diverges on curves.

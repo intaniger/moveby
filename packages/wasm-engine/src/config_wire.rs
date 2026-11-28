@@ -59,8 +59,8 @@ use crate::contract::{
     ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextPropKind, TextShape,
     Waveform,
 };
-use crate::expr::{self, ExprProgram, Instr, VarSpelling};
-use crate::varint::{read_svarint, read_uvarint, write_svarint, write_uvarint};
+use crate::base::expr::{self, ExprProgram, Instr, VarSpelling};
+use crate::base::varint::{read_svarint, read_uvarint, write_svarint, write_uvarint};
 // `wasm_bindgen` is reached ONLY by the studio-only `encode_config_bytes` export below; gate the import
 // with it so the lean `dist-core` flavor has no unused-import warning (engine-build-flavors RFC).
 #[cfg(feature = "studio")]

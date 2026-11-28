@@ -1,5 +1,5 @@
-use crate::track::{SegmentKind, TrackSegment};
-use crate::varint::zigzag;
+use crate::route::track::{SegmentKind, TrackSegment};
+use crate::base::varint::zigzag;
 
 const EARTH_RADIUS: f64 = 6_371_000.0;
 
@@ -206,7 +206,7 @@ pub fn xz_to_segments(pts: &[(f64, f64)], elevs: &[f32]) -> Vec<TrackSegment> {
             let slope_rate = ((tangents[i + 1] - tangents[i]) / lengths[i]) as f32;
             TrackSegment {
                 length: lengths[i] as f32,
-                kind: if kappa.abs() < crate::consts::STRAIGHT_CURVATURE_EPSILON as f64 {
+                kind: if kappa.abs() < crate::base::consts::STRAIGHT_CURVATURE_EPSILON as f64 {
                     SegmentKind::Straight
                 } else {
                     SegmentKind::Arc {

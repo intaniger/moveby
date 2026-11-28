@@ -44,9 +44,9 @@
 //   E1–E4 / O1–O5   field / scenery validation errors (see FieldError / SceneryError)
 //   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
 
+mod base;
 pub mod camera;
 pub mod config_wire;
-pub mod consts;
 pub mod contract;
 mod core;
 // The JS-object config decoder (js-sys `Reflect` walk) — the AUTHORING-only extraction path. Gated to the
@@ -57,23 +57,18 @@ mod core;
 #[cfg(feature = "studio")]
 mod decode;
 mod engine;
-pub mod expr;
-mod field_layer;
+mod layers;
 pub mod geometry;
 mod macros;
-pub mod polyline;
-mod road_layer;
-mod scenery_layer;
+mod route;
 mod spring;
 pub mod test_ext;
-mod text_layer;
-pub mod track;
-mod varint;
-pub mod vec;
 
 // Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
 // the split), and `Side` is the #[wasm_bindgen] JS enum.
 pub use config_wire::{WIRE_VERSION, WireError, decode as decode_config, encode as encode_config};
+pub use base::{consts, expr, vec}; // OQ6 (a): the five moved modules keep their tests/ paths
+pub use route::{polyline, track};
 pub use consts::{
     FIELD_FLOATS_PER_VERTEX, FLOATS_PER_VERTEX, SCENERY_FLOATS_PER_VERTEX, TEXT_FLOATS_PER_VERTEX,
     VERTS_PER_QUAD_INDEXED,

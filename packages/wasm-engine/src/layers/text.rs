@@ -3,7 +3,7 @@
 //! with no text has no text layer. It reads the core and no other layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::consts::{
+use crate::base::consts::{
     CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
 use crate::contract::{
@@ -11,11 +11,11 @@ use crate::contract::{
     TextPropKind, TextShape, validate_text,
 };
 use crate::core::Core;
-use crate::expr::{eval_expr, span_over};
+use crate::base::expr::{eval_expr, span_over};
 use crate::geometry::{GlyphQuad, layout};
 use crate::macros::push_quad4;
 use crate::spring::{chain_boundaries, eval_chain, s_reach};
-use crate::vec::Vec3;
+use crate::base::vec::Vec3;
 
 /// A label after construction-time layout (engine-text.v1 §1/§8): its road placement params + `u_color` +
 /// the optional §8 animation specs + the laid-out glyph quads.

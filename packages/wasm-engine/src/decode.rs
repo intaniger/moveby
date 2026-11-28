@@ -9,7 +9,7 @@
 //! (the WASM-seam rule); the JS binding may prefix it. The config is build-time-baked + machine-generated,
 //! so a structural error is an adapter bug, not untrusted runtime input ([[feedback-build-time-input-not-untrusted]]).
 
-use crate::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
+use crate::base::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
 use crate::contract::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
     KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropertyAnimation, RoadLabel,

@@ -3,14 +3,14 @@
 //! spans has no field layer. It reads the core and no other layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::consts::FIELD_FLOATS_PER_VERTEX;
+use crate::base::consts::FIELD_FLOATS_PER_VERTEX;
 use crate::contract::{AtlasGrid, FieldSpan};
 use crate::core::Core;
 use crate::geometry::{
     cursor_advance, emit_field_trapezoid, field_tile_anchor, grid_cell_uv, max_field_floats,
     sample_between, span_strip_range,
 };
-use crate::track::TrackPoint;
+use crate::route::track::TrackPoint;
 
 pub struct FieldLayer {
     /// The textured-ground field spans (engine-scenery-field.v1), validated + sorted by `start` at

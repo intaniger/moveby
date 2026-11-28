@@ -7,7 +7,7 @@
 //! export; the rest are plain Rust, reached by `tests/` (`pub`) or the constructor/decoder.
 //! engine-scenery-field.v1 §3.2/§5 + engine-scenery-objects.v1 §4/§5.
 
-use crate::expr::{self, ExprProgram, VarSpelling};
+use crate::base::expr::{self, ExprProgram, VarSpelling};
 use wasm_bindgen::prelude::*;
 
 /// Which side(s) of the road a field span covers, in driving direction. `#[wasm_bindgen]` exports
