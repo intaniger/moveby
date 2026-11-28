@@ -15,7 +15,7 @@ vertices for one frame. The values below come from `tests/fixtures/home.bin` and
   split across a core and up to four layers.
 - **A comparison.** A hotel front desk. A guest talks to one desk, and the desk calls the right room.
 - **Holds.** `core: Core`, `road: RoadLayer`, `field: Option<FieldLayer>`, `scenery:
-  Option<SceneryLayer>`, `text: Option<TextLayer>` (`engine.rs:31-50`). The fields are
+  Option<SceneryLayer>`, `text: Option<TextLayer>` ([`engine.rs:31-50`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L31-L50)). The fields are
   `#[wasm_bindgen(skip)] pub`: JS cannot see them, but `tests/` can.
 
 The 29 JS methods, by job:
@@ -32,10 +32,30 @@ The 29 JS methods, by job:
 | Emit, one layer | `fill_and_view()`, `fill_field_and_view()`, `fill_scenery_and_view()`, `fill_text_and_view()` | home at `s = 0`: views of 48 · 40 · 300 · 0 floats |
 | Draw ranges | `field_draw_ranges()`, `field_atlas_draw_ranges()`, `text_draw_ranges()` | home at `s = 0`, atlas ranges: `[0.00098, 0.00098, 0.49902, 0.49902, 0, 8]` |
 
-- **`from_parts`** (Rust only, `engine.rs:371-431`) is the one build path. Both constructors call it.
+`layers()` answers from the engine's own state, not from the file. A track built from a JS object answers the same way. From [`engine.rs:175-189`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L175-L189):
+
+```rust
+pub fn layers(&self) -> Vec<u8> {
+    let optional = [
+        (SectionTag::Lanes, self.road.declares_lanes),
+        (SectionTag::Field, self.field.is_some()),
+        (SectionTag::Scenery, self.scenery.is_some()),
+        (SectionTag::Text, self.text.is_some()),
+    ];
+    let declared = optional
+        .into_iter()
+        .filter_map(|(tag, declared)| declared.then_some(tag));
+    std::iter::once(SectionTag::Route)
+        .chain(declared)
+        .map(|tag| tag as u8)
+        .collect()
+}
+```
+
+- **`from_parts`** (Rust only, [`engine.rs:371-431`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L371-L431)) is the one build path. Both constructors call it.
   It runs every check in a fixed order and returns only a whole engine.
 - **The store methods are generated.** `zero_copy_pass!` writes the size, fill and refill methods of
-  each layer (`engine.rs:52-94`). An absent layer gives size 0 and an empty view.
+  each layer ([`engine.rs:52-94`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L52-L94)). An absent layer gives size 0 and an empty view.
 - **Limit.** Each layer adds methods to this one struct. [12. How to add a layer](12-adding-a-layer.md)
   counts them.
 
@@ -96,16 +116,16 @@ Real output, at `s = 0`, aspect 16:9:
 Points to know about each struct:
 
 - **`RoadLayer`.** It is the only layer struct that every engine has, because every track has a route.
-  It drops a whole quad when any corner has `cz < 0.0001` (`road_layer.rs:119-125`). The shader cannot
+  It drops a whole quad when any corner has `cz < 0.0001` ([`road_layer.rs:119-125`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/road_layer.rs#L119-L125)). The shader cannot
   do this: one vertex does not see its quad's other corners.
 - **`FieldLayer`.** It reuses the road's window and the road's own edge corners, so the ground meets the
   road with no gap. It writes "file" spans first, grouped by `texture_id`, then one bucket for each
-  atlas-cell span (`field_layer.rs:107-162`). A track file can carry only atlas-cell spans.
+  atlas-cell span ([`field_layer.rs:107-162`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/field_layer.rs#L107-L162)). A track file can carry only atlas-cell spans.
 - **`SceneryLayer`.** It is the only layer with state that changes between frames: `triggers`, the arm
   time of each time-driven spring. `Engine::update` calls `arm`, and `Engine::seek` calls `reconcile`
-  (`engine.rs:200-226`). Its emit sorts cards by `cz`, far first, so the alpha blend comes out right.
+  ([`engine.rs:200-226`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L200-L226)). Its emit sorts cards by `cz`, far first, so the alpha blend comes out right.
 - **`TextLayer`.** It lays out each label's glyphs once, at load. It is the only layer that projects on
-  the CPU: its records hold `ndc_x, ndc_y, scale`, not world corners (`text_layer.rs:368-390`).
+  the CPU: its records hold `ndc_x, ndc_y, scale`, not world corners ([`text_layer.rs:368-390`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/text_layer.rs#L368-L390)).
 
 Sources: the files named; values from a scratch program that loads both fixtures at `878ceca` and calls
 the methods above.

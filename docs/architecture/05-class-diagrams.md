@@ -113,7 +113,7 @@ classDiagram
 
 - **One owner.** `Engine` holds everything. Nothing else holds a layer struct. So the borrow checker
   sees one tree, and `emit` can take `&Core` while the macro moves the layer's `vbuf` out and back
-  (`macros.rs:38-43`).
+  ([`macros.rs:38-43`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/macros.rs#L38-L43)).
 - **No arrow between two layers.** That is the rule of `lib-core-and-layers`.
 - **`Camera` has no owner.** `Core::camera_at` makes a new one each time a layer asks for it. It is
   two `Vec3` and one `f32` (7 floats) on the stack, so this costs almost nothing.
@@ -221,7 +221,7 @@ classDiagram
 
 - **The JS `Engine` is the seam.** Every arrow from a pass ends at the same wasm-bindgen class. No pass
   sees a Rust type.
-- **Every pass is "0..1".** `createScene` builds only the listed ones (`scene.ts:166-189`).
+- **Every pass is "0..1".** `createScene` builds only the listed ones ([`scene.ts:166-189`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L166-L189)).
 - **The passes do not share an interface.** `SkyPass.draw` takes four arguments, `BackdropPass` has
   two methods, and the image setters have different names. `LayeredScene` knows each one by name.
 

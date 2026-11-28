@@ -15,7 +15,7 @@ the images. Then three stages run: **load** once, **compose** once, and **frame*
 | `packages/wasm-engine` | Rust | a `.wasm` file plus wasm-bindgen glue (`dist/`, `dist-core/`) | the track file codec, the checks, the route, the camera, every layer's vertex emit |
 | `packages/engine-binding` | TypeScript + GLSL | TS source (`./scene`, `./client`) | `createScene`, one pass for each layer, the shaders, the error messages |
 
-The binding imports only the engine's **type** (`import type { Engine }`, `scene.ts:9`). The page loads
+The binding imports only the engine's **type** (`import type { Engine }`, [`scene.ts:9`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L9)). The page loads
 the `.wasm` and gives the engine object to `createScene`.
 
 **Two flavors.** One crate builds two `.wasm` files (`Cargo.toml` `[features]`). `dist/` (the default
@@ -36,9 +36,9 @@ frames on both. Sizes at `878ceca`: `dist-core` 146,723 B, `dist` 230,680 B.
 | Movement | `seek(metres)`, or `update(dt)` with `set_velocity` and `set_paused` | the engine | each frame, before `draw()` |
 
 The engine owns the movement state: `position`, `time`, `velocity` and `paused` live in `Core`
-(`core.rs:13-36`). `update(dt)` adds `velocity·dt` to `position` and `dt` to `time`, except when paused
-(`core.rs:86-89`, `engine.rs:200-208`). The default velocity is 10 m/s (`engine.rs:407`). `scene.draw()`
-never moves the engine. A test checks this (`scene-gl.test.mts:137`).
+([`core.rs:13-36`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/core.rs#L13-L36)). `update(dt)` adds `velocity·dt` to `position` and `dt` to `time`, except when paused
+([`core.rs:86-89`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/core.rs#L86-L89), [`engine.rs:200-208`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L200-L208)). The default velocity is 10 m/s ([`engine.rs:407`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L407)). `scene.draw()`
+never moves the engine. A test checks this ([`scene-gl.test.mts:137`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/tests/scene-gl.test.mts#L137)).
 
 ## Stage 1: load
 
@@ -62,7 +62,7 @@ sequenceDiagram
 ```
 
 Every check runs before the engine exists. A fault throws an `Error` whose message is a code, and no
-engine is made (`engine.rs:371-431`). The stores get their final size here, so no frame allocates
+engine is made ([`engine.rs:371-431`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L371-L431)). The stores get their final size here, so no frame allocates
 them again.
 
 ## Stage 2: compose
@@ -88,7 +88,7 @@ sequenceDiagram
   S-->>Page: Scene
 ```
 
-The list checks run before `getContext` (`scene.ts:241-249`), so a rejected list leaves no GL state.
+The list checks run before `getContext` ([`scene.ts:241-249`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L241-L249)), so a rejected list leaves no GL state.
 The two capacity checks (`SCENERY_CAPACITY`, `TEXT_CAPACITY`) run later, inside the pass constructors.
 See [10. Errors](10-errors.md).
 
@@ -113,9 +113,29 @@ sequenceDiagram
   end
 ```
 
-The order is the library's, not the page's (`scene.ts:224-231`). The road and the field are opaque and
+The order is the library's, not the page's ([`scene.ts:224-231`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L224-L231)). The road and the field are opaque and
 write depth. The backdrop then paints the sky colour above the horizon row, colour only, so depth
 survives. The sky, scenery and text blend, so they come last and read that depth.
+
+The clear and the draw order, from [`scene.ts:217-231`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L217-L231):
+
+```ts
+if (this.backdrop) this.backdrop.clearToGround();
+else gl.clear(gl.DEPTH_BUFFER_BIT);
+
+// Keep the nearest fragment of each pixel. LEQUAL, not LESS: text may sit at a billboard's depth.
+gl.enable(gl.DEPTH_TEST);
+gl.depthFunc(gl.LEQUAL);
+
+// THE ORDER is a correctness rule, and it is the library's, not the page's. Road and field are opaque
+// and write depth. Scenery and text blend, so they need that depth and must come after the sky.
+this.road?.draw();
+this.field?.draw();
+this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height);
+this.sky?.draw(engine, horizonRow, canvas.width, canvas.height);
+this.scenery?.draw();
+this.text?.draw();
+```
 
 ## How the modules work together
 
@@ -147,10 +167,10 @@ flowchart TB
 - **The JS side calls only `Engine` methods.** No pass sees a Rust struct. Each pass holds the engine
   and calls the methods of its own layer: `fill_field_and_view`, `field_draw_ranges` and so on.
 - **The `Engine` struct is a façade.** It holds one `Core` and one struct for each layer
-  (`engine.rs:31-50`). Each `#[wasm_bindgen]` method forwards to the core or to one layer.
+  ([`engine.rs:31-50`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L31-L50)). Each `#[wasm_bindgen]` method forwards to the core or to one layer.
 - **A layer reads the core and never another layer.** No layer file names another layer struct in code;
   the only mentions are in comments.
-- **The draw order lives in one place:** `LayeredScene::draw` (`scene.ts:191-232`).
+- **The draw order lives in one place:** `LayeredScene::draw` ([`scene.ts:191-232`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L191-L232)).
 
 ## The data at each seam
 

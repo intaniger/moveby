@@ -7,7 +7,7 @@
 The camera sits 2 m above the road centre at `s = position` and looks along the road. A world point
 becomes a screen point in five steps: subtract the eye, measure the point along the camera's three
 axes, divide by the depth, correct for the canvas shape, and map the depth. The math is
-`Camera::project` (`camera.rs:108-123`). The same lines are copied into three vertex shaders. All the
+`Camera::project` ([`camera.rs:108-123`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/camera.rs#L108-L123)). The same lines are copied into three vertex shaders. All the
 numbers below come from a script that uses the engine's constants.
 
 ## The camera
@@ -23,7 +23,7 @@ numbers below come from a script that uses the engine's constants.
        └─ cz ─┘ (distance along forward)        eye  ● ─────────► right (forward.z, 0, −forward.x)
 ```
 
-- **Eye.** `Camera::at`: the road centre plus `CAMERA_HEIGHT` = 2 m (`camera.rs:47-64`). On `track.bin`
+- **Eye.** `Camera::at`: the road centre plus `CAMERA_HEIGHT` = 2 m ([`camera.rs:47-64`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/camera.rs#L47-L64)). On `track.bin`
   at `s = 100`, `camera_basis()` gives the eye `(−0.188, 3.202, 99.9998)`: the road is 1.20 m high
   there.
 - **Forward.** The road's heading, always flat (`y = 0`). So `cz` does not change with height, and a hill
@@ -50,9 +50,30 @@ The canvas is 1,600 × 900 (aspect 1.7778).
 
 The point is a little right of the centre (800) and a little below the middle row (450).
 
+The same five steps in Rust, from [`camera.rs:108-123`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/camera.rs#L108-L123):
+
+```rust
+pub fn project(&self, world: Vec3) -> Option<(f32, f32, f32)> {
+    let ray = world.sub(self.pos);
+    let cx = ray.dot(self.right());
+    let cy = ray.y; // = dot(ray, world-up (0,1,0)); up is a constant, not stored
+    let cz = ray.dot(self.forward);
+    // Cull only geometry at or behind the camera. A small positive cz (very close) gives a large
+    // scale, but the GPU clips anything outside NDC [-1,1], so large-scale vertices are safe.
+    if cz < CULL_MIN_CZ {
+        return None;
+    }
+    let scale = CAMERA_DEPTH / cz;
+    // Aspect term: ndc_x shrinks by aspect (canvasW/canvasH) so a landscape viewport doesn't stretch
+    // the scene horizontally. ndc_y and the depth `scale` are aspect-independent; aspect=1.0 ⇒ no-op
+    // (byte-identical baseline). Foundations §1 (NDC→screen) / §2 (the focal's aspect complement).
+    Some((scale * cx / self.aspect, scale * cy, scale))
+}
+```
+
 `w` stays 1 in every vertex shader. So the GPU does no divide of its own, and the shaders send `u·scale`
 and `v·scale`. The fragment shader divides them by `scale` again, which gives perspective-correct
-texture coordinates (`lib.rs:31-34`).
+texture coordinates ([`lib.rs:31-34`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/lib.rs#L31-L34)).
 
 ## What the constants mean
 
@@ -65,11 +86,11 @@ texture coordinates (`lib.rs:31-34`).
 | `CULL_MIN_CZ` | 0.0001 m | Behind this depth a vertex is "behind the camera" |
 | `CULL_MAX_CZ` | 160.25 m | No object is drawn farther than this |
 
-The comment at `consts.rs:100-105` says "FOV = 75°". The math gives 75° from the centre to the edge.
+The comment at [`consts.rs:100-105`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L100-L105) says "FOV = 75°". The math gives 75° from the centre to the edge.
 See [13. Known gaps](13-known-gaps.md).
 
 **The bottom of the screen.** `ndc_y = −1` where `cz = 2 × 0.267949 = 0.536 m`. The road starts at
-0.25 m, below the screen, so the bottom row always shows road (`consts.rs:71-76`).
+0.25 m, below the screen, so the bottom row always shows road ([`consts.rs:71-76`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L71-L76)).
 
 ## The depth map
 
@@ -81,14 +102,14 @@ See [13. Known gaps](13-known-gaps.md).
 ```
 
 `depth_ndc(scale) = −1 + 2·(SCALE_NEAR − scale)/(SCALE_NEAR − SCALE_FAR)`, clamped to `[−1, 1]`
-(`consts.rs:132-134`). It is linear in `scale`, and `scale` is linear across a triangle on the screen,
+([`consts.rs:132-134`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L132-L134)). It is linear in `scale`, and `scale` is linear across a triangle on the screen,
 so the depth is exact at every pixel. Three quarters of the depth range (−1 to 0.502) cover the first
 metre, so most of the depth precision is near the camera.
 
 ## The horizon row
 
 `horizon_ndc_y()` is the highest `ndc_y` of the road's centre and edges that is on the screen
-(`|ndc_x| ≤ 1`), over the samples around the visible window (`core.rs:178-212`).
+(`|ndc_x| ≤ 1`), over the samples around the visible window ([`core.rs:178-212`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/core.rs#L178-L212)).
 
 ```text
 home.bin, s = 0:  the sample at s = 2,635 m is the first one past the window
@@ -96,7 +117,7 @@ home.bin, s = 0:  the sample at s = 2,635 m is the first one past the window
 canvas 900 rows:  horizonRow = round((−0.000203 + 1) / 2 × 900) = 450   (rows from the bottom)
 ```
 
-`scene.ts:207-210` computes this row. The backdrop paints the sky colour above it, and the sky pass
+[`scene.ts:207-210`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L207-L210) computes this row. The backdrop paints the sky colour above it, and the sky pass
 draws the clouds there.
 
 ## Where each part of the math runs
@@ -112,7 +133,7 @@ draws the clouds there.
 | Project text vertices | Rust, `projects!` in `emit_label` | `cz < 0.0001` |
 
 The CPU decides about whole quads, because one GLSL vertex cannot see the other three corners of its quad
-(`road_layer.rs:49-59`).
+([`road_layer.rs:49-59`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/road_layer.rs#L49-L59)).
 
 Sources: `camera.rs`, `consts.rs`, `core.rs`, the vertex shaders; a script that uses those constants
 (`CAMERA_DEPTH = 1/3.732051`); `horizon_ndc_y()` and `camera_basis()` from a scratch program that loads

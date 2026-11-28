@@ -14,7 +14,7 @@ and a sentence. A few low-level GL faults throw a plain `Error` with no code.
 | Shape | Thrown by | `message` | `code` | Example |
 |---|---|---|---|---|
 | `Error`, message = code | the engine (`JsError::new(code)`) | `"LANE_COUNT"` | none | a lane span with 9 lanes |
-| `Error`, message = a JS key | the studio flavor's object reader (`decode.rs:24-26`) | `"laneCount"` | none | a lane span with no `laneCount` |
+| `Error`, message = a JS key | the studio flavor's object reader ([`decode.rs:24-26`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/decode.rs#L24-L26)) | `"laneCount"` | none | a lane span with no `laneCount` |
 | `MovebyError` | the binding's checks | a sentence and a detail | `"LAYER_UNLISTED"` | a track with text, and no `text()` in the list |
 | plain `Error` | GL helpers in `utils.ts` and the passes | the GL log, or a short text | none | a shader that does not compile |
 
@@ -45,19 +45,19 @@ flowchart LR
 | Load | the field spans (E1–E4), then the field atlas (E5–E6) | `FIELD_RANGE`, `FIELD_END`, `FIELD_OVERLAP`; `FIELD_ATLAS_CELL`, `FIELD_ATLAS_DIMS` | `contract.rs` | no engine |
 | Load | the scenery (O1–O11) | `SCENERY_ATLAS` … `SCENERY_ORIGIN` | `validate_scenery` | no engine |
 | Load | the text (T1–T8) | `TEXT_FONT` … `TEXT_SHAPE` | `validate_text` | no engine |
-| Compose | the layer list | `LAYER_DUPLICATE`, `LAYER_UNLISTED`, `LAYER_MISSING` | `scene.ts:99-129` | no GL context asked for |
-| Compose | the images | `FIELD_IMAGE_MISSING`, `SCENERY_IMAGE_MISSING`, `TEXT_IMAGE_MISSING` | `scene.ts:136-147` | no GL context asked for |
-| Compose | WebGL | `WEBGL_UNSUPPORTED` | `scene.ts:249-250` | no scene |
-| Compose | the index cap (16,383 quads) | `SCENERY_CAPACITY`, `TEXT_CAPACITY` | the pass constructors, `utils.ts:33-40` | the context exists. The passes built before it keep their GL objects |
-| Compose | a shader, a texture | plain `Error` | `utils.ts:86-90`, `:104`, `:128-130` | as above |
-| Frame | a field tile or the field atlas is not there | `FIELD_IMAGE_MISSING` | `field.ts:289`, `:302` | the road of this frame is drawn. The rest is not |
+| Compose | the layer list | `LAYER_DUPLICATE`, `LAYER_UNLISTED`, `LAYER_MISSING` | [`scene.ts:99-129`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L99-L129) | no GL context asked for |
+| Compose | the images | `FIELD_IMAGE_MISSING`, `SCENERY_IMAGE_MISSING`, `TEXT_IMAGE_MISSING` | [`scene.ts:136-147`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L136-L147) | no GL context asked for |
+| Compose | WebGL | `WEBGL_UNSUPPORTED` | [`scene.ts:249-250`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L249-L250) | no scene |
+| Compose | the index cap (16,383 quads) | `SCENERY_CAPACITY`, `TEXT_CAPACITY` | the pass constructors, [`utils.ts:33-40`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L33-L40) | the context exists. The passes built before it keep their GL objects |
+| Compose | a shader, a texture | plain `Error` | [`utils.ts:86-90`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L86-L90), [`:104`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L104), [`:128-130`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L128-L130) | as above |
+| Frame | a field tile or the field atlas is not there | `FIELD_IMAGE_MISSING` | [`field.ts:289`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/field.ts#L289), [`:302`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/field.ts#L302) | the road of this frame is drawn. The rest is not |
 
 **The order at load decides the code.** A config with two faults reports the first one, in the order of
 the table: `ELEV_MISMATCH`, `LANE_*`, `TRACK_EMPTY`, `FIELD_RANGE`/`END`/`OVERLAP`, `SCENERY_*`,
-`TEXT_*`, `FIELD_ATLAS_*` (`engine.rs:380-425`). For example, a route with fewer than 2 points and one
+`TEXT_*`, `FIELD_ATLAS_*` ([`engine.rs:380-425`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L380-L425)). For example, a route with fewer than 2 points and one
 lane span reports `LANE_BOUNDS`, not `TRACK_EMPTY`: the lanes are checked against a route of length 0.
 
-**"Before the canvas" holds for the list checks only.** `scene.ts:72` says that all checks run before
+**"Before the canvas" holds for the list checks only.** [`scene.ts:72`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L72) says that all checks run before
 the canvas is touched. That is true for the list and the images. The capacity checks run after
 `getContext`, inside the pass constructors.
 
@@ -97,7 +97,7 @@ try {
 | `SCENERY_ERRORS` | `passes/scenery.ts` | 13 |
 | `TEXT_ERRORS` | `passes/text.ts` | 11 |
 
-`ERROR_MESSAGES` joins the six tables (`scene.ts:84-91`). `SCENE_VALUE` is in two tables, so it has 50
+`ERROR_MESSAGES` joins the six tables ([`scene.ts:84-91`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L84-L91)). `SCENE_VALUE` is in two tables, so it has 50
 codes. Two examples:
 
 | Code | Sentence |
@@ -111,8 +111,8 @@ sentence, or two, and when a table holds a code that nothing raises.
 ## No panic in a release build
 
 The per-frame code skips a bad value instead of a panic (for example, a sprite lookup that misses does
-`continue`, `scenery_layer.rs:414-419`). `debug_assert!` checks run only in debug builds. Two inputs
+`continue`, [`scenery_layer.rs:414-419`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/scenery_layer.rs#L414-L419)). `debug_assert!` checks run only in debug builds. Two inputs
 from a hostile track file can still panic a **debug** build. See [13. Known gaps](13-known-gaps.md).
 
-Sources: `engine.rs:371-431`, `config_wire.rs:120-169`, `contract.rs`, `track.rs:459-508`,
+Sources: [`engine.rs:371-431`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L371-L431), [`config_wire.rs:120-169`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L120-L169), `contract.rs`, [`track.rs:459-508`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/track.rs#L459-L508),
 `decode.rs`, `scene.ts`, `utils.ts`, `passes/*.ts`, `tests/errors.test.mts` at `878ceca`.

@@ -37,7 +37,7 @@ calls it, and its limit. The structs (`Engine`, `Core`, `Camera` and the four la
                        fields: [1 span], fields_atlas: Some(2×2), scenery: Some(16 objects), text: None }
   ```
   `encode(&EngineConfig)` is the inverse. Only the studio flavor exports it (`encode_config_bytes`).
-- **Who calls it.** `Engine::from_config_bytes` (`engine.rs:159-170`).
+- **Who calls it.** `Engine::from_config_bytes` ([`engine.rs:159-170`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L159-L170)).
 - **Limit.** A file cut exactly between two sections is still a legal file, with fewer layers. The
   numbers are lossy but bounded: a metre value keeps 1 cm. Details: [7. The track file](07-track-file.md).
 
@@ -53,7 +53,7 @@ calls it, and its limit. The structs (`Engine`, `Core`, `Camera` and the four la
         key is missing
   ```
 - **Who calls it.** `Engine::new` and `encode_config_bytes`. Both exist only with the `studio` feature
-  (`lib.rs:57-58`).
+  ([`lib.rs:57-58`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/lib.rs#L57-L58)).
 - **Limit.** An error message is the failing **key**, not a code from the message tables.
 
 ### `varint.rs` — the number codec (72 lines)
@@ -66,8 +66,9 @@ calls it, and its limit. The structs (`Engine`, `Core`, `Camera` and the four la
   fn:   read_svarint → 265000, then ÷ 100 (the metre grain, config_wire.rs:104)
   out:  2650.0 m
   ```
+  Source of the grain: [`config_wire.rs:104`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L104).
 - **Who calls it.** `config_wire.rs`. `polyline.rs` uses only its `zigzag` step.
-- **Limit.** `read_uvarint` reads at most 5 bytes, then fails with `None` (`varint.rs:44-58`).
+- **Limit.** `read_uvarint` reads at most 5 bytes, then fails with `None` ([`varint.rs:44-58`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/varint.rs#L44-L58)).
 
 ### `contract.rs` — the schema and the rules (1,299 lines)
 
@@ -98,9 +99,9 @@ calls it, and its limit. The structs (`Engine`, `Core`, `Camera` and the four la
   out:  [TrackSegment { length: 2699.17 m, kind: Straight, slope: 0 }]
   ```
   The two points are (13.70499, 100.76840) and (13.68147, 100.76222).
-- **Who calls it.** `Engine::from_parts` (`engine.rs:380`).
+- **Who calls it.** `Engine::from_parts` ([`engine.rs:380`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L380)).
 - **Limit.** `read_varint` has no cap on its shift. The comment says that its input is baked at build
-  time (`polyline.rs:14-17`), but the route now comes from the track file. See [13](13-known-gaps.md).
+  time ([`polyline.rs:14-17`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/polyline.rs#L14-L17)), but the route now comes from the track file. See [13](13-known-gaps.md).
 
 ### `track.rs` — segments to the sample table (537 lines)
 
@@ -131,7 +132,7 @@ calls it, and its limit. The structs (`Engine`, `Core`, `Camera` and the four la
 only the field, and `layout` and `GlyphQuad` serve only text. They sit outside those layers' files.
 
 **`expr.rs` limit.** A program has caps: 8,192 characters, 2,048 tokens, 4,096 instructions and a stack
-of 16 (`expr.rs:47-54`). The wire reader proves the stack depth again for a program that comes in a
+of 16 ([`expr.rs:47-54`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/expr.rs#L47-L54)). The wire reader proves the stack depth again for a program that comes in a
 track file (`validate_program`).
 
 ## Glue

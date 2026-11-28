@@ -35,7 +35,7 @@ No gate draws a real pixel.
 
 ### The baseline gate
 
-The gate's script, for each track and each aspect, on a fresh engine (`baseline_test.rs:8-14`):
+The gate's script, for each track and each aspect, on a fresh engine ([`baseline_test.rs:8-14`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/tests/baseline_test.rs#L8-L14)):
 
 ```text
 Forward   s = 0, 5, 10, …, track_length
@@ -52,7 +52,7 @@ One golden line per frame. `home.bin` at frame 0 (`tests/fixtures/baseline/home.
 
 `road=49` is 49 values: one quad of 48 floats, plus `dash_anchor()`. The digest after the colon covers
 the bits. **Only an RFC that changes the output by design may rewrite a golden**
-(`BASELINE_BLESS=1`, `baseline_test.rs:20-25`). The goldens were recorded on macOS arm64 with rustc
+(`BASELINE_BLESS=1`, [`baseline_test.rs:20-25`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/tests/baseline_test.rs#L20-L25)). The goldens were recorded on macOS arm64 with rustc
 1.94. `sin`, `cos` and `exp` come from the platform, so another platform can differ with no engine
 change.
 
@@ -62,7 +62,7 @@ change.
 recorded from the old `SceneRenderer` before that class was removed. `createScene` must make the same
 calls, with the list in any order. The spy names each GL object by what it is (its shader files, its
 first data, its image), so two builds that make objects in a different order still give the same lines
-(`recording-gl.mts:1-9`). The only calls taken out before the comparison are the new
+([`recording-gl.mts:1-9`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/tests/recording-gl.mts#L1-L9)). The only calls taken out before the comparison are the new
 `disableVertexAttribArray` calls.
 
 ### The message guard

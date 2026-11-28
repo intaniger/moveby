@@ -49,11 +49,30 @@ hold every error message, because the `.wasm` carries codes only.
 | `createScene` | the three checks, then `getContext("webgl", { alpha: false })`, then `new LayeredScene` |
 | `LayeredScene.draw()` | resize the canvas, `set_aspect`, `viewport`, the horizon row, clear, then the passes in order |
 
+The listed ⇔ declared check. The first loop gives `LAYER_UNLISTED`, and the second loop gives `LAYER_MISSING`. From [`scene.ts:116-129`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L116-L129):
+
+```ts
+function checkDeclared(listed: Listed, declared: Uint8Array): void {
+  for (const tag of declared) {
+    if (tag === ROUTE_TAG) continue;
+    const kind = SECTION_LAYER[tag];
+    if (!kind || !listed[kind]) {
+      throw sceneError("LAYER_UNLISTED", kind ? `list ${kind}()` : `unknown section ${tag}`);
+    }
+  }
+  for (const [tag, kind] of Object.entries(SECTION_LAYER)) {
+    if (kind !== "road" && listed[kind] && !declared.includes(Number(tag))) {
+      throw sceneError("LAYER_MISSING", `${kind}()`);
+    }
+  }
+}
+```
+
 - **`road()` is never "missing".** It draws the route with lanes or without, and every track has a route.
-  So `road()` on a track with no `LANES` section is legal (`scene.ts:113-129`).
+  So `road()` on a track with no `LANES` section is legal ([`scene.ts:113-129`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L113-L129)).
 - **Limit.** The image check sees only whether `field()` has some image. It cannot see which image the
   track needs. A track file always needs the field atlas, but `field({ textures })` passes the check.
-  The first frame with field ground then throws (`field.ts:302`). See [10. Errors](10-errors.md).
+  The first frame with field ground then throws ([`field.ts:302`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/field.ts#L302)). See [10. Errors](10-errors.md).
 
 ## The passes
 
@@ -109,7 +128,7 @@ draw()
   out:  "A lane span's lane count must be from 1 to 8."
   ```
 - **Where the messages live.** `CORE_ERRORS` (`errors.ts`), `SCENE_ERRORS` (`scene.ts`), and one table in
-  each pass file (`ROAD_ERRORS` … `TEXT_ERRORS`). `ERROR_MESSAGES` joins them (`scene.ts:84-91`).
+  each pass file (`ROAD_ERRORS` … `TEXT_ERRORS`). `ERROR_MESSAGES` joins them ([`scene.ts:84-91`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L84-L91)).
 - **`MovebyError`** carries `code` and `message`. The binding's own checks throw it. An engine error is
   a plain `Error` whose message is the code.
 

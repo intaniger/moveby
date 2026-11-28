@@ -45,9 +45,33 @@ JS    RoadPass.draw()                                                 (road.ts:1
   9  attribute pointers, uniforms, drawElements(TRIANGLES, quads × 6, UNSIGNED_SHORT, 0)
 ```
 
+Sources: [`macros.rs:20-80`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/macros.rs#L20-L80), [`road.ts:158-166`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/road.ts#L158-L166).
+
+Steps 1–6 as the macro writes them for the road. `$layer` is `road`, `$vbuf` is `vbuf`, `$emit` is `emit`. From [`macros.rs:27-43`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/macros.rs#L27-L43):
+
+```rust
+pub fn $fill(&mut self) -> js_sys::Float32Array {
+    self.$refill();
+    debug_assert!(
+        self.$layer.$vbuf.len() <= self.$layer.$max,
+        "zero-copy emit exceeded its store ({} > {}): {}",
+        self.$layer.$vbuf.len(),
+        self.$layer.$max,
+        $why
+    );
+    unsafe { js_sys::Float32Array::view(&self.$layer.$vbuf) }
+}
+pub(crate) fn $refill(&mut self) {
+    let mut buf = std::mem::take(&mut self.$layer.$vbuf);
+    buf.clear();
+    self.$layer.$emit(&self.core, &mut buf);
+    self.$layer.$vbuf = buf;
+}
+```
+
 **Why step 8 must come next.** The view points into the memory's `ArrayBuffer`. If WebAssembly memory
 grows, the browser replaces that buffer, and the old view becomes empty. So no WebAssembly call may run
-between steps 6 and 8. A comment says this (`road.ts:159-163`). No type enforces it. See seam 7 on
+between steps 6 and 8. A comment says this ([`road.ts:159-163`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/road.ts#L159-L163)). No type enforces it. See seam 7 on
 [6. Coupling](06-coupling.md).
 
 ## The records
@@ -65,6 +89,8 @@ field and scenery, 5 floats = 20 B            text, 5 floats = 20 B (already pro
  └─────────┴─────────┴─────────┴───┴───┘       └───────┴───────┴───────┴─────────┴─────────┘
 ```
 
+Source: [`consts.rs:191-225`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L191-L225).
+
 **A comparison.** A protobuf message with a fixed layout: the shader reads field 3 at byte 12 of each
 vertex, because `vertexAttribPointer` says so. Rust and JS keep this layout equal by hand.
 
@@ -80,10 +106,12 @@ One quad is 4 vertices. The road quad is 4 × 48 = 192 B. A field, scenery or te
  BL(0) ───── BR(1)
 ```
 
+Source: [`utils.ts:20-27`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L20-L27).
+
 The indices are `Uint16`, so the largest index is 65,535. The code caps one buffer at 65,535 / 4 =
-16,383 quads (`utils.ts:14`). Past the cap, a `Uint16Array` wraps without an error. The road and the
+16,383 quads ([`utils.ts:14`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L14)). Past the cap, a `Uint16Array` wraps without an error. The road and the
 field are bounded by the 160 m window and stay far below. Scenery and text grow with the track, so
-their passes throw `SCENERY_CAPACITY` or `TEXT_CAPACITY` above 16,383 quads (`utils.ts:33-40`).
+their passes throw `SCENERY_CAPACITY` or `TEXT_CAPACITY` above 16,383 quads ([`utils.ts:33-40`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L33-L40)).
 
 ## How big each store is
 
@@ -123,11 +151,11 @@ during the same emit.
 | `text_draw_ranges()` | `[start, count, r, g, b]` | one colour per label, set as `u_color` |
 
 `start` and `count` are in vertices. `quadRangeToIndexRange` turns them into an index count and a byte
-offset (`utils.ts:47-62`). A range is valid only after this frame's fill (`engine.rs:325-331`).
+offset ([`utils.ts:47-62`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/utils.ts#L47-L62)). A range is valid only after this frame's fill ([`engine.rs:325-331`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/engine.rs#L325-L331)).
 
 Example, `home.bin` at `s = 0`: `field_atlas_draw_ranges()` = `[0.00098, 0.00098, 0.49902, 0.49902, 0,
 8]`. That is the top-left cell of the 2 × 2 atlas, half a texel in from each edge (0.5 / 512 = 0.00098),
 and 8 vertices from vertex 0.
 
-Sources: `macros.rs`, `geometry.rs:31-75`, `consts.rs`, `utils.ts`, `passes/*.ts`; sizes and frame values
+Sources: `macros.rs`, [`geometry.rs:31-75`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/geometry.rs#L31-L75), `consts.rs`, `utils.ts`, `passes/*.ts`; sizes and frame values
 from a scratch program that loads both fixtures at `878ceca`.

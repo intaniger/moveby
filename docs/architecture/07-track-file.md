@@ -98,13 +98,43 @@ grain:   500 ÷ 100 = 5.00 m
 | `scale` | none | `f32`, 4 bytes |
 | counts, lengths, atlas sizes | 1 | plain varint |
 
-Each value is within half a grain of the authored value (`config_wire.rs:25-28`). Glyph rectangles are
-the exception: they are exact (`config_wire.rs:42-49`).
+Each value is within half a grain of the authored value ([`config_wire.rs:25-28`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L25-L28)). Glyph rectangles are
+the exception: they are exact ([`config_wire.rs:42-49`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L42-L49)).
 
 ## What the reader checks
 
 `decode` reads through a `Reader` that never reads past its end. Each section's payload gets its own
-`Reader`, cut at the section's length (`Reader::sub`, `config_wire.rs:816-825`).
+`Reader`, cut at the section's length (`Reader::sub`, [`config_wire.rs:816-825`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L816-L825)).
+
+The loop over the sections. One comparison rejects tag 0, a repeated tag and a wrong order. The loop reads each payload through its own cut `Reader`, and `finish()` rejects a byte left over. From [`config_wire.rs:923-947`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L923-L947):
+
+```rust
+while !reader.at_end() {
+    let tag = reader.u8()?;
+    // One comparison rejects tag 0, a repeated tag and a wrong order: the tags strictly ascend.
+    if tag <= last_tag {
+        return Err(WireError::Section(tag));
+    }
+    let section = SectionTag::try_from(tag).map_err(WireError::Section)?;
+    last_tag = tag;
+    let version = reader.u8()?;
+    if version != SECTION_VERSION {
+        return Err(WireError::Version(version));
+    }
+    let len = reader.uvarint()? as usize;
+    let mut payload = reader.sub(len)?; // nothing below can read past this section
+    match section {
+        SectionTag::Route => route = Some(read_route(&mut payload)?),
+        SectionTag::Lanes => lane_spans = non_empty(read_lanes(&mut payload)?, tag)?,
+        SectionTag::Field => {
+            fields = non_empty(read_fields(&mut payload)?, tag)?;
+            fields_atlas = read_fields_atlas(&mut payload, &fields)?;
+        }
+        SectionTag::Scenery => scenery = Some(read_scenery(&mut payload)?),
+        SectionTag::Text => text = Some(read_text(&mut payload)?),
+    }
+    payload.finish()?;
+```
 
 | Step | Check | Code on failure |
 |---|---|---|
@@ -137,7 +167,7 @@ checks them next, with the same code for both constructors. See [10. Errors](10-
 - **A cut between two sections is legal.** The frame has no section count and no end mark. So the
   first 24, 41 or 56 bytes of `home.bin` load with no error, as tracks with layers `[1]`, `[1, 2]` and
   `[1, 2, 3]`. Every other cut fails. Decision 1 on [13. Known gaps](13-known-gaps.md).
-- **One layout version for all sections.** `SECTION_VERSION` is one constant (`config_wire.rs:75`). A
+- **One layout version for all sections.** `SECTION_VERSION` is one constant ([`config_wire.rs:75`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/config_wire.rs#L75)). A
   change to one section's layout needs a check per tag.
 - **A field span must use an atlas cell.** A span with a `texture_id` tile cannot be written
   (`WIRE_UNSUPPORTED`). So a track file never needs `field({ textures })`.

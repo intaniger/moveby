@@ -112,23 +112,42 @@ flowchart LR
 3. **Frame.** The page moves the engine. `scene.draw()` asks each pass to draw. Each pass asks Rust to
    emit, uploads the view, and draws.
 
+## The topics
+
+These documents cover eleven topics. Each topic has one document, except responsibilities, which has
+three.
+
+| Topic | What it covers | Example | Read |
+|---|---|---|---|
+| **Overview** | The inputs that the library receives, the three stages (load, compose, frame), and how the modules call each other. | A page loads `home.bin` once. It calls `createScene(canvas, engine, [backdrop(), road(), field({ atlas }), scenery({ atlas })])` once, then `scene.draw()` each frame. | [1](01-how-it-works.md) |
+| **Responsibilities** | What each module, struct and method does: the problem that it solves, its input and its output. | `read_svarint` and the metre grain: the bytes `d0 ac 20` → 2,650.0 m, the end of the lane span in `home.bin`. | [2](02-engine-modules.md), [3](03-engine-structs.md), [4](04-binding.md) |
+| **Structure** | Which struct or class holds which one, and which one reads or calls which one, as class diagrams. | `Engine` holds one `Core` and up to four layer structs. Each layer reads `Core`. No layer reads another layer. | [5](05-class-diagrams.md) |
+| **Coupling** | How tightly two parts are tied, on a fixed scale from data coupling to content coupling, with evidence, the cost and an opinion. | The road record is 12 floats in Rust ([`consts.rs:225`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L225)) and in [`road.ts:32`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/road.ts#L32). No test compares the two values: external coupling. | [6](06-coupling.md) |
+| **Track file format** | The bytes of a track file, and what the reader checks at each step. | `02 01 0e` starts the LANES section: tag 2, layout 1, 14 bytes of payload. | [7](07-track-file.md) |
+| **Data path** | How the vertices go from WebAssembly memory to the GPU with no copy, and how big each store is. | At `s = 0`, one frame of `track.bin` uploads 113,952 bytes. One frame of `home.bin` uploads 1,552 bytes. | [8](08-wasm-to-gpu.md) |
+| **Projection** | How a point in the world becomes a pixel and a depth. | The road edge 10 m ahead and 3.25 m to the right goes to pixel (839, 474) of a 1,600 × 900 canvas. | [9](09-point-to-pixel.md) |
+| **Errors** | Which check runs at load, at compose and at draw, and how a code becomes a sentence. | A lane span with 9 lanes stops the load with `Error("LANE_COUNT")`. `ERROR_MESSAGES["LANE_COUNT"]` gives the sentence. | [10](10-errors.md) |
+| **Testing** | The test layers: what each one runs, what it can catch, and what no test covers. | The baseline gate fails when one bit of one frame of `home.bin` or `track.bin` changes. | [11](11-testing.md) |
+| **Extension** | Every step that a new layer takes, in the order of the work. | A layer with its own track data takes 44 steps in 26 files. 23 of the steps are in `engine.rs`, `config_wire.rs` and `scene.ts`. | [12](12-adding-a-layer.md) |
+| **Gaps and decisions** | What does not work as a reader expects, the comments that no longer match the code, and the decisions that wait for Tiger. | The first 24 bytes of `home.bin` load as a valid track with a route only. | [13](13-known-gaps.md) |
+
 ## Read the documents in this order
 
-| Step | Document | What you learn | Your topic |
-|---|---|---|---|
-| 1 | [How it works](01-how-it-works.md) | The inputs, the three stages, and how the modules work together | 3, 3.1 |
-| 2 | [The engine: modules](02-engine-modules.md) | Each Rust module: its problem, its in → fn → out | 1.1, 1.2 |
-| 3 | [The engine: structs and methods](03-engine-structs.md) | `Engine`, `Core`, `Camera` and the four layer structs | 1.1, 1.2 |
-| 4 | [The binding](04-binding.md) | `createScene`, the passes, the errors, the helpers | 1.1, 1.2 |
-| 5 | [Class diagrams](05-class-diagrams.md) | The structs and classes, and what holds what | 2 |
-| 6 | [Coupling](06-coupling.md) | How tightly each part is tied, with evidence and an opinion | 2.1 |
-| 7 | [The track file, byte by byte](07-track-file.md) | `home.bin` cut into its sections | added |
-| 8 | [From WebAssembly to the GPU](08-wasm-to-gpu.md) | The stores, the views and one frame's bytes | added |
-| 9 | [From a point to a pixel](09-point-to-pixel.md) | The camera and the projection, with real numbers | added |
-| 10 | [Errors](10-errors.md) | Which check runs at load, at `createScene` and at draw | added |
-| 11 | [How it is tested](11-testing.md) | Each test layer: what it runs and what it can catch | added |
-| 12 | [How to add a layer](12-adding-a-layer.md) | Every place that a new layer touches | added |
-| 13 | [Known gaps and open decisions](13-known-gaps.md) | What does not work as a reader expects, and what waits for Tiger | added |
+| Step | Document | What you learn |
+|---|---|---|
+| 1 | [How it works](01-how-it-works.md) | The inputs, the three stages, and how the modules work together |
+| 2 | [The engine: modules](02-engine-modules.md) | Each Rust module: its problem, its in → fn → out |
+| 3 | [The engine: structs and methods](03-engine-structs.md) | `Engine`, `Core`, `Camera` and the four layer structs |
+| 4 | [The binding](04-binding.md) | `createScene`, the passes, the errors, the helpers |
+| 5 | [Class diagrams](05-class-diagrams.md) | The structs and classes, and what holds what |
+| 6 | [Coupling](06-coupling.md) | How tightly each part is tied, with evidence and an opinion |
+| 7 | [The track file, byte by byte](07-track-file.md) | `home.bin` cut into its sections |
+| 8 | [From WebAssembly to the GPU](08-wasm-to-gpu.md) | The stores, the views and one frame's bytes |
+| 9 | [From a point to a pixel](09-point-to-pixel.md) | The camera and the projection, with real numbers |
+| 10 | [Errors](10-errors.md) | Which check runs at load, at `createScene` and at draw |
+| 11 | [How it is tested](11-testing.md) | Each test layer: what it runs and what it can catch |
+| 12 | [How to add a layer](12-adding-a-layer.md) | Every place that a new layer touches |
+| 13 | [Known gaps and open decisions](13-known-gaps.md) | What does not work as a reader expects, and what waits for Tiger |
 
 **How to read a document.** Each document starts with **In short**. Each one ends with a **Sources** line:
 the files and the commands that its facts come from.
