@@ -6,9 +6,9 @@
 > happens here. This file is the **single source of truth for the scheduling state of the RFCs below**:
 > status · priority · phase · dependencies · write-sets. Their RFC docs hold prose only.
 >
-> **The rules come from interactive-resume** (`CLAUDE.md` here names each file): the lifecycle FSM
-> (`.claude/RFC_LIFECYCLE.md`), the sector legend and the clearance rule (`.claude/tasks/_index.md` §1,
-> §4). The decision list stays in `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
+> **The rules are in this repository** (`CLAUDE.md` names each file): the lifecycle FSM
+> (`.claude/RFC_LIFECYCLE.md`), the surface legend and the clearance rule (`CLAUDE.md` §10). The decision
+> list stays in `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
 
 ## 1. The epic
 
@@ -82,7 +82,7 @@ in this order: row 1 `4898a3d..08fe5ac`, row 0 `08fe5ac..c4288c6`, row 2 `c4288c
 `lib-tagged-track` and `lib-layer-composer` EVERY Phases CONTINUOUSLY WITHOUT T5 gates interruption".
 The order confirms the T3 of row 3. Row 4 had no Open Question, so Claude reads the order as its T3 and
 T4. Each phase advances on its test gate. Its comprehension question goes into `D` (§5). Row 2 is not
-`approved`, so the order also overrides the clearance rule (`_index.md` §4) for rows 3 and 4.
+`approved`, so the order also overrides the clearance rule (`CLAUDE.md` §10) for rows 3 and 4.
 
 **Ready for T3 (no Open Question):** rows 5 `lib-world-objects`, 7
 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
@@ -112,7 +112,7 @@ repository.
 that matters is ported here by its own row, or dropped.
 
 **Order of Tiger, 2026-11-28 (row 2 before its prerequisites are `approved`).** The clearance rule
-(`_index.md` §4) holds row 2 until rows 0 and 1 are `approved`. Tiger ordered rows 0 and 2 built after
+(`CLAUDE.md` §10) holds row 2 until rows 0 and 1 are `approved`. Tiger ordered rows 0 and 2 built after
 reading that. So row 2 was built on rows 1 and 0 before their review. All three are now on `main` (§3).
 **The risk that stays:** a review fix to row 0 or row 1 is a new commit on top of row 2, and must be checked
 against row 2.
