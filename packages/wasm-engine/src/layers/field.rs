@@ -13,6 +13,7 @@ use self::mesh::{emit_field_trapezoid, field_tile_anchor, max_field_floats, span
 use crate::route::track::TrackPoint;
 pub(crate) mod mesh;
 pub(crate) mod schema;
+pub(crate) mod wire;
 
 pub struct FieldLayer {
     /// The textured-ground field spans (engine-scenery-field.v1), validated + sorted by `start` at

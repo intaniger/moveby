@@ -19,6 +19,7 @@ use crate::anim::spring::{chain_boundaries, eval_chain, s_reach};
 use crate::base::vec::Vec3;
 pub(crate) mod layout;
 pub(crate) mod schema;
+pub(crate) mod wire;
 
 /// A label after construction-time layout (engine-text.v1 §1/§8): its road placement params + `u_color` +
 /// the optional §8 animation specs + the laid-out glyph quads.

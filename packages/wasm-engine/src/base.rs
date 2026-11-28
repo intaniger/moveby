@@ -8,3 +8,4 @@ pub mod expr; // re-exported as `wasm_engine::expr`
 pub mod consts; // re-exported as `wasm_engine::consts`
 pub mod atlas; // root re-export: `AtlasGrid`
 pub(crate) mod color;
+pub(crate) mod wire;

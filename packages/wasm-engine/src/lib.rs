@@ -65,7 +65,8 @@ pub mod test_ext;
 
 // Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
 // the split), and `Side` is the #[wasm_bindgen] JS enum.
-pub use config_wire::{WIRE_VERSION, WireError, decode as decode_config, encode as encode_config};
+pub use base::wire::WireError;
+pub use config_wire::{WIRE_VERSION, decode as decode_config, encode as encode_config};
 pub use base::{consts, expr, vec}; // OQ6 (a): the five moved modules keep their tests/ paths
 pub use route::{polyline, track};
 pub use consts::{

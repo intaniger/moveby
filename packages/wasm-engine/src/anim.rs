@@ -4,3 +4,4 @@
 
 pub(crate) mod schema;
 pub(crate) mod spring;
+pub(crate) mod wire;

@@ -18,6 +18,7 @@ use crate::anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reac
 use crate::route::track::TrackPoint;
 use crate::base::vec::Vec3;
 pub(crate) mod schema;
+pub(crate) mod wire;
 
 pub struct SceneryLayer {
     /// The validated, s-sorted scenery objects with their sprites and atlas grid (engine-scenery-objects.v1).
