@@ -12,7 +12,7 @@ import type { Engine } from "@repo/wasm-engine";
 import VERTEX_SHADER_SRC from "../shaders/sky.vert.glsl";
 import FRAGMENT_SHADER_SRC from "../shaders/sky.frag.glsl";
 
-import { buildQuadIndices, createProgram } from "../utils";
+import { buildQuadIndices, createProgram, disableAttributes } from "../utils";
 
 const FLOAT = 4;
 const FLOATS_PER_VERTEX = 2; // a_ndc: (x, y) only — no per-corner style data, unlike road/scenery
@@ -92,6 +92,7 @@ export class SkyPass {
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
     gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+    disableAttributes(gl, this.loc);
 
     // Restore — depthMask(true) is load-bearing (gates the next frame's depth clear; see scenery.ts).
     gl.depthMask(true);

@@ -14,7 +14,7 @@ import type { Engine } from "@repo/wasm-engine";
 import VERTEX_SHADER_SRC from "../shaders/road.vert.glsl";
 import FRAGMENT_SHADER_SRC from "../shaders/road.frag.glsl";
 
-import { buildQuadIndices, createProgram, VERTS_PER_QUAD_INDEXED } from "../utils";
+import { buildQuadIndices, createProgram, disableAttributes, VERTS_PER_QUAD_INDEXED } from "../utils";
 
 // Buffer layout (12 floats/vertex): per-corner WORLD-SPACE [cornerX, cornerY, cornerZ, lateral, half, s]
 //                                                   0        1        2        3       4     5
@@ -206,5 +206,6 @@ export class RoadPass {
     // not a vertex count — the index buffer resolves each of those 6 index reads back to one of the
     // quad's 4 unique vertices (buildQuadIndices' [0,1,2,0,2,3] pattern).
     gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, 0);
+    disableAttributes(gl, this.loc);
   }
 }

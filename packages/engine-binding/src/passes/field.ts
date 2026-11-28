@@ -21,6 +21,7 @@ import FIELD_ATLAS_FRAGMENT_SHADER_SRC from "../shaders/field-atlas.frag.glsl";
 import {
   buildQuadIndices,
   createProgram,
+  disableAttributes,
   quadRangeToIndexRange,
   uploadGridAtlas,
   VERTS_PER_QUAD_INDEXED,
@@ -277,6 +278,7 @@ export class FieldPass {
       const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
     }
+    disableAttributes(gl, this.fieldLoc); // the file program is done
 
     // ── ATLAS-CELL buckets: the fract-tile program on the field's OWN atlas. Same VBO (the verts were
     // uploaded above), so switch programs, re-bind THIS program's attributes, bind the atlas once (unit 0 is
@@ -329,6 +331,7 @@ export class FieldPass {
         );
         gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
       }
+      disableAttributes(gl, this.fieldAtlasLoc);
     }
   }
 }

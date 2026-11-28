@@ -4,6 +4,9 @@
 //
 //   setup  every call before the first frame, SORTED: what is set up, not the order it is set up in
 //   frame  every call of one frame, in order
+//
+// The file is as phase 1 recorded it. Since phase 3 each pass also turns its attribute arrays off, so
+// those calls are taken out before the comparison: they are the only calls allowed to differ.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
@@ -67,11 +70,17 @@ const composed = (layers: Layer[], engine = engineWithEverything()) => (canvas: 
 
 const golden = () => JSON.parse(readFileSync(GOLDEN, 'utf8')) as { setup: string[]; frame: string[] }
 
+const isDisable = (line: string) => line.startsWith('disableVertexAttribArray(')
+const withoutDisables = (calls: { setup: string[]; frame: string[] }) => ({
+  setup: calls.setup,
+  frame: calls.frame.filter((line) => !isDisable(line)),
+})
+
 describe('GL golden: every layer', () => {
-  it('the renderer as copied sets up and draws one frame with exactly the recorded calls', () => {
+  it('the renderer as copied sets up and draws one frame with the recorded calls', () => {
     const now = record(copiedRenderer)
     if (process.env.GL_GOLDEN_BLESS) writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
-    expect(now).toEqual(golden())
+    expect(withoutDisables(now)).toEqual(golden())
   })
 
   const [ground, roadLayer, fieldLayer, skyLayer, sceneryLayer, textLayer] = everyLayer() as [
@@ -84,7 +93,10 @@ describe('GL golden: every layer', () => {
   ]
   for (const [name, layers] of orders) {
     it(`a scene listing every layer ${name} makes the same calls`, () => {
-      expect(record(composed(layers))).toEqual(golden())
+      const now = record(composed(layers))
+      expect(withoutDisables(now)).toEqual(golden())
+      // What was taken out: one disable for each array of road 8, field 5 + 5, sky 1, scenery 5, text 5.
+      expect(now.frame.filter(isDisable).length).toBe(29)
     })
   }
 })
@@ -229,11 +241,22 @@ function enabledAfterEachPass(): Record<string, number[]> {
   return after
 }
 
-describe('attribute arrays after each pass', () => {
-  // A FACT about the renderer as copied: no pass disables an array, so the road's eight stay enabled
-  // through every later pass, whichever of them it uses itself.
-  it('are all still enabled', () => {
-    const road = [0, 1, 2, 3, 4, 5, 6, 7]
-    expect(enabledAfterEachPass()).toEqual({ road, field: road, sky: road, scenery: road, text: road })
+describe('attribute arrays', () => {
+  // As copied, no pass turned an array off, and the road's eight stayed on through every later pass.
+  it('are all off after each pass', () => {
+    expect(enabledAfterEachPass()).toEqual({ road: [], field: [], sky: [], scenery: [], text: [] })
+  })
+
+  // A disable placed BEFORE its draw would pass the test above and the filtered golden, and draw garbage.
+  it('are, at every draw, exactly the ones the program reads', () => {
+    const { canvas, spy } = makeCanvas()
+    const scene = createScene(canvas, engineWithEverything(), everyLayer())
+    scene.draw()
+    scene.draw() // a second frame starts from the state the first one left
+    expect(spy.draws.length).toBe(2 * 7) // road, 2 field programs, sky, scenery, 2 labels
+    for (const { program, enabled, read } of spy.draws) {
+      expect({ program, enabled }).toEqual({ program, enabled: read })
+      expect(read.length).toBeGreaterThan(0)
+    }
   })
 })

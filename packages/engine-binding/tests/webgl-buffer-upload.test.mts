@@ -95,7 +95,7 @@ function makeSpyGl(canvas: unknown) {
     uniform4f: (_l: unknown, a: number, b: number, c: number, d: number) =>
       uniform4fCalls.push([a, b, c, d]),
     bindBuffer: (target: unknown, buffer: unknown) => bindBufferCalls.push({ target, buffer }),
-    enableVertexAttribArray: () => {}, vertexAttribPointer: () => {},
+    enableVertexAttribArray: () => {}, disableVertexAttribArray: () => {}, vertexAttribPointer: () => {},
     // texture plumbing (field pass + setFieldTexture)
     createTexture: () => {
       const t = {}

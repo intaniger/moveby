@@ -21,6 +21,7 @@ import {
   assertQuadCapacity,
   buildQuadIndices,
   createProgram,
+  disableAttributes,
   quadRangeToIndexRange,
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
@@ -203,6 +204,7 @@ export class TextPass {
       const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
     }
+    disableAttributes(gl, this.textLoc);
 
     // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask gates gl.clear(DEPTH_BUFFER_BIT), so leaving
     // it false would no-op the NEXT frame's depth clear → stale depth corrupts frame 2. Disable BLEND (the

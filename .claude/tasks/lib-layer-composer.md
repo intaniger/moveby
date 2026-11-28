@@ -200,8 +200,12 @@ enabled set is {0, 1, 2, 3, 4, 5, 6, 7}.
 3. Update the golden: only the new `disableVertexAttribArray` calls may differ. The test checks this
    diff by filtering those calls out and comparing the rest with the Phase 1 golden.
 4. **Test gate (objective):** the enabled set is empty after every pass. The filtered golden matches.
-5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:3`.
+5. **Comprehension gate (deferred by Tiger's order, D14):** "Move the road pass's `disableAttributes` line
+   to the line above `drawElements`. Which attribute test fails, which one still passes, and why?"
+
+**Built (2026-11-28).** The golden file did not change. The test filters 29 disable calls out and compares
+the rest. One more test than the plan asked: at every draw, the enabled arrays are exactly the ones the
+current program reads. It alone catches a disable that is placed before its draw.
 
 ### Phase 4 — errors, and `SceneRenderer` removed
 

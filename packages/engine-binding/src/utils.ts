@@ -57,6 +57,14 @@ export function quadRangeToIndexRange(
   return { count: quadCount * 6, offset: quadStart * 6 * 2 };
 }
 
+/// Turn off the attribute arrays a program was given. The enabled set is global GL state: an array left on
+/// stays on for every program after it. -1 is a slot the GLSL compiler removed, which was never turned on.
+export function disableAttributes(gl: WebGLRenderingContext, locations: Record<string, number>): void {
+  for (const location of Object.values(locations)) {
+    if (location >= 0) gl.disableVertexAttribArray(location);
+  }
+}
+
 export function compileShader(
   gl: WebGLRenderingContext,
   type: number, // gl.VERTEX_SHADER or gl.FRAGMENT_SHADER

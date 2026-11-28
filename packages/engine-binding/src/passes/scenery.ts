@@ -20,6 +20,7 @@ import {
   assertQuadCapacity,
   buildQuadIndices,
   createProgram,
+  disableAttributes,
   uploadGridAtlas,
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
@@ -207,6 +208,7 @@ export class SceneryPass {
     // Re-bind every frame: WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is global GL state.
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.sceneryIndexBuffer);
     gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, 0);
+    disableAttributes(gl, this.sceneryLoc);
 
     // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask also gates gl.clear(DEPTH_BUFFER_BIT), so
     // leaving it false would no-op the NEXT frame's depth clear → stale depth accumulates → frame 2

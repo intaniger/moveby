@@ -42,8 +42,8 @@ const CONSTANTS = {
 /// Calls with no effect on naming: recorded as they come.
 const PLAIN_CALLS = [
   'viewport', 'clearColor', 'clear', 'enable', 'disable', 'scissor', 'depthMask', 'blendFunc',
-  'depthFunc', 'useProgram', 'uniform1f', 'uniform1i', 'uniform3f', 'uniform3fv', 'uniform4f',
-  'vertexAttribPointer', 'drawElements', 'compileShader', 'linkProgram', 'deleteShader',
+  'depthFunc', 'uniform1f', 'uniform1i', 'uniform3f', 'uniform3fv', 'uniform4f',
+  'vertexAttribPointer', 'compileShader', 'linkProgram', 'deleteShader',
   'generateMipmap', 'texParameteri', 'activeTexture', 'bufferSubData',
 ] as const
 
@@ -67,6 +67,8 @@ export function makeRecordingGl(canvas: unknown) {
   const attributes = new Map<object, Map<string, number>>()
   const boundBuffer = new Map<number, object>()
   let boundTexture: object | null = null
+  let currentProgram: object | null = null
+  const draws: Array<{ program: string; enabled: number[]; read: number[] }> = []
 
   const log = (name: string, ...args: unknown[]) => calls.push({ name, args })
 
@@ -88,6 +90,18 @@ export function makeRecordingGl(canvas: unknown) {
   for (const name of PLAIN_CALLS) gl[name] = (...args: unknown[]) => log(name, ...args)
 
   Object.assign(gl, {
+    useProgram: (program: object) => {
+      currentProgram = program
+      log('useProgram', program)
+    },
+    drawElements: (...args: unknown[]) => {
+      draws.push({
+        program: names.get(currentProgram) ?? 'no program',
+        enabled: [...enabledArrays].sort((a, b) => a - b),
+        read: [...(attributes.get(currentProgram!)?.values() ?? [])].sort((a, b) => a - b),
+      })
+      log('drawElements', ...args)
+    },
     createShader: () => ({}),
     shaderSource: (shader: object, source: string) => {
       const file = SHADER_FILES.get(source)
@@ -146,5 +160,5 @@ export function makeRecordingGl(canvas: unknown) {
     getExtension: () => null,
   })
 
-  return { gl, calls, render, enabledArrays }
+  return { gl, calls, render, enabledArrays, draws }
 }
