@@ -120,8 +120,8 @@ shape of 16:9.
 | `TrackPoint` | It describes the road at one `s`: the centre, the heading, the width and the lane line style. | `home.bin`, `s = 100`: 3 lanes × 3.25 m / 2 gives `half_width` = 4.875 m. `edge(1.0)` gives the right edge, `(4.875, 0, 100)`. |
 | `RoadLayer` | It writes the road quads for each frame. It drops a quad when any corner is behind the camera. | `home.bin`, `s = 0`: the road is straight, so 1 quad covers 160 m. That is 48 floats. |
 | `FieldLayer` | It writes the ground beside the road. It uses the road's edge corners, so there is no gap. | `home.bin`, `s = 0`: 1 span on both sides gives 2 trapezoids, 40 floats. |
-| `SceneryLayer` | It writes one card for each visible object, far cards first. It also keeps the start time of each time animation. No other layer keeps animation state. | `home.bin`, `s = 0`: 15 of 16 cards, 300 floats. The layer drops the object at `s = 0`, because that object is at the camera. |
-| `TextLayer` | It places the glyphs of each label one time, at load. For each frame, it writes one quad for each visible glyph, already projected. | `track.bin`, `s = 0`: 1 label with 8 glyphs, 160 floats. `home.bin` has no `TextLayer`. |
+| `SceneryLayer` | It writes one card for each visible object, far cards first. It also keeps the start time of each time animation. No other layer keeps animation state. | `home.bin`, `s = 0`: 15 of 16 cards, 300 floats. The layer drops the object at `s = 0`, because that object is beside the camera, not ahead of it. |
+| `TextLayer` | It places the glyphs of each label one time, at load. For each frame, it writes one quad for each visible glyph, already projected. | `track.bin`, `s = 0`: 8 glyph quads from 1 label, 160 floats. `home.bin` has no `TextLayer`. |
 
 For all methods, see [3. The engine: structs and methods](03-engine-structs.md). For the projection math,
 see [9. From a point to a pixel](09-point-to-pixel.md).
