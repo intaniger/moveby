@@ -1,6 +1,6 @@
 # 2. The engine: modules
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 1. How it works](01-how-it-works.md) · [3. The engine: structs and methods →](03-engine-structs.md)
 
 ## In short
 

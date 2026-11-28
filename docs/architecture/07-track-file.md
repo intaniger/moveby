@@ -1,6 +1,6 @@
 # 7. The track file, byte by byte
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 6. Coupling](06-coupling.md) · [8. From WebAssembly to the GPU →](08-wasm-to-gpu.md)
 
 ## In short
 

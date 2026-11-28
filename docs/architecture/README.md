@@ -1,5 +1,7 @@
 # moveby: how the code works today
 
+[The topics](#the-topics) · [Word list](#the-words-in-these-documents) · [Reading order](#read-the-documents-in-this-order) · [Start: 1. How it works →](01-how-it-works.md)
+
 These documents explain the code of **moveby** as it is now: the Rust engine (`packages/wasm-engine`)
 and its WebGL binding (`packages/engine-binding`). They show what each module does, how the modules
 work together, and where they are tied to each other.

@@ -1,6 +1,6 @@
 # 3. The engine: structs and methods
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 2. The engine: modules](02-engine-modules.md) · [4. The binding →](04-binding.md)
 
 ## In short
 

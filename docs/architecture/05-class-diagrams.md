@@ -1,6 +1,6 @@
 # 5. Class diagrams
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 4. The binding](04-binding.md) · [6. Coupling →](06-coupling.md)
 
 ## In short
 

@@ -1,6 +1,6 @@
 # 9. From a point to a pixel
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 8. From WebAssembly to the GPU](08-wasm-to-gpu.md) · [10. Errors →](10-errors.md)
 
 ## In short
 

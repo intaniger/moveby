@@ -1,6 +1,6 @@
 # 8. From WebAssembly to the GPU
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 7. The track file, byte by byte](07-track-file.md) · [9. From a point to a pixel →](09-point-to-pixel.md)
 
 ## In short
 

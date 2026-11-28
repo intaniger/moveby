@@ -1,6 +1,6 @@
 # 6. Coupling
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 5. Class diagrams](05-class-diagrams.md) · [7. The track file, byte by byte →](07-track-file.md)
 
 ## In short
 

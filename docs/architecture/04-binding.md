@@ -1,6 +1,6 @@
 # 4. The binding
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 3. The engine: structs and methods](03-engine-structs.md) · [5. Class diagrams →](05-class-diagrams.md)
 
 ## In short
 

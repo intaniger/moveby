@@ -1,6 +1,6 @@
 # 13. Known gaps and open decisions
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 12. How to add a layer](12-adding-a-layer.md)
 
 ## In short
 

@@ -1,6 +1,6 @@
 # 10. Errors
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 9. From a point to a pixel](09-point-to-pixel.md) · [11. How it is tested →](11-testing.md)
 
 ## In short
 

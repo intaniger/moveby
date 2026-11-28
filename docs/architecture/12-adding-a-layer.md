@@ -1,6 +1,6 @@
 # 12. How to add a layer
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 11. How it is tested](11-testing.md) · [13. Known gaps and open decisions →](13-known-gaps.md)
 
 ## In short
 

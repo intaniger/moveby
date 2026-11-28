@@ -1,6 +1,6 @@
 # 11. How it is tested
 
-[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+[↑ All documents](README.md) · [Word list](README.md#the-words-in-these-documents) · [← 10. Errors](10-errors.md) · [12. How to add a layer →](12-adding-a-layer.md)
 
 ## In short
 
