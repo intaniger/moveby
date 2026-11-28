@@ -1,0 +1,133 @@
+# 4. The binding
+
+[← All documents](README.md) · [Word list](README.md#the-words-in-these-documents)
+
+## In short
+
+The binding (`packages/engine-binding/src`) turns the engine's numbers into WebGL calls. `scene.ts`
+checks the page's layer list and builds one pass for each listed layer. Each pass owns one or two GL
+programs and their buffers. It calls only its own layer's engine methods. `errors.ts` and the pass files
+hold every error message, because the `.wasm` carries codes only.
+
+## The files
+
+| File | Lines | Problem it solves |
+|---|---|---|
+| `scene.ts` | 253 | Build one scene from a layer list, and fix the draw order |
+| `passes/road.ts` | 221 | Draw the road, its lanes and its dashes |
+| `passes/field.ts` | 345 | Draw the ground: tiles per `texture_id`, and cells of the field atlas |
+| `passes/scenery.ts` | 242 | Draw the billboards from one sprite sheet |
+| `passes/text.ts` | 232 | Draw the labels, one draw call per label for its colour |
+| `passes/sky.ts` | 101 | Draw the clouds above the horizon, in screen space |
+| `passes/backdrop.ts` | 43 | Paint the ground colour and the sky colour, with two clears |
+| `passes/index.ts` | 5 | Export the five passes that have shaders |
+| `utils.ts` | 137 | Shared GL helpers |
+| `errors.ts` | 32 | `MovebyError`, and the codes of no single layer |
+| `client.ts` | 32 | A React hook that loads the `.wasm` |
+| `glsl.d.ts` | 6 | The type of a `.glsl` import (a string) |
+| `shaders/*.glsl` | 11 files | One vertex and one fragment shader per program |
+
+## `scene.ts`
+
+- **Problem it solves.** A page must say **which** layers it wants, but not **how** to order them.
+  A wrong order gives wrong pixels: a blended billboard before the road would lose its depth test.
+- **A comparison.** A build tool with fixed steps. The page picks steps. The tool runs them in its order.
+- **in → fn → out**
+  ```text
+  in:   canvas, engine (layers() = [1, 2, 3, 4]),
+        [backdrop(), road(), field({ atlas }), sky(), scenery({ atlas })]
+  fn:   createScene(canvas, engine, layers)
+  out:  a Scene. Or MovebyError("LAYER_UNLISTED") when field() is missing from the list.
+  ```
+
+| Function | in → out |
+|---|---|
+| `backdrop`, `road`, `field`, `sky`, `scenery`, `text` | options → a plain `Layer` object `{ kind, … }`. Nothing runs yet |
+| `listByKind(layers)` | the list → one entry per kind, or `LAYER_DUPLICATE` |
+| `checkDeclared(listed, declared)` | tag 2–5 with no listed layer → `LAYER_UNLISTED`. A listed field, scenery or text with no tag → `LAYER_MISSING` |
+| `checkImages(listed)` | a listed field, scenery or text with no image → `FIELD_IMAGE_MISSING`, `SCENERY_IMAGE_MISSING`, `TEXT_IMAGE_MISSING` |
+| `createScene` | the three checks, then `getContext("webgl", { alpha: false })`, then `new LayeredScene` |
+| `LayeredScene.draw()` | resize the canvas, `set_aspect`, `viewport`, the horizon row, clear, then the passes in order |
+
+- **`road()` is never "missing".** It draws the route with lanes or without, and every track has a route.
+  So `road()` on a track with no `LANES` section is legal (`scene.ts:113-129`).
+- **Limit.** The image check sees only whether `field()` has some image. It cannot see which image the
+  track needs. A track file always needs the field atlas, but `field({ textures })` passes the check.
+  The first frame with field ground then throws (`field.ts:302`). See [10. Errors](10-errors.md).
+
+## The passes
+
+All five shader passes have the same life:
+
+```text
+constructor(gl, engine)
+  compile the program(s) · look up the attribute and uniform slots
+  set the static uniforms once: depth_bounds(), camera_depth(), the sampler unit
+  bufferData(max_*_draw_bytes)     ← the GL store, sized once, empty
+  bufferData(buildQuadIndices(n))  ← the index pattern, uploaded once
+set…Atlas(image) / setFieldTexture(id, image)   ← called by LayeredScene, once
+draw()
+  fill_*_and_view() → bufferSubData(view)        ← this frame's vertices
+  enable + point the attribute arrays
+  set the per-frame uniforms: camera_basis(), aspect(), …
+  drawElements(…) once, or once per draw range
+  disableAttributes(…)                            ← leave no array on for the next pass
+```
+
+| Pass | Programs | Per-frame uniforms | Draw calls per frame | GL switches it turns on, then off again |
+|---|---|---|---|---|
+| `RoadPass` | 1 | camera, aspect, `dash_anchor()` | 1 | none |
+| `FieldPass` | 2 (tiles, atlas cells) | camera, aspect, `u_cellRect` per bucket | 1 per bucket | none |
+| `SkyPass` | 1 | aspect, `sky_parallax()` | 1 | scissor, blend, depth mask |
+| `SceneryPass` | 1 | camera, aspect | 1 | blend, depth mask |
+| `TextPass` | 1 | `u_color` per label | 1 per label | blend, depth mask |
+| `BackdropPass` | none | — | 2 clears | scissor (for the sky band) |
+
+- **Problem they solve.** WebGL 1 needs a program, attribute layouts, uniforms and buffers for each kind
+  of shape. Each pass keeps all of these for one layer, so a scene builds only what it lists.
+- **A comparison.** Pub/sub. The engine publishes one view per layer each frame. Each pass subscribes
+  to its own layer and forwards it to the GPU.
+- **in → fn → out (`RoadPass.draw`, `track.bin` at `s = 0`)**
+  ```text
+  in:   fill_and_view() → a view of 15,408 floats (321 quads × 4 corners × 12 floats)
+  fn:   bufferSubData(ARRAY_BUFFER, 0, view); drawElements(TRIANGLES, 321 × 6, UNSIGNED_SHORT, 0)
+  out:  1,926 indices → 642 triangles on the GPU
+  ```
+- **Who calls them.** Only `LayeredScene`. The tests also build them directly.
+- **Limit.** `SkyPass.draw` takes the engine and the horizon row as arguments. The other passes keep
+  the engine from their constructor. `BackdropPass` has two methods and no `draw`. So the passes have
+  no common interface.
+
+## `errors.ts` and the message tables
+
+- **Problem it solves.** The `.wasm` carries only codes such as `LANE_COUNT`, to stay small and free of
+  English. A person needs a sentence.
+- **in → fn → out**
+  ```text
+  in:   an Error from the engine, message "LANE_COUNT"
+  fn:   ERROR_MESSAGES[error.message]
+  out:  "A lane span's lane count must be from 1 to 8."
+  ```
+- **Where the messages live.** `CORE_ERRORS` (`errors.ts`), `SCENE_ERRORS` (`scene.ts`), and one table in
+  each pass file (`ROAD_ERRORS` … `TEXT_ERRORS`). `ERROR_MESSAGES` joins them (`scene.ts:84-91`).
+- **`MovebyError`** carries `code` and `message`. The binding's own checks throw it. An engine error is
+  a plain `Error` whose message is the code.
+
+## `utils.ts`
+
+| Helper | in → out |
+|---|---|
+| `buildQuadIndices(n)` | `n` quads → `Uint16Array` of `n × 6`: `[0,1,2,0,2,3]`, then `[4,5,6,4,6,7]`, … |
+| `quadRangeToIndexRange(start, count)` | a vertex range → `{ count: quads × 6, offset: quads × 12 bytes }`. A range that is not whole quads throws |
+| `assertQuadCapacity(pass, n, code, message)` | more than 16,383 quads → `MovebyError(code)` |
+| `uploadGridAtlas(gl, image)` | an image → an RGBA texture with `NEAREST` and `CLAMP_TO_EDGE`, no mipmaps |
+| `createProgram(gl, vs, fs)` | two GLSL strings → a linked program, or a plain `Error` with the GL log |
+| `disableAttributes(gl, slots)` | each slot ≥ 0 → `disableVertexAttribArray` |
+
+## `client.ts`
+
+`useWasmEngine()` is a React hook that imports `@repo/wasm-engine` and returns `{ wasm, error, ready }`.
+`scene.ts` does not use it. It is the reason that the binding depends on React (`package.json`).
+
+Sources: `wc -l packages/engine-binding/src/**`; the files named; `track.bin` sizes from a scratch
+program at `878ceca`.
