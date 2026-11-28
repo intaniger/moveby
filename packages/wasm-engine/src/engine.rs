@@ -1,8 +1,9 @@
 //! `struct Engine`, the one `#[wasm_bindgen]` façade, and its WHOLE inherent `impl` (two blocks: the JS
 //! surface + a plain block for the Rust-only construction path). It holds one `Core` and one struct per
-//! layer, each with its whole `impl` in its own file: core.rs, road_layer.rs, field_layer.rs,
-//! scenery_layer.rs, text_layer.rs. A layer reads the core and never another layer. The pure geometry
-//! leaves live in geometry.rs, the construction schema + validators in contract.rs, the test-only API in
+//! layer, each with its whole `impl` in its own file: core.rs, layers/road.rs, layers/field.rs,
+//! layers/scenery.rs, layers/text.rs. A layer reads the core and never another layer. The pure geometry
+//! leaves live beside their owners (route/sample, base/atlas, layers/field/mesh, layers/text/layout),
+//! each owner's schema + rules beside it, the shared animation types in anim/, and the test-only API in
 //! test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
@@ -37,17 +38,17 @@ pub struct Engine {
     /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive and read it.
     #[wasm_bindgen(skip)]
     pub core: Core,
-    /// The road ribbon: always there, because every track has a route (road_layer.rs).
+    /// The road ribbon: always there, because every track has a route (layers/road.rs).
     #[wasm_bindgen(skip)]
     pub road: RoadLayer,
-    /// The textured ground (field_layer.rs). `None` when the track has no field spans.
+    /// The textured ground (layers/field.rs). `None` when the track has no field spans.
     #[wasm_bindgen(skip)]
     pub field: Option<FieldLayer>,
-    /// The roadside billboards and their animation state (scenery_layer.rs). `None` when the track
+    /// The roadside billboards and their animation state (layers/scenery.rs). `None` when the track
     /// declares no scenery.
     #[wasm_bindgen(skip)]
     pub scenery: Option<SceneryLayer>,
-    /// The road-anchored labels (text_layer.rs). `None` when the track declares no text.
+    /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
     #[wasm_bindgen(skip)]
     pub text: Option<TextLayer>,
 }
@@ -284,7 +285,7 @@ impl Engine {
     /// Per-frame dash anchor for the road vertex shader's `u_dashAnchor` — the largest whole number of
     /// FULL dash periods at or below the PLAYER's road-SURFACE distance (not horizontal `position`: the
     /// dash ruler is `surface_length`, the slant distance, so a climbing road's stripes don't
-    /// foreshorten). Thin wrapper on the existing free `dash_anchor` (geometry.rs) — not re-derived.
+    /// foreshorten). Thin wrapper on the existing free `dash_anchor` (layers/road.rs) — not re-derived.
     pub fn dash_anchor(&self) -> f32 {
         self.road.dash_anchor(&self.core)
     }

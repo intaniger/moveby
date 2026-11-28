@@ -17,7 +17,8 @@
 //! atom   := number | VAR | 'pi' | fn '(' arglist ')' | '(' expr ')'
 //! arglist:= expr (',' expr)*                                  sized per-fn by FnKind::arity() (expr-multiarg-functions)
 //! VAR    := 'x' | 't' | 's'          parse is context-free: it RECORDS the spelling used (OQ4 ②) and
-//!                                    rejects a MIXED-spelling expression; O10 (contract.rs) matches the
+//!                                    rejects a MIXED-spelling expression; O10 (the scenery and text
+//!                                    schemas) matches the
 //!                                    recorded spelling against the declared source (t-track ⇒ 't',
 //!                                    position ⇒ 's'; 'x' is sourceless in v1 — the reserved coupling).
 //! fn     := 'sin' | 'cos' | 'sqrt' | 'abs' | 'exp' | 'sign'        unary (OQ2; sign(0) = 0)

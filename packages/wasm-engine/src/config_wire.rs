@@ -59,12 +59,12 @@ use wasm_bindgen::prelude::*;
 
 
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{Reader, WireError};
+use crate::base::wire::{write_str, Reader, WireError};
 use crate::contract::EngineConfig;
 use crate::layers::field::wire::{read_fields, read_fields_atlas, write_fields, write_fields_atlas};
 use crate::layers::scenery::wire::{read_scenery, write_scenery};
 use crate::layers::text::wire::{read_text, write_text};
-use crate::route::wire::{read_lanes, read_route, write_lanes, write_route};
+use crate::route::wire::{read_lanes, read_route, write_lanes};
 
 /// The format byte that leads every file. `decode` rejects any other value (`WireError::Version`), so a
 /// reader never misreads a file of another format. The frame after it is in the module doc.
@@ -137,6 +137,13 @@ pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
         write_section(&mut buf, SectionTag::Text, &payload);
     }
     Ok(buf)
+}
+
+/// The route payload: the polyline string, then the elevation string (`""` = no elevation channel, the
+/// engine's own absent → level canonicalization).
+pub(crate) fn write_route(buf: &mut Vec<u8>, config: &EngineConfig) {
+    write_str(buf, &config.polyline);
+    write_str(buf, config.elevation.as_deref().unwrap_or(""));
 }
 
 fn write_section(buf: &mut Vec<u8>, tag: SectionTag, payload: &[u8]) {

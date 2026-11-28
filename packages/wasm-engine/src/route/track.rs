@@ -68,7 +68,7 @@ pub struct TrackPoint {
     pub heading: f32, // θ (radians): direction the road faces at this point
     pub curvature: f32, // κ at this sample (0 for straight)
     pub surface_length: f32, // SLANT distance along the road surface = ∫√(1+slope²)·ds — the dash ruler (Scope A)
-    pub half_width: f32, // road half-width here (m) = laneCount × LANE_WIDTH / 2; laneCount=2 ⇒ 4.0 (today). Assigned per sample from the lane spans (assign_lane_widths); LANE_WIDTH default when no spans.
+    pub half_width: f32, // road half-width here (m) = laneCount × LANE_WIDTH / 2; laneCount=2 ⇒ 3.25. Assigned per sample from the lane spans (assign_lane_widths); LANE_WIDTH default when no spans.
     // v1.1 DIVIDER STYLE — resolved per-sample from the covering LaneSpan (`assign_lane_types`); the
     // `integrate_track` defaults below reproduce today's dashed-white at 3/9 where no span covers. DISCRETE /
     // per-span (NOT interpolated like half_width): the emit reads each quad's NEAR sample and writes its style
@@ -455,7 +455,7 @@ pub fn split_segments_at(segments: &[TrackSegment], breakpoints: &[f32]) -> Vec<
 /// Validate the lane spans (L1–L4, table order — FIRST failure returns, atomic) and sort by `start`. A PURE
 /// fn of `(spans, track_length)` — the `cargo test` seam for the lane error model. `track_length` is the
 /// HORIZONTAL `Σ seg.length` (known before integration; the split is length-preserving). L4 reads the
-/// width-profile geometry (`lane_discontinuities`), so this validator lives here, not in `contract.rs`.
+/// width-profile geometry (`lane_discontinuities`), so this validator lives here, not in `route/schema.rs`.
 pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<LaneSpan>, LaneError> {
     for s in &spans {
         // L1 — laneCount ∈ 1..=8 (0 = no road; > 8 = absurd).

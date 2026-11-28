@@ -15,7 +15,7 @@ pub const RAMP_EPSILON: f32 = 1e-6;
 
 /// Held-constant lane width (m). Road width = laneCount × LANE_WIDTH; the per-sample road half-width is
 /// laneCount × LANE_WIDTH / 2 (`TrackPoint::half_width`). Replaces the former global TRACK_HALF_WIDTH
-/// (= 4.0): the default laneCount = 2 ⇒ half-width 4.0, reproducing today's 8 m road byte-for-byte.
+/// (= 4.0): the default laneCount = 2 ⇒ half-width 3.25, the 6.5 m road the sample table carries.
 /// Authored as lane spans (`EngineConfig::lane_spans`), resolved per-sample. adjustable-lanes.md / engine-lanes.v1.
 pub const LANE_WIDTH: f32 = 3.25;
 
@@ -82,7 +82,7 @@ pub const NEAR_PLANE: f32 = 0.25;
 /// AUTHORED `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend,
 /// or when `s`/`lateral` animation renders an object outside the window that admitted its anchor
 /// (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
-/// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in geometry.rs) sit at — named
+/// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in layers/field/mesh.rs) sit at — named
 /// once here so a 4th re-spelling doesn't creep in; those three now reference it instead of re-deriving
 /// `NEAR_PLANE + VIEW_DISTANCE` inline.
 pub const CULL_MAX_CZ: f32 = NEAR_PLANE + VIEW_DISTANCE;

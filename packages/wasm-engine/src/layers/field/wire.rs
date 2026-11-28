@@ -13,7 +13,7 @@
 //
 // `fields_atlas` rides RIGHT AFTER the spans, in the same section — REQUIRED the moment `fields` is
 // non-empty (every span needs a grid to interpret its `sprite`/`cell_span` against). With no span there
-// is no FIELD section at all. This is the wire twin of `EngineConfig.fields_atlas` (contract.rs) / E5-E6
+// is no FIELD section at all. This is the wire twin of `EngineConfig.fields_atlas` (layers/field/schema.rs) / E5-E6
 // (`validate_field_atlas_cells`).
 
 

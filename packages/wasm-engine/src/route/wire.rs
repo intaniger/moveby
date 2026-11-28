@@ -1,17 +1,11 @@
-//! ROUTE wire — the ROUTE (tag 1) and LANES (tag 2) section codecs: the polyline +
-//! elevation strings and the lane spans. The frame lives in `config_wire.rs`.
+//! ROUTE wire — the LANES (tag 2) section codecs and the ROUTE (tag 1) read side. The
+//! ROUTE WRITE side stays in the frame (`config_wire.rs`): its input is the envelope
+//! itself (`EngineConfig.polyline`/`elevation`), so a route-owned copy would import a TOP
+//! module and close a contract ↔ route cycle against the import rule.
 
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{qm, write_str, Reader, WireError};
-use crate::contract::EngineConfig;
+use crate::base::wire::{qm, Reader, WireError};
 use crate::route::schema::{DividerPattern, LaneSpan};
-
-/// The route payload: the polyline string, then the elevation string (`""` = no elevation channel, the
-/// engine's own absent → level canonicalization).
-pub(crate) fn write_route(buf: &mut Vec<u8>, config: &EngineConfig) {
-    write_str(buf, &config.polyline);
-    write_str(buf, config.elevation.as_deref().unwrap_or(""));
-}
 
 pub(crate) fn write_lanes(buf: &mut Vec<u8>, lane_spans: &[LaneSpan]) {
     write_uvarint(buf, lane_spans.len() as u32);

@@ -1,7 +1,7 @@
 //! FIELD schema — the ground-span contract (engine-scenery-field.v1 §3.2/§5): `Side`,
 //! `FieldSpan`, the E-rules and their error type, behind the pure
 //! `resolve_and_validate_fields` / `validate_field_atlas_cells` seams. `Side` is the one
-//! `#[wasm_bindgen]` JS export in the old contract.rs.
+//! `#[wasm_bindgen]` JS export among the schema types.
 
 use crate::base::atlas::AtlasGrid;
 use wasm_bindgen::prelude::*;

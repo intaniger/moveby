@@ -793,16 +793,16 @@ surfaces it writes. The files are as of commit `878ceca`. A plan that moves a fi
 
 | id | surface | files |
 |----|---------|-------|
-| `projection` | the camera, the per-frame emit, the behind-camera cull | `camera.rs`, `core.rs`, `geometry.rs`, `road_layer.rs`, `field_layer.rs`, `scenery_layer.rs`, `text_layer.rs` |
-| `sample-table` | the `TrackPoint` format and its integration | `track.rs` |
-| `decode` | the track-file codec and the polyline decoder | `config_wire.rs`, `polyline.rs`, `varint.rs` |
+| `projection` | the camera, the per-frame emit, the behind-camera cull | `camera.rs`, `core.rs`, `route/sample.rs`, `base/atlas.rs`, `layers/road.rs`, `layers/field.rs` + `layers/field/mesh.rs`, `layers/scenery.rs`, `layers/text.rs` + `layers/text/layout.rs` |
+| `sample-table` | the `TrackPoint` format and its integration | `route/track.rs`, `route/schema.rs` |
+| `decode` | the track-file codec and the polyline decoder | `config_wire.rs` (frame) + the per-owner `wire.rs` files, `base/wire.rs`, `route/polyline.rs`, `base/varint.rs` |
 | `shader` | the GLSL source and the vertex layout | `engine-binding/src/shaders/*.glsl` |
 | `vram-buffer` | the vertex store, the upload path, the draw call | `macros.rs` (`zero_copy_pass!`), `engine.rs` (the fill methods and the range getters), `engine-binding/src/passes/*.ts`, `engine-binding/src/utils.ts` |
-| `consts` | the engine constants | `consts.rs` |
+| `consts` | the engine constants | `base/consts.rs` |
 | `caller` | engine construction, the JS-object decoder, the JS entry | `engine.rs`, `decode.rs`, `test_ext.rs`, `engine-binding/src/scene.ts`, `engine-binding/src/client.ts`, `engine-binding/src/errors.ts` |
 | `texture` | image and atlas upload, sampler state | `engine-binding/src/utils.ts` (`uploadGridAtlas`), `engine-binding/src/passes/field.ts`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/passes/text.ts` |
-| `scenery` | the object model, its rules, its emit, and its pass | `scenery_layer.rs`, `spring.rs`, `expr.rs`, the scenery types in `contract.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
-| `text` | the glyph model, its rules, its emit, and its pass | `text_layer.rs`, the text types in `contract.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
+| `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `anim/` (`schema`, `spring`, `wire`), `base/expr.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
+| `text` | the glyph model, its rules, its emit, and its pass | `layers/text.rs` + `layers/text/{schema,wire,layout}.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
 
 A path with no directory is in `packages/wasm-engine/src/`. A path that starts with `engine-binding/` is
 in `packages/`. `vec.rs` holds math primitives and is never a lock.

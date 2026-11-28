@@ -15,7 +15,7 @@ use crate::base::expr::{self, VarSpelling};
 // Bitmap glyph billboards: a label is a row of textured glyph quads from a pre-baked BMFont atlas, in
 // one of two anchor frames (road / camera) + an optional fall modifier. The font table + labels cross
 // the serde boundary here; layout (string → local quads) runs once at construction in
-// TextLayer::new (text_layer.rs).
+// TextLayer::new (layers/text.rs).
 
 /// One glyph's atlas record — the BMFont `chars[]` entry transformed JS-side into the thin engine shape
 /// (UV rect already divided by scaleW/scaleH; v0 = atlas TOP, unflipped). `pub` fields: the `tests/`
@@ -224,7 +224,7 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
     // T4–T8 per label, table order (road-only, 1.1.0). The first failure returns (atomic, §5).
     for label in &text.labels {
         // T4 — heightM ≥ 0 (0 is legal: "starts hidden", the O5 scale precedent), color in [0,1].
-        // text_layer.rs (`TextLayer::new`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
+        // layers/text.rs (`TextLayer::new`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
         // scaled by the RESOLVED heightM every frame — so 0 here is just an ordinary multiplier, same
         // as O5's scale: no division, no NaN trap, and (unlike the old ratio design) a 0-authored label
         // can still pop in once `animate.heightM` carries it away from 0.

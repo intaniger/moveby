@@ -1,6 +1,6 @@
 // project-in-shader: projection now runs HERE (road's twin — kept a DISTINCT file per pass, not
 // collapsed: WebGL1 has no #include, and each pass is free to diverge). Rust still resolves every
-// cz-DEPENDENT DECISION (the λ outward-extension distance, via Camera::depth — geometry.rs
+// cz-DEPENDENT DECISION (the λ outward-extension distance, via Camera::depth — layers/field/mesh.rs
 // emit_field_trapezoid) and hands this shader a fully-resolved WORLD-SPACE corner; only the FINAL
 // per-vertex projection (dot(q, forward) etc — Camera::project's exact math, camera.rs) moves CPU → GPU.
 

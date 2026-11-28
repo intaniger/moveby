@@ -1,4 +1,5 @@
-//! Construction boundary — decode the live JS config object into the `contract.rs` structs. The codec
+//! Construction boundary — decode the live JS config object into the construction structs
+//! (`EngineConfig` in contract.rs; each member's types beside its owner). The codec
 //! leaf parallel to `polyline.rs`: js-sys only, the hand-rolled inverse of the (removed) serde derives,
 //! so the shipped `.wasm` carries no serde deserializer (−30% release brotli; engineconfig-decoder.md). Not
 //! native-testable (it reads a `JsValue`) — gated by `tests/decode_wasm_test.rs` under `wasm-pack test`.
@@ -294,7 +295,7 @@ fn decode_each<T>(
     (0..arr.length()).map(|i| decode(&arr.get(i))).collect()
 }
 
-// ── per-struct decoders (the inverse of the contract.rs shape; camelCase JS keys) ────────────────────
+// ── per-struct decoders (the inverse of the construction shape; camelCase JS keys) ──────────────────
 
 impl AtlasGrid {
     fn decode(v: &JsValue) -> Result<Self, JsError> {

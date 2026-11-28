@@ -326,7 +326,7 @@ impl TextLayer {
 /// road/scenery quad cull); a label that emits ≥ 1 quad appends `[start, count, r, g, b]` to `ranges` (its
 /// `u_color`; road-anchored, depth-tested). UV winding matches scenery: TOP corners carry v0 (atlas top),
 /// BOTTOM v1 (unflipped upload). A free fn — it needs `LaidLabel` (private to this layer), so it lives here, not in
-/// geometry.rs (the scenery/field emit helpers' home).
+/// layers/field/mesh.rs (the field emit helpers' home).
 fn emit_label(
     buf: &mut Vec<f32>,
     ranges: &mut Vec<f32>,

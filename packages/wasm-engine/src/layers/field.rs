@@ -39,7 +39,7 @@ pub struct FieldLayer {
     /// at construction. Sizes `vbuf` AND the GL field store (`max_field_draw_bytes`).
     pub(crate) max_floats: usize,
     /// v1.2 (field-owned atlas) — the grid an ATLAS-CELL field span's `sprite`/`cell_span` index into.
-    /// Independent of `scenery.atlas` (E5/E6, contract.rs) — set once at construction (`from_parts`),
+    /// Independent of `scenery.atlas` (E5/E6, layers/field/schema.rs) — set once at construction (`from_parts`),
     /// immutable thereafter. `None` ⇒ no atlas-cell field draws this frame (the file-tile path is
     /// unaffected). Private: not a JS type, read only by the per-frame field-atlas emit.
     atlas: Option<AtlasGrid>,
