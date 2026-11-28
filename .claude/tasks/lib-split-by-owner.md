@@ -339,6 +339,16 @@ section, "The six answers".
 
 ---
 
+## Deferred comprehension questions (debt D)
+
+The executive order of 2026-11-28 defers the comprehension gate over every phase. Each question here is
+asked at its phase boundary and stays until Tiger answers it at review (`approved` needs `D = ∅`).
+
+- **D16 (Phase 1).** In `base/consts.rs`, which `use` line was deleted together with `MOCK_SEGMENTS`,
+  and which wrong-way import named in the Context section did that delete close?
+
+---
+
 ## Constraints
 
 - **Byte-identical, no bless.** A digest change is a defect (`PRINCIPLES.md` §11).
