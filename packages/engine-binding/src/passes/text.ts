@@ -29,6 +29,23 @@ import {
 // Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches lib.rs TEXT_FLOATS_PER_VERTEX.
 const TEXT_FLOATS_PER_VERTEX = 5;
 
+/// The text layer's codes: its font, its labels and its image.
+export const TEXT_ERRORS = {
+  TEXT_FONT: "The font is bad: scaleW, scaleH and lineHeight are above 0, and base is 0 or more.",
+  TEXT_GLYPH: "A glyph has a bad rectangle, or a negative size.",
+  TEXT_GLYPH_DUP: "The font declares one glyph twice.",
+  TEXT_LABEL:
+    "A label is bad: its height is 0 or more (0 hides it), and each part of its colour is from 0 to 1.",
+  TEXT_ROAD_S: "A label is outside the track, or one of its positions is not a number.",
+  TEXT_CODEPOINT: "A label has a character with no glyph in the font.",
+  TEXT_ANIM: "A label's animation is bad: from, to and at are finite, and the response is above 0.",
+  TEXT_SHAPE:
+    "A label's shape is bad: the variable does not match its source, the property has a second driver, the t track is unpaired or has bad numbers, or the result is not finite.",
+  SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
+  TEXT_CAPACITY: "The track has more glyph quads than one draw can index.",
+  TEXT_IMAGE_MISSING: "The text layer has no image to draw from.",
+} as const;
+
 export class TextPass {
   private gl: WebGLRenderingContext;
   private engine: Engine;
@@ -99,7 +116,7 @@ export class TextPass {
         4 /
         TEXT_FLOATS_PER_VERTEX /
         VERTS_PER_QUAD_INDEXED;
-      assertQuadCapacity("text", maxQuads);
+      assertQuadCapacity("text", maxQuads, "TEXT_CAPACITY", TEXT_ERRORS.TEXT_CAPACITY);
       this.textIndexBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.textIndexBuffer);
       gl.bufferData(
@@ -114,7 +131,7 @@ export class TextPass {
   /// channel is kept (the glyph coverage mask, ¼ VRAM ≈ 64 KB; the shader reads `.a`, colour comes from
   /// `u_color`) — + `generateMipmap` (256² POT ⇒ legal; a coverage mask mipmaps correctly, unlike MSDF) +
   /// `CLAMP_TO_EDGE` + **NEAREST mag** (crunchy retro up close) / **LINEAR_MIPMAP_LINEAR min** (clean,
-  /// shimmer-free far). The pass is skipped until this is called. Safe after construction (async image lag).
+  /// shimmer-free far). `createScene` calls it with `text({ atlas })`.
   setTextAtlas(bitmap: TexImageSource): void {
     const gl = this.gl;
     if (!this.textProgram) return; // no text program ⇒ nothing will ever bind this atlas
@@ -146,7 +163,7 @@ export class TextPass {
   // The glyph-billboard pass (engine-text.v1, 1.1.0 road-only). Uploads the zero-copy text view, then draws
   // ONE drawElements per label (text_draw_ranges' [start, count, r, g, b] tuples): set u_color, draw. All
   // labels are road-anchored (depth-TESTED, occluded by hills/scenery per-pixel). depthMask is off for the
-  // WHOLE pass (text never writes depth); BLEND is straight-alpha OVER. Skipped wholesale until an atlas lands.
+  // WHOLE pass (text never writes depth); BLEND is straight-alpha OVER.
   draw(): void {
     const gl = this.gl;
     if (!this.textProgram || !this.textLoc || !this.textTexture) return;

@@ -38,8 +38,8 @@ pub const VIEW_DISTANCE: f32 = 160.0;
 pub const FIELD_TILE_M: f32 = 8.0;
 
 /// Centre-line dash: metres painted, then metres skipped (set either freely).
-/// MUST match DASH_ON_LENGTH / DASH_GAP_LENGTH in engine-binding/src/webgl.ts — the value is duplicated
-/// across Rust and GLSL, enforced only by this comment.
+/// The default dash of a track sample (track.rs) and of an absent `dashOn`/`dashGap` (decode.rs). Each
+/// quad carries its own dash to the shader (road.vert.glsl `a_divider`).
 pub const DASH_ON_LENGTH: f32 = 3.0;
 pub const DASH_GAP_LENGTH: f32 = 9.0;
 
@@ -115,7 +115,7 @@ pub const FIELD_MAX_LATERAL: f32 = CULL_MAX_CZ / CAMERA_DEPTH;
 // gl_Position.z (what the GPU depth-tests on) is written in the vertex shader from
 // a_scale = CAMERA_DEPTH / cz, keeping w = 1. a_scale ∝ 1/cz is EXACTLY linear in screen space, so a
 // LINEAR map of a_scale gives the exact per-pixel perspective depth — no mid-triangle error. `depth_ndc`
-// is that map; the GLSL `depthNdc` (webgl.ts) mirrors it line-for-line, fed the two bounds below as
+// is that map; the GLSL `depthNdc` of each `.vert.glsl` mirrors it line-for-line, fed the two bounds below as
 // uniforms (Engine::depth_bounds) so no constant drifts between Rust and GLSL.
 //
 // The bounds bracket the visible cz window so the road fills NDC depth [-1, 1]:
@@ -128,7 +128,7 @@ pub const SCALE_FAR: f32 = CAMERA_DEPTH / CULL_MAX_CZ;
 /// under w = 1 it interpolates to the exact perspective depth. Smaller scale (farther) → larger z, so
 /// with clear-to-1.0 + depthFunc LEQUAL the nearest fragment wins. `.clamp(-1, 1)` is a branchless
 /// backstop: a far vertex whose cz rounds a hair past the window maps to exactly +1 instead of being
-/// GPU far-clipped (a one-pixel horizon sliver). Mirrored EXACTLY by GLSL `depthNdc` (webgl.ts).
+/// GPU far-clipped (a one-pixel horizon sliver). Mirrored EXACTLY by GLSL `depthNdc` (each `.vert.glsl`).
 pub fn depth_ndc(scale: f32) -> f32 {
     (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - SCALE_FAR)).clamp(-1.0, 1.0)
 }

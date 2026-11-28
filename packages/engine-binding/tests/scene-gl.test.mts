@@ -1,18 +1,18 @@
-// The GL golden (lib-layer-composer): every GL call that a scene with EVERY layer makes, recorded from the
-// renderer as it was before the layer composer existed. Rewrite it ("bless") only when an RFC changes the
-// calls by design: GL_GOLDEN_BLESS=1 bun test scene-gl
+// The GL golden (lib-layer-composer): every GL call that a scene with EVERY layer makes. It was recorded from
+// `SceneRenderer`, the renderer as copied from interactive-resume, before the layer composer existed and
+// before that class was removed. Rewrite it ("bless") only when an RFC changes the calls by design:
+// GL_GOLDEN_BLESS=1 bun test scene-gl
 //
 //   setup  every call before the first frame, SORTED: what is set up, not the order it is set up in
 //   frame  every call of one frame, in order
 //
-// The file is as phase 1 recorded it. Since phase 3 each pass also turns its attribute arrays off, so
-// those calls are taken out before the comparison: they are the only calls allowed to differ.
+// The file is as it was recorded. Each pass now also turns its attribute arrays off, which the copied
+// renderer did not, so those calls are taken out before the comparison: nothing else may differ.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
   type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
 } from '@repo/engine-binding/scene'
-import { SceneRenderer } from '@repo/engine-binding/webgl'
 import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from '../src/passes'
 import { FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES, makeFakeEngine } from './fake-engine.mts'
 import { image, makeRecordingGl } from './recording-gl.mts'
@@ -43,16 +43,6 @@ const everyLayer = (): Layer[] => [
   text({ atlas: image('text-atlas') }),
 ]
 
-/// Today's renderer with every image registered: what the golden was recorded from.
-function copiedRenderer(canvas: HTMLCanvasElement): () => void {
-  const renderer = new SceneRenderer(canvas, engineWithEverything())
-  renderer.setFieldTexture(0, image('field-tile-0'))
-  renderer.setFieldAtlas(image('field-atlas'))
-  renderer.setSceneryAtlas(image('scenery-atlas'))
-  renderer.setTextAtlas(image('text-atlas'))
-  return () => renderer.render(1000)
-}
-
 /// The GL calls of setting a scene up and drawing one frame.
 function record(build: (canvas: HTMLCanvasElement) => () => void) {
   const { canvas, spy } = makeCanvas()
@@ -77,10 +67,10 @@ const withoutDisables = (calls: { setup: string[]; frame: string[] }) => ({
 })
 
 describe('GL golden: every layer', () => {
-  it('the renderer as copied sets up and draws one frame with the recorded calls', () => {
-    const now = record(copiedRenderer)
-    if (process.env.GL_GOLDEN_BLESS) writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
-    expect(withoutDisables(now)).toEqual(golden())
+  it('is rewritten only on request', () => {
+    if (!process.env.GL_GOLDEN_BLESS) return
+    const now = withoutDisables(record(composed(everyLayer())))
+    writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
   })
 
   const [ground, roadLayer, fieldLayer, skyLayer, sceneryLayer, textLayer] = everyLayer() as [

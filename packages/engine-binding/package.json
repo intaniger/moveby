@@ -5,8 +5,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
-    "./scene": "./src/scene.ts",
-    "./webgl": "./src/webgl.ts"
+    "./scene": "./src/scene.ts"
   },
   "dependencies": {
     "@repo/wasm-engine": "workspace:*",

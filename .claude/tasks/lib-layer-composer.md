@@ -218,8 +218,24 @@ engine until they switch, so this phase no longer moves them.)
    `EngineCanvas.svelte` in `resume-on-moveby` Phase 4. Their render checks move with them.
 3. **Test gate (objective):** `bun test` and `tsc --noEmit` are green. The GL-spy golden of Phase 1
    still matches for the full list.
-4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must
-   answer it correctly to reach `verified:4`.
+4. **Comprehension gate (deferred by Tiger's order, D15):** "`field()` has only `atlas`, and the track holds
+   a span with a texture ground. Does `createScene` throw? If not, where and when does the error show, and
+   with which code?"
+
+**Built (2026-11-28).**
+
+- `webgl.ts` is gone. The package exports `./scene` in place of `./webgl`.
+- **The message tables follow the engine, not the studio's file.** `TEXT_CAMERA_Z` and `TEXT_FALL` are left
+  out, because the engine cannot raise them. Six engine codes that the studio had no text for have one now.
+  `ERROR_MESSAGES` joins the tables. `tests/errors.test.mts` reads the engine source and fails when a code
+  has no message, or a message has no code.
+- **A missing field image can show late.** `createScene` throws when `field()` has no image at all. When it
+  has one of the two kinds and the track needs the other, the first frame that draws that span throws
+  `FIELD_IMAGE_MISSING`. As copied, the pass skipped the span without a word. A throw at `createScene` needs
+  the engine to say which images a track uses; that is a new getter, which this RFC does not add.
+- **Two more codes:** `SCENERY_CAPACITY` and `TEXT_CAPACITY`, for the Uint16 index limit.
+- The spy tests of the copied renderer now drive `createScene`. The two tests of a late image were removed.
+- **eslint did not run:** this repository has no eslint setup.
 
 ---
 

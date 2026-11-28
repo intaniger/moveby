@@ -5,6 +5,7 @@
 
 /// <reference path="../glsl.d.ts" />
 import type { Engine } from "@repo/wasm-engine";
+import { MovebyError } from "../errors";
 
 // ── GLSL shader sources ───────────────────────────────────────────────────────
 //
@@ -39,6 +40,22 @@ interface CameraUni {
   u_camPos: WebGLUniformLocation | null;
   u_camForward: WebGLUniformLocation | null;
   u_aspect: WebGLUniformLocation | null;
+}
+
+/// The field's codes: its spans, its atlas grid and its images.
+export const FIELD_ERRORS = {
+  FIELD_RANGE: "A field span has a bad range: 0 ≤ start < end.",
+  FIELD_END: "A field span ends past the end of the track.",
+  FIELD_OVERLAP: "Two field spans overlap on the same side.",
+  FIELD_ATLAS_CELL:
+    "A field span uses an atlas cell, but the track has no field atlas, or the cell block does not fit its grid.",
+  FIELD_ATLAS_DIMS:
+    "The field atlas grid is bad: cols and rows are at least 1, and each pixel size is a whole number of cells.",
+  FIELD_IMAGE_MISSING: "The field layer has no image to draw from.",
+} as const;
+
+function noImage(detail: string): MovebyError {
+  return new MovebyError("FIELD_IMAGE_MISSING", `${FIELD_ERRORS.FIELD_IMAGE_MISSING} (${detail})`);
 }
 
 export class FieldPass {
@@ -180,7 +197,7 @@ export class FieldPass {
   /// Register one ground texture for a `texture_id` (contract §7 — JS owns the pixels). One POT REPEAT
   /// tile per id; the field pass binds registry[id] per bucket. The image MUST be power-of-two, or
   /// WebGL 1 makes it texture-incomplete and samples solid BLACK with no error (REPEAT + mips need POT,
-  /// §4). Safe to call after construction, once the async image decode resolves.
+  /// §4). `createScene` calls it once for each tile of `field({ textures })`.
   setFieldTexture(id: number, bitmap: TexImageSource): void {
     const gl = this.gl;
     if (!this.fieldProgram) return; // no field spans declared ⇒ nothing will ever bind this tile
@@ -204,8 +221,7 @@ export class FieldPass {
   /// Register the field's OWN sprite atlas — a dedicated sheet, distinct from the scenery atlas (different
   /// image, different resolution). Same upload recipe as SceneryPass.setSceneryAtlas: straight (non-premult)
   /// RGBA + CLAMP_TO_EDGE + NEAREST + no mipmaps (grid cells, NPOT-legal, no black-fringe/mip-coverage
-  /// hazard). Wired by SceneRenderer.setFieldAtlas. Until it arrives the atlas-cell draw loop is skipped
-  /// (file-tile spans still draw).
+  /// hazard). `createScene` calls it with `field({ atlas })`.
   setFieldAtlas(bitmap: TexImageSource): void {
     if (!this.fieldAtlasProgram) return; // no field spans declared ⇒ nothing will ever bind this atlas
     this.fieldAtlas = uploadGridAtlas(this.gl, bitmap);
@@ -213,12 +229,10 @@ export class FieldPass {
 
   // The textured-ground pass. Switches to the field program, uploads the zero-copy field view, then
   // loops field_draw_ranges()'s [id, start, count] buckets — binding each id's POT tile on unit 0 and
-  // drawing its contiguous range. Skipped wholesale until at least one tile is registered.
+  // drawing its contiguous range. A bucket whose image the page did not give is an error, never a hole.
   draw(): void {
     const gl = this.gl;
     if (!this.fieldProgram || !this.fieldLoc) return;
-    // Draw if there is at least one file tile OR the field atlas (atlas-cell ground); else nothing to draw.
-    if (this.fieldTextures.size === 0 && !this.fieldAtlas) return;
 
     gl.useProgram(this.fieldProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fieldBuffer);
@@ -264,8 +278,7 @@ export class FieldPass {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.fieldIndexBuffer);
 
     // Buckets: flat [texture_id, start_vertex, count, …] triples, ascending id. Bind that id's tile on
-    // unit 0 (u_field reads it) and draw its contiguous range. A bucket whose id has no registered tile
-    // is skipped (NOT bound null → that would sample texture-incomplete black) — the async load may lag.
+    // unit 0 (u_field reads it) and draw its contiguous range.
     const ranges = this.engine.field_draw_ranges();
     gl.activeTexture(gl.TEXTURE0);
     for (let i = 0; i + 2 < ranges.length; i += 3) {
@@ -273,7 +286,7 @@ export class FieldPass {
       const start = ranges[i + 1]!;
       const count = ranges[i + 2]!;
       const tex = this.fieldTextures.get(id);
-      if (!tex) continue; // no tile for this id yet → skip the bucket (no black, no error)
+      if (!tex) throw noImage(`no texture for texture_id ${id}`);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
@@ -282,16 +295,11 @@ export class FieldPass {
 
     // ── ATLAS-CELL buckets: the fract-tile program on the field's OWN atlas. Same VBO (the verts were
     // uploaded above), so switch programs, re-bind THIS program's attributes, bind the atlas once (unit 0 is
-    // still active), then per bucket set u_cellRect + draw its contiguous range. Skipped until the atlas is
-    // wired (setFieldAtlas). One draw per atlas-cell span (Foundations §10: primitives, not draws, are the
+    // still active), then per bucket set u_cellRect + draw its contiguous range. One draw per atlas-cell span (Foundations §10: primitives, not draws, are the
     // cost — a handful of ground blocks is a handful of draws + uniform sets).
     const atlasRanges = this.engine.field_atlas_draw_ranges();
-    if (
-      this.fieldAtlas &&
-      this.fieldAtlasProgram &&
-      this.fieldAtlasLoc &&
-      atlasRanges.length > 0
-    ) {
+    if (this.fieldAtlasProgram && this.fieldAtlasLoc && atlasRanges.length > 0) {
+      if (!this.fieldAtlas) throw noImage("the track has atlas-cell ground and field() has no atlas");
       gl.useProgram(this.fieldAtlasProgram);
       const bindAtlas = (loc: number, fieldIndex: number) => {
         if (loc < 0) return;

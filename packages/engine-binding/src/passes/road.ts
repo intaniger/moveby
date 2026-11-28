@@ -32,6 +32,16 @@ const FLOAT = 4; // bytes per f32
 const FLOATS_PER_VERTEX = 12; // MUST match Rust consts.rs (hand-synced stride, the DASH-const twin idiom)
 const STRIDE = FLOATS_PER_VERTEX * FLOAT; // 48 bytes per vertex
 
+/// The road's codes: the lane spans.
+export const ROAD_ERRORS = {
+  LANE_COUNT: "A lane span's lane count must be from 1 to 8.",
+  LANE_BOUNDS: "A lane span has a bad range: 0 ≤ start < end ≤ track length.",
+  LANE_OVERLAP: "Two lane spans overlap.",
+  LANE_TAPER: "Two changes of road width are closer than the 30 m taper.",
+  LANE_DASH: "A dashed divider needs dashOn and dashGap above 0.",
+  LANE_COLOR: "A divider colour needs each part from 0 to 1.",
+} as const;
+
 export class RoadPass {
   private gl: WebGLRenderingContext;
   private engine: Engine;

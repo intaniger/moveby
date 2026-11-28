@@ -29,6 +29,30 @@ import {
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 const SCENERY_FLOATS_PER_VERTEX = 5;
 
+/// The scenery's codes: its atlas grid, sprites, objects, animations, shapes and its image.
+/// `SCENE_VALUE` is raised when a scene module hands the engine a value it cannot draw (decision 36).
+export const SCENERY_ERRORS = {
+  SCENERY_ATLAS:
+    "The scenery atlas grid is bad: cols and rows are at least 1, and each pixel size is a whole number of cells.",
+  SCENERY_SPRITE:
+    "A sprite is bad: its cell is outside the grid or declared twice, its cell block does not fit, or its size is not positive.",
+  SCENERY_OBJECT_SPRITE: "An object uses a sprite that the track does not declare.",
+  SCENERY_OBJECT_S: "An object is outside the track, or one of its positions is not a number.",
+  SCENERY_SCALE: "An object's scale must be 0 or more. 0 hides the object.",
+  SCENERY_ROTATION: "An object's rotation must be a finite number.",
+  SCENERY_ORIGIN: "An object's rotation origin must be on the card: each part from 0 to 1.",
+  SCENERY_ANIM:
+    "An object's animation is bad: from, to and at are finite, and the response is above 0.",
+  SCENERY_OSC:
+    "An object's oscillation is bad: amplitude and phase are finite and the period is above 0. A scale cannot both spring and oscillate, and it stays above 0.",
+  SCENERY_SHAPE:
+    "An object's shape is bad: the variable does not match its source, the property has a second driver, the t track is unpaired or has bad numbers, or the result is not finite.",
+  expr: "A shape equation does not parse. Allowed: + − * / ^, sin, cos, sqrt, abs, exp, sign, max, min, step, mix, clamp, select, pi and one variable; at most 8192 characters and 2048 tokens.",
+  SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
+  SCENERY_CAPACITY: "The track has more scenery quads than one draw can index.",
+  SCENERY_IMAGE_MISSING: "The scenery layer has no image to draw from.",
+} as const;
+
 export class SceneryPass {
   private gl: WebGLRenderingContext;
   private engine: Engine;
@@ -122,7 +146,7 @@ export class SceneryPass {
         4 /
         SCENERY_FLOATS_PER_VERTEX /
         VERTS_PER_QUAD_INDEXED;
-      assertQuadCapacity("scenery", maxQuads);
+      assertQuadCapacity("scenery", maxQuads, "SCENERY_CAPACITY", SCENERY_ERRORS.SCENERY_CAPACITY);
       this.sceneryIndexBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.sceneryIndexBuffer);
       gl.bufferData(
@@ -136,17 +160,16 @@ export class SceneryPass {
   /// Register the JS-owned sprite atlas for the scenery pass (contract §7). Straight (non-premult)
   /// RGBA + CLAMP_TO_EDGE + NEAREST + NO mipmaps ⇒ NPOT-legal (no power-of-two requirement, unlike the
   /// field's REPEAT/mipmapped tile) and hazard-free (the §12/§13 black-fringe / mip-coverage traps are
-  /// LINEAR/mip artifacts). The scenery pass is skipped until this is called. Safe after construction.
+  /// LINEAR/mip artifacts). `createScene` calls it with `scenery({ atlas })`.
   setSceneryAtlas(bitmap: TexImageSource): void {
     if (!this.sceneryProgram) return; // no scenery program ⇒ nothing will ever bind this atlas
     // Straight RGBA — alpha IS the blend source (the field uploads RGB, opaque). The H1 JS-only path.
     this.sceneryTexture = uploadGridAtlas(this.gl, bitmap);
   }
 
-  // The textured-billboard pass (roadside-objects ST3). Runs LAST — after the road, the field, and the
-  // sky overpaint — so above-horizon sprite pixels draw onto the FRESH sky (the overpaint is colour-only;
-  // depth survives it, so behind-crest sprites still depth-reject against the road/ground). Skipped
-  // wholesale until an atlas is registered (so the no-atlas baseline is byte-identical).
+  // The textured-billboard pass (roadside-objects ST3). Runs after the road, the field, and the sky — so
+  // above-horizon sprite pixels draw onto the FRESH sky (the sky fill is colour-only; depth survives it,
+  // so behind-crest sprites still depth-reject against the road/ground).
   draw(): void {
     const gl = this.gl;
     if (!this.sceneryProgram || !this.sceneryLoc || !this.sceneryTexture)

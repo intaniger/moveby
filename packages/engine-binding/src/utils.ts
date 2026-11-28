@@ -1,5 +1,7 @@
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+import { MovebyError } from "./errors";
+
 // quad-index-buffer RFC: one quad = 4 UNIQUE corners (BL,BR,TR,TL), drawn via ELEMENT_ARRAY_BUFFER
 // + this static index pattern instead of the old 6-record-per-quad duplication. MUST match Rust
 // consts.rs's VERTS_PER_QUAD_INDEXED (hand-synced, the DASH-const twin idiom).
@@ -26,11 +28,13 @@ export function buildQuadIndices(maxQuads: number): Uint16Array {
 
 /// Fail loud at construction if `maxQuads` would overflow the Uint16 index cap — a config that
 /// would corrupt rendering never gets the chance to (scenery/text only; road/field's quad counts
-/// are VIEW_DISTANCE-window-bounded and never approach the cap, so they don't call this).
-export function assertQuadCapacity(pass: string, maxQuads: number): void {
+/// are VIEW_DISTANCE-window-bounded and never approach the cap, so they don't call this). The caller
+/// gives its layer's code and message.
+export function assertQuadCapacity(pass: string, maxQuads: number, code: string, message: string): void {
   if (maxQuads > UINT16_INDEX_QUAD_CAP) {
-    throw new Error(
-      `${pass} pass: ${maxQuads} quads exceeds the Uint16 index cap (${UINT16_INDEX_QUAD_CAP})`,
+    throw new MovebyError(
+      code,
+      `${message} (${pass} pass: ${maxQuads} quads exceeds the Uint16 index cap (${UINT16_INDEX_QUAD_CAP}))`,
     );
   }
 }

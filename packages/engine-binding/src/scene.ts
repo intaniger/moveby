@@ -7,12 +7,16 @@
 
 /// <reference path="./glsl.d.ts" />
 import type { Engine } from "@repo/wasm-engine";
-import { MovebyError } from "./errors";
+import { CORE_ERRORS, MovebyError } from "./errors";
 import { BackdropPass, type Rgb } from "./passes/backdrop";
-import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from "./passes";
+import {
+  FIELD_ERRORS, FieldPass, ROAD_ERRORS, RoadPass, SCENERY_ERRORS, SceneryPass, SkyPass, TEXT_ERRORS,
+  TextPass,
+} from "./passes";
 
-export { MovebyError } from "./errors";
+export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
+export { FIELD_ERRORS, ROAD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS } from "./passes";
 
 // ── The layers ────────────────────────────────────────────────────────────────
 // A layer is a plain description: its kind and its inputs. Nothing happens until createScene.
@@ -67,14 +71,26 @@ export function text({ atlas }: { atlas: TexImageSource }): Layer {
 // ── The checks ────────────────────────────────────────────────────────────────
 // All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
 
-export const SCENE_ERRORS: Record<string, string> = {
+/// The scene's own codes: the layer list and the canvas.
+export const SCENE_ERRORS = {
   LAYER_DUPLICATE: "The scene lists the same layer twice.",
   LAYER_UNLISTED: "The track declares a layer that the scene does not list.",
   LAYER_MISSING: "The scene lists a layer that the track does not declare.",
   WEBGL_UNSUPPORTED: "This browser gave no WebGL context for the canvas.",
+} as const;
+
+/// Every code the library and its engine raise, with its message. An engine error arrives as an `Error`
+/// whose message is the code, so `ERROR_MESSAGES[error.message]` is its text.
+export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  ...CORE_ERRORS,
+  ...SCENE_ERRORS,
+  ...ROAD_ERRORS,
+  ...FIELD_ERRORS,
+  ...SCENERY_ERRORS,
+  ...TEXT_ERRORS,
 };
 
-function sceneError(code: string, detail: string): MovebyError {
+function sceneError(code: keyof typeof SCENE_ERRORS, detail: string): MovebyError {
   return new MovebyError(code, `${SCENE_ERRORS[code]} (${detail})`);
 }
 
@@ -112,17 +128,21 @@ function checkDeclared(listed: Listed, declared: Uint8Array): void {
   }
 }
 
+function imageError(code: string, message: string, detail: string): MovebyError {
+  return new MovebyError(code, `${message} (${detail})`);
+}
+
 /// A layer that draws from an image must have it now: a pass that waits would draw nothing, silently.
 function checkImages(listed: Listed): void {
   const { field: ground, scenery: sprites, text: labels } = listed;
   if (ground && !ground.atlas && Object.keys(ground.textures ?? {}).length === 0) {
-    throw new MovebyError("FIELD_IMAGE_MISSING", "field() needs an atlas or textures.");
+    throw imageError("FIELD_IMAGE_MISSING", FIELD_ERRORS.FIELD_IMAGE_MISSING, "field() needs atlas or textures");
   }
   if (sprites && !sprites.atlas) {
-    throw new MovebyError("SCENERY_IMAGE_MISSING", "scenery() needs an atlas.");
+    throw imageError("SCENERY_IMAGE_MISSING", SCENERY_ERRORS.SCENERY_IMAGE_MISSING, "scenery() needs atlas");
   }
   if (labels && !labels.atlas) {
-    throw new MovebyError("TEXT_IMAGE_MISSING", "text() needs an atlas.");
+    throw imageError("TEXT_IMAGE_MISSING", TEXT_ERRORS.TEXT_IMAGE_MISSING, "text() needs atlas");
   }
 }
 

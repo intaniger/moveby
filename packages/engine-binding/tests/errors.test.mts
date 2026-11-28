@@ -1,0 +1,61 @@
+// The message tables against the engine's own source. The .wasm ships codes only, so a code the engine
+// raises with no message here reaches a person as a bare word.
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'bun:test'
+import {
+  CORE_ERRORS, ERROR_MESSAGES, FIELD_ERRORS, ROAD_ERRORS, SCENE_ERRORS, SCENERY_ERRORS, TEXT_ERRORS,
+} from '@repo/engine-binding/scene'
+
+const TABLES: Array<Record<string, string>> = [
+  CORE_ERRORS, SCENE_ERRORS, ROAD_ERRORS, FIELD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS,
+]
+
+// Raised by the binding, not by the engine. SCENE_VALUE belongs to the scene module of a later RFC
+// (decision 36), and both the scenery and the text tables hold it.
+const NOT_FROM_THE_ENGINE = [
+  'LAYER_DUPLICATE', 'LAYER_UNLISTED', 'LAYER_MISSING', 'WEBGL_UNSUPPORTED', 'FIELD_IMAGE_MISSING',
+  'SCENERY_IMAGE_MISSING', 'TEXT_IMAGE_MISSING', 'SCENERY_CAPACITY', 'TEXT_CAPACITY', 'SCENE_VALUE',
+]
+
+/// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions, the codes it throws
+/// directly, and `expr`, the key a shape equation fails under (decode.rs).
+function engineCodes(): string[] {
+  const folder = new URL('../../wasm-engine/src/', import.meta.url)
+  const source = readdirSync(folder)
+    .filter((file) => file.endsWith('.rs'))
+    .map((file) => readFileSync(new URL(file, folder), 'utf8'))
+    .join('\n')
+  const found = [
+    ...source.matchAll(/=> "([A-Z][A-Z0-9_]+)"/g),
+    ...source.matchAll(/JsError::new\("([A-Z][A-Z0-9_]+)"\)/g),
+  ].map((match) => match[1]!)
+  expect(source).toContain('err("expr")')
+  return [...new Set([...found, 'expr'])].sort()
+}
+
+describe('error messages', () => {
+  it('give every engine code exactly one message', () => {
+    const codes = engineCodes()
+    // A pattern that matched nothing would pass the loop below: one code from each source, by name.
+    for (const known of ['LANE_COUNT', 'FIELD_END', 'SCENERY_SHAPE', 'TEXT_ANIM', 'WIRE_ROUTE', 'TRACK_EMPTY']) {
+      expect(codes).toContain(known)
+    }
+    const counts = codes.map((code) => [code, TABLES.filter((table) => code in table).length])
+    expect(counts.filter(([, count]) => count !== 1)).toEqual([])
+  })
+
+  it('hold no code that nothing raises', () => {
+    const raised = new Set([...engineCodes(), ...NOT_FROM_THE_ENGINE])
+    const stale = TABLES.flatMap((table) => Object.keys(table)).filter((code) => !raised.has(code))
+    expect(stale).toEqual([])
+  })
+
+  it('are all in ERROR_MESSAGES', () => {
+    for (const table of TABLES) {
+      for (const [code, message] of Object.entries(table)) {
+        expect(ERROR_MESSAGES[code]).toBe(message)
+        expect(message.length).toBeGreaterThan(0)
+      }
+    }
+  })
+})

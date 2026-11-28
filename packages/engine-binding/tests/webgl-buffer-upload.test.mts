@@ -1,34 +1,29 @@
-// GL-spy gate for the Layer-2 zero-copy upload (zero-copy-vertex-upload), the field pass
-// (roadside-field F3), AND the quad-index-buffer RFC's indexed-draw wiring (ELEMENT_ARRAY_BUFFER +
-// drawElements + the fail-loud Uint16 capacity guard). Run with `bun test`. Imports only SceneRenderer
-// (webgl.ts imports the Engine type ONLY, erased at runtime — no wasm binary is loaded). A hand-rolled
-// spy WebGLRenderingContext records bufferData / bufferSubData / drawElements / bindTexture; the tests pin:
-//   1. the GL store(s) are created ONCE (bufferData at init, never per frame) — vertex AND index stores,
+// GL-spy gate for the passes' GL work, driven through createScene: the zero-copy upload, the field pass,
+// the indexed draws, and the fail-loud Uint16 capacity guard. Run with `bun test`. No wasm binary is
+// loaded (the binding imports the Engine type only). A hand-rolled spy WebGLRenderingContext records
+// bufferData / bufferSubData / drawElements / bindTexture; the tests pin:
+//   1. the GL store(s) are created ONCE (bufferData at construction, never per frame) — vertex AND index,
 //   2. each frame uploads a byte-identical sub-range via bufferSubData,
-//   3. with zero field spans the road is byte-identical to today (no field program, no field draw),
+//   3. with no field span there is no field program and no field draw,
 //   4. with a field span: one field store sized once, one texture bound + one extra draw per frame, and
-//   5. scenery/text throw at construction when their configured quad count would overflow the Uint16
-//      index cap (quad-index-buffer Phase 6/8's fail-loud guard) — never silently.
+//      a bucket whose image was not given is an error,
+//   5. scenery/text throw at construction when their quad count would overflow the Uint16 index cap.
 //
-// Every *_FRAME fixture below is now 4 UNIQUE corners per quad (quad-index-buffer's push_quad4! shape),
-// not the pre-RFC 6-record push_quad! shape — and every *_MAX_BYTES is a multiple of its pass's
-// (4 bytes/float × its FLOATS_PER_VERTEX × VERTS_PER_QUAD_INDEXED(4)) so the constructor's
-// `maxQuads = maxBytes / 4 / floatsPerVertex / 4` divides evenly (a non-aligned store size is a
-// synthetic-fixture bug now, not a legal engine output — `max_*_floats` on the Rust side is ALWAYS a
-// whole multiple of VERTS_PER_QUAD_INDEXED by construction).
+// Every *_FRAME fixture is 4 UNIQUE corners per quad, and every *_MAX_BYTES is a multiple of its pass's
+// (4 bytes/float × its FLOATS_PER_VERTEX × 4 corners), so `maxQuads` divides evenly (a non-aligned store
+// size is a synthetic-fixture bug, not a legal engine output).
 //
-// Copied from interactive-resume apps/studio/tests/webgl-buffer-upload.test.mts at 663e262, where it was
-// red: the sky pass (268eb9d, passes/sky.ts) landed after the test's last change. Every count that moved
-// is written as "what the test expected + what the sky pass adds". The sky pass is always built, and it
-// draws every frame on this fake (horizon_ndc_y 0.02 ⇒ groundRows 306 < height 600), between the field
-// and the scenery (webgl.ts render()):
+// Counts that include the sky layer are written as "the layer under test + what sky() adds". On this fake
+// the sky draws every frame (horizon_ndc_y 0.02 ⇒ row 306 < height 600), between the field and the scenery:
 //   at construction  SKY_STORES = 2 bufferData: one STATIC_DRAW vertex quad (ARRAY_BUFFER) and one
 //                    index buffer (ELEMENT_ARRAY_BUFFER). No bufferSubData: the quad never changes.
 //   each frame       SKY_DRAWS = 1 drawElements of 6 indices at offset 0, one enable(BLEND), one
 //                    blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA), one disable(BLEND), and
 //                    depthMask(false) then depthMask(true). No texture, no uniform3f, no uniform4f.
 import { describe, it, expect } from 'bun:test'
-import { SceneRenderer } from '@repo/engine-binding/webgl'
+import {
+  type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
+} from '@repo/engine-binding/scene'
 import {
   BYTES_AT_CAP_STRIDE5, BYTES_OVER_CAP_STRIDE5, FIELD_ATLAS_RANGES, FIELD_FRAME, FIELD_MAX_BYTES, FRAME,
   MAX_DRAW_BYTES, SCENERY_FRAME, SCENERY_MAX_BYTES, TEXT_FRAME, TEXT_MAX_BYTES, makeFakeEngine,
@@ -129,34 +124,64 @@ function makeSpyGl(canvas: unknown) {
   }
 }
 
-function setupRenderer(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0) {
+type FieldInputs = Parameters<typeof field>[0]
+
+const NO_FILE_BUCKET = { field_draw_ranges: () => new Uint32Array(0) } // no span with a texture ground
+const NO_ATLAS_BUCKET = { field_atlas_draw_ranges: () => new Float32Array(0) } // no atlas-cell span
+const anImage = () => ({}) as unknown as TexImageSource
+
+/// A scene that lists backdrop(), road(), sky() and one layer for each other size above 0.
+/// `fieldInputs` is what field() is given; `engineOverrides` replaces methods of the fake engine.
+function setupScene(
+  maxFieldBytes: number,
+  maxSceneryBytes = 0,
+  maxTextBytes = 0,
+  fieldInputs: FieldInputs = { textures: { 0: anImage() } },
+  engineOverrides: Record<string, unknown> = NO_ATLAS_BUCKET,
+) {
   const spies: ReturnType<typeof makeSpyGl> = {
     gl: null, bufferDataCalls: [], bufferSubDataCalls: [], drawElementsCalls: [],
     bindBufferCalls: [], bindTextureCalls: [],
   } as never
-  // Fake canvas: dimensions already match so render() does not resize; getContext hands back the spy.
+  // Fake canvas: dimensions already match so draw() does not resize; getContext hands back the spy.
   const canvas = { width: 800, height: 600, clientWidth: 800, clientHeight: 600 } as Record<string, unknown>
   canvas.getContext = () => {
     const made = makeSpyGl(canvas)
     Object.assign(spies, made)
     return made.gl
   }
-  const engine = makeFakeEngine(maxFieldBytes, maxSceneryBytes, maxTextBytes) as never
-  // Capture the live-aspect wire (overrides the no-op stub) so a test can pin canvas.width / canvas.height.
+  // Capture the live-aspect wire so a test can pin canvas.width / canvas.height.
   const setAspectCalls: number[] = []
-  ;(engine as { set_aspect: (a: number) => void }).set_aspect = (a) => {
-    setAspectCalls.push(a)
-  }
-  const renderer = new SceneRenderer(canvas as unknown as HTMLCanvasElement, engine)
-  return { renderer, spies, setAspectCalls }
+  const engine = {
+    ...makeFakeEngine(maxFieldBytes, maxSceneryBytes, maxTextBytes),
+    set_aspect: (aspect: number) => setAspectCalls.push(aspect),
+    ...engineOverrides,
+  } as never
+  const layers: Layer[] = [backdrop(), road(), sky()]
+  if (maxFieldBytes > 0) layers.push(field(fieldInputs))
+  if (maxSceneryBytes > 0) layers.push(scenery({ atlas: anImage() }))
+  if (maxTextBytes > 0) layers.push(text({ atlas: anImage() }))
+  const scene = createScene(canvas as unknown as HTMLCanvasElement, engine, layers)
+  return { scene, spies, setAspectCalls }
 }
 
-describe('Layer-2 zero-copy upload (webgl.ts)', () => {
+/// The code a call throws.
+function codeOf(run: () => unknown): string | undefined {
+  try {
+    run()
+  } catch (error) {
+    if (!(error instanceof MovebyError)) throw error
+    return error.code
+  }
+  return undefined
+}
+
+describe('Layer-2 zero-copy upload', () => {
   it('allocates the store ONCE and uploads the fill_and_view buffer byte-identically each frame', () => {
-    const { renderer, spies } = setupRenderer(0) // road only — no field spans
+    const { scene, spies } = setupScene(0) // road only — no field spans
 
     const FRAMES = 5
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
     const GL = spies.gl as unknown as Record<string, number>
 
@@ -192,23 +217,22 @@ describe('Layer-2 zero-copy upload (webgl.ts)', () => {
   })
 
   it('feeds the live canvas aspect (canvas.width / canvas.height) into the engine each frame', () => {
-    const { renderer, setAspectCalls } = setupRenderer(0)
+    const { scene, setAspectCalls } = setupScene(0)
     const FRAMES = 3
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
     // The fake canvas is 800×600 ⇒ aspect 4/3; the binding must feed THAT (not its inverse, not a constant).
     expect(setAspectCalls.length).toBe(FRAMES)
     for (const a of setAspectCalls) expect(a).toBe(800 / 600)
   })
 })
 
-describe('Field pass (roadside-field F3, webgl.ts)', () => {
+describe('Field pass (roadside-field F3)', () => {
   it('sizes the field store once, binds the tile, and draws one extra bucket per frame', () => {
-    const { renderer, spies } = setupRenderer(FIELD_MAX_BYTES) // a field span is declared
-    renderer.setFieldTexture(0, {} as unknown as TexImageSource) // register the POT tile for id 0
+    const { scene, spies } = setupScene(FIELD_MAX_BYTES) // a field span, with the POT tile for id 0
     const GL = spies.gl as unknown as Record<string, number>
 
     const FRAMES = 4
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
     // (1) Four GL stores for road + field, each sized ONCE at construction: a vertex store
     // (ARRAY_BUFFER) AND the quad-index-buffer RFC's index store (ELEMENT_ARRAY_BUFFER) — no
@@ -228,8 +252,8 @@ describe('Field pass (roadside-field F3, webgl.ts)', () => {
     expect(fieldUploads.length).toBe(FRAMES)
     for (const call of fieldUploads) expect(call.offset).toBe(0)
 
-    // (3) One extra drawElements per frame (road, field, then sky — webgl.ts render()) and the tile is
-    // bound each frame's field pass (plus the one-time setFieldTexture upload bind). Both FRAME and
+    // (3) One extra drawElements per frame (road, field, then sky — scene.ts draw()) and the tile is
+    // bound each frame's field pass (plus the one-time upload bind). Both FRAME and
     // FIELD_RANGES are 1 quad ⇒ every draw this test sees is 6 indices; the field's draw is the SECOND
     // of each frame's three (index 1, 4, 7, ... — road before it, sky after it).
     expect(spies.drawElementsCalls.length).toBe((2 + SKY_DRAWS) * FRAMES) // road + sky is the baseline ⇒ +1/frame is the field
@@ -237,21 +261,29 @@ describe('Field pass (roadside-field F3, webgl.ts)', () => {
     const fieldDraws = spies.drawElementsCalls.filter((_, i) => i % (2 + SKY_DRAWS) === 1)
     expect(fieldDraws.length).toBe(FRAMES)
     for (const d of fieldDraws) expect(d.offset).toBe(0) // FIELD_RANGES' one bucket starts at vertex 0
-    expect(spies.bindTextureCalls.length).toBe(FRAMES + 1) // one-time setFieldTexture upload + one per frame
+    expect(spies.bindTextureCalls.length).toBe(FRAMES + 1) // one-time tile upload + one per frame
+  })
+
+  it('throws when a bucket has no image, never drawing a hole', () => {
+    // A span with a texture ground (id 0) and a field() that has only an atlas.
+    const noTile = setupScene(FIELD_MAX_BYTES, 0, 0, { atlas: anImage() }, NO_ATLAS_BUCKET)
+    expect(codeOf(() => noTile.scene.draw())).toBe('FIELD_IMAGE_MISSING')
+    // An atlas-cell span and a field() that has only textures.
+    const noAtlas = setupScene(FIELD_MAX_BYTES, 0, 0, { textures: { 0: anImage() } }, {})
+    expect(codeOf(() => noAtlas.scene.draw())).toBe('FIELD_IMAGE_MISSING')
   })
 })
 
-describe('Field atlas-cell ground (field-owned-atlas — decoupled from SceneryPass, webgl.ts)', () => {
+describe('Field atlas-cell ground (field-owned-atlas — decoupled from SceneryPass)', () => {
   it('draws the fract-tile bucket with u_cellRect via its OWN atlas, separate from the scenery atlas', () => {
-    // Field + scenery declared; each pass now registers its OWN atlas (setFieldAtlas no longer piggybacks
-    // on setSceneryAtlas — the two sheets are different images at different resolutions). NO setFieldTexture
-    // ⇒ the file bucket has no tile and is skipped, so the field draws ONLY its atlas-cell bucket.
-    const { renderer, spies } = setupRenderer(FIELD_MAX_BYTES, SCENERY_MAX_BYTES)
-    renderer.setSceneryAtlas({} as unknown as TexImageSource) // scenery's own atlas
-    renderer.setFieldAtlas({} as unknown as TexImageSource) // field's own atlas — a SEPARATE texture object
+    // Field + scenery declared; each layer has its OWN atlas (the two sheets are different images at
+    // different resolutions). No file bucket, so the field draws ONLY its atlas-cell bucket.
+    const { scene, spies } = setupScene(
+      FIELD_MAX_BYTES, SCENERY_MAX_BYTES, 0, { atlas: anImage() }, NO_FILE_BUCKET,
+    )
 
     const FRAMES = 3
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
     // (1) Decoupled: TWO VRAM copies now (the scenery atlas AND the field atlas are distinct textures) —
     // no more one-shared-copy premise.
@@ -268,20 +300,18 @@ describe('Field atlas-cell ground (field-owned-atlas — decoupled from SceneryP
     )
     expect(cellRectCalls.length).toBe(FRAMES)
 
-    // (4) Three draws per frame — road + scenery + the extra field atlas-cell bucket (the file bucket is
-    // skipped, no tile registered) — and the sky's.
+    // (4) Three draws per frame — road + scenery + the field atlas-cell bucket — and the sky's.
     expect(spies.drawElementsCalls.length).toBe((3 + SKY_DRAWS) * FRAMES)
   })
 
   it('draws atlas-cell ground with NO scenery declared at all — no longer gated on a SceneryPass existing', () => {
     // The premise this pins: under the OLD architecture, the field borrowed the SceneryPass's texture
-    // object, so atlas-cell ground was unreachable with zero scenery objects (setSceneryAtlas early-returns
-    // when this.scenery is null). Now the field owns its atlas outright — this must draw with scenery ABSENT.
-    const { renderer, spies } = setupRenderer(FIELD_MAX_BYTES, 0) // field declared, NO scenery at all
-    renderer.setFieldAtlas({} as unknown as TexImageSource)
+    // object, so atlas-cell ground was unreachable with zero scenery objects. Now the field owns its atlas
+    // outright — this must draw with scenery ABSENT.
+    const { scene, spies } = setupScene(FIELD_MAX_BYTES, 0, 0, { atlas: anImage() }, NO_FILE_BUCKET)
 
     const FRAMES = 2
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
     expect(spies.createTextureCalls.length).toBe(1) // only the field's own atlas texture
     const cellRectCalls = spies.uniform4fCalls.filter(
@@ -292,54 +322,28 @@ describe('Field atlas-cell ground (field-owned-atlas — decoupled from SceneryP
   })
 })
 
-describe('Scenery pass (roadside-objects ST3, webgl.ts)', () => {
-  it('compiles NO scenery program when none is declared — byte-identical baseline, even if an atlas is set', () => {
-    const { renderer, spies } = setupRenderer(0, 0) // road only, NO scenery declared (max_scenery = 0)
+describe('Scenery pass (roadside-objects ST3)', () => {
+  it('adds nothing to a scene whose track has no scenery', () => {
+    const { scene, spies } = setupScene(0, 0) // road only, NO scenery declared
     const GL = spies.gl as unknown as Record<string, number>
 
-    // With no scenery program, setSceneryAtlas early-returns (no texture created), so the pass can never run.
-    renderer.setSceneryAtlas({} as unknown as TexImageSource)
-    expect(spies.bindTextureCalls.length).toBe(0) // setSceneryAtlas created/bound no texture
-
     const FRAMES = 3
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
-    // Byte-identical baseline (contract 6.1): no scenery blend, depthMask, store or draw. What blends and
-    // draws is the sky and the road.
+    // No scenery blend, depthMask, store or draw. What blends and draws is the sky and the road.
     expect(spies.depthMaskCalls).toEqual(Array.from({ length: FRAMES }, () => SKY_DEPTH_MASKS).flat())
     expect(spies.enableCalls.filter((c) => c === GL.BLEND).length).toBe(SKY_BLENDS * FRAMES)
     expect(spies.drawElementsCalls.length).toBe((1 + SKY_DRAWS) * FRAMES) // road + sky
     expect(spies.bindTextureCalls.length).toBe(0)
-    expect(spies.bufferDataCalls.length).toBe(2 + SKY_STORES) // the road's two stores and the sky's (no field, no scenery)
+    expect(spies.bufferDataCalls.length).toBe(2 + SKY_STORES) // the road's two stores and the sky's
   })
 
-  it('declared but no atlas yet ⇒ still a no-op (the async image-load lag)', () => {
-    const { renderer, spies } = setupRenderer(0, SCENERY_MAX_BYTES) // scenery DECLARED, atlas NOT registered
+  it('blends with depthMask(false), RESTORES depthMask(true), zero-copy uploads, and draws last', () => {
+    const { scene, spies } = setupScene(0, SCENERY_MAX_BYTES)
     const GL = spies.gl as unknown as Record<string, number>
 
     const FRAMES = 3
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
-
-    // The program exists, but renderScenery returns on the null texture: no blend, depthMask or draw of its
-    // own. What is left is the sky's and the road's.
-    expect(spies.depthMaskCalls).toEqual(Array.from({ length: FRAMES }, () => SKY_DEPTH_MASKS).flat())
-    expect(spies.enableCalls.filter((c) => c === GL.BLEND).length).toBe(SKY_BLENDS * FRAMES)
-    expect(spies.drawElementsCalls.length).toBe((1 + SKY_DRAWS) * FRAMES) // road + sky — the sprite draw waits for the atlas
-    // The scenery VERTEX store IS sized once up front (gated on max_scenery_draw_bytes), even before the
-    // atlas — the fail-loud capacity guard (quad-index-buffer Phase 6) runs at construction too, so the
-    // index store is sized then as well.
-    expect(
-      spies.bufferDataCalls.some((c) => c.target === GL.ARRAY_BUFFER && c.size === SCENERY_MAX_BYTES),
-    ).toBe(true)
-  })
-
-  it('blends with depthMask(false), RESTORES depthMask(true), zero-copy uploads, and draws last once an atlas is set', () => {
-    const { renderer, spies } = setupRenderer(0, SCENERY_MAX_BYTES)
-    renderer.setSceneryAtlas({} as unknown as TexImageSource) // register the RGBA atlas
-    const GL = spies.gl as unknown as Record<string, number>
-
-    const FRAMES = 3
-    for (let i = 0; i < FRAMES; i++) renderer.render(i)
+    for (let i = 0; i < FRAMES; i++) scene.draw()
 
     // (1) The LOAD-BEARING assertion — depthMask restore: each frame sets false (the blend pass) then
     // true. A missing restore leaves depthMask(false), no-op'ing the NEXT frame's gl.clear(DEPTH) → the
@@ -359,7 +363,7 @@ describe('Scenery pass (roadside-objects ST3, webgl.ts)', () => {
     // upload bind). SCENERY_FRAME is 1 quad ⇒ every draw this test sees is 6 indices.
     expect(spies.drawElementsCalls.length).toBe((2 + SKY_DRAWS) * FRAMES)
     for (const d of spies.drawElementsCalls) expect(d.count).toBe(6)
-    expect(spies.bindTextureCalls.length).toBe(FRAMES + 1) // setSceneryAtlas upload + one per frame
+    expect(spies.bindTextureCalls.length).toBe(FRAMES + 1) // the atlas upload + one per frame
 
     // (4) ZERO-COPY upload: the scenery store is sized ONCE (bufferData), then each frame the
     // fill_scenery_and_view buffer is bufferSubData'd at offset 0 — never a per-frame bufferData realloc.
@@ -371,7 +375,7 @@ describe('Scenery pass (roadside-objects ST3, webgl.ts)', () => {
     )
     expect(sceneryUploads.length).toBe(FRAMES)
 
-    // (5) Drawn LAST: after the final clear (the sky overpaint) AND after the sky pass, so above-horizon
+    // (5) Drawn LAST: after the final clear (the backdrop's sky fill) AND after the sky pass, so above-horizon
     // sprite pixels land on the fresh sky and its clouds (contract guarantee 6.4). After that clear the
     // frame is: the sky's draw (no texture), then the scenery binds its atlas and draws. A test of "some
     // draw after the clear" would be satisfied by the sky's draw alone.
@@ -379,7 +383,7 @@ describe('Scenery pass (roadside-objects ST3, webgl.ts)', () => {
 
     // (6) OCCLUSION stays active (ST4): the blend pass suppresses depth WRITES (depthMask false) but
     // never disables the depth TEST — so sprites still depth-reject behind the road/field. Nothing in the
-    // frame disables DEPTH_TEST (it is enabled once at setup); only BLEND + SCISSOR_TEST are toggled.
+    // frame disables DEPTH_TEST (the scene enables it each frame); only BLEND + SCISSOR_TEST are toggled.
     expect(spies.disableCalls.filter((c) => c === GL.DEPTH_TEST).length).toBe(0)
   })
 
@@ -388,26 +392,27 @@ describe('Scenery pass (roadside-objects ST3, webgl.ts)', () => {
   // count — unbounded, unlike road/field's VIEW_DISTANCE-window bound — so it's the first pass that
   // needs this fail-loud construction-time guard (Foundations §8's wraparound failure mode, made real).
   it('throws at construction when the configured scenery quad count exceeds the Uint16 index cap', () => {
-    expect(() => setupRenderer(0, BYTES_OVER_CAP_STRIDE5)).toThrow(/exceeds the Uint16 index cap/)
+    expect(() => setupScene(0, BYTES_OVER_CAP_STRIDE5)).toThrow(/exceeds the Uint16 index cap/)
+    expect(codeOf(() => setupScene(0, BYTES_OVER_CAP_STRIDE5))).toBe('SCENERY_CAPACITY')
   })
 
   it('does NOT throw at exactly the Uint16 index cap (16383 quads)', () => {
-    expect(() => setupRenderer(0, BYTES_AT_CAP_STRIDE5)).not.toThrow()
+    expect(() => setupScene(0, BYTES_AT_CAP_STRIDE5)).not.toThrow()
   })
 })
 
 describe('Text pass (engine-text.v1, text.ts)', () => {
   it('is skipped wholesale when no text is declared (byte-identical baseline)', () => {
-    const { renderer, spies } = setupRenderer(0, 0, 0) // no text
-    renderer.render(0)
+    const { scene, spies } = setupScene(0, 0, 0) // no text
+    scene.draw()
     // No text program / store (only the road's and the sky's stores), and no text draw.
     expect(spies.bufferDataCalls.length).toBe(2 + SKY_STORES)
     expect(spies.bufferDataCalls.some((c) => c.size === TEXT_MAX_BYTES)).toBe(false)
     expect(spies.drawElementsCalls.length).toBe(1 + SKY_DRAWS) // road + sky
   })
 
-  it('sizes the store once, waits for an atlas, then draws per-label with the right group depth state', () => {
-    const { renderer, spies } = setupRenderer(0, 0, TEXT_MAX_BYTES)
+  it('sizes the store once, then draws per-label with the right group depth state', () => {
+    const { scene, spies } = setupScene(0, 0, TEXT_MAX_BYTES)
     const GL = spies.gl as unknown as Record<string, number>
 
     // (1) The text GL store is sized ONCE at construction (alongside the road store) — never per frame.
@@ -415,18 +420,14 @@ describe('Text pass (engine-text.v1, text.ts)', () => {
       spies.bufferDataCalls.some((c) => c.target === GL.ARRAY_BUFFER && c.size === TEXT_MAX_BYTES),
     ).toBe(true)
 
-    // (2) Before an atlas is registered, the text pass does NOT draw (the async image lag) — road + sky.
-    renderer.render(0)
-    expect(spies.drawElementsCalls.length).toBe(1 + SKY_DRAWS)
-
-    // Register the atlas, then inspect ONE clean frame.
-    renderer.setTextAtlas({} as never)
+    // (2) Inspect ONE clean frame, after a first one.
+    scene.draw()
     spies.drawElementsCalls.length = 0
     spies.depthMaskCalls.length = 0
     spies.disableCalls.length = 0
     spies.uniform3fCalls.length = 0
     spies.bufferSubDataCalls.length = 0
-    renderer.render(1)
+    scene.draw()
 
     // (3) Zero-copy: the text view is bufferSubData'd byte-identically (no per-frame realloc).
     expect(
@@ -466,10 +467,11 @@ describe('Text pass (engine-text.v1, text.ts)', () => {
   // Phase 6's fail-loud capacity guard — text's quad count is Σ every label's glyph-quad count,
   // unbounded like scenery's).
   it('throws at construction when the configured text quad count exceeds the Uint16 index cap', () => {
-    expect(() => setupRenderer(0, 0, BYTES_OVER_CAP_STRIDE5)).toThrow(/exceeds the Uint16 index cap/)
+    expect(() => setupScene(0, 0, BYTES_OVER_CAP_STRIDE5)).toThrow(/exceeds the Uint16 index cap/)
+    expect(codeOf(() => setupScene(0, 0, BYTES_OVER_CAP_STRIDE5))).toBe('TEXT_CAPACITY')
   })
 
   it('does NOT throw at exactly the Uint16 index cap (16383 quads)', () => {
-    expect(() => setupRenderer(0, 0, BYTES_AT_CAP_STRIDE5)).not.toThrow()
+    expect(() => setupScene(0, 0, BYTES_AT_CAP_STRIDE5)).not.toThrow()
   })
 })

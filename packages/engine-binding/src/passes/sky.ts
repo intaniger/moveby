@@ -1,6 +1,6 @@
 // ── Sky pass (sky-cloud.md) ───────────────────────────────────────────────────
-// A screen-space analytic cloud, blended over the existing sky-blue clear (webgl.ts:147-153). Always
-// built (like road) — no atlas to wait on, the shape is procedural GLSL. Drawn AFTER the blue clear and
+// A screen-space analytic cloud above the horizon, blended over what is there: the sky colour when the
+// scene lists backdrop(). No atlas — the shape is procedural GLSL. Drawn AFTER the backdrop's sky fill and
 // BEFORE scenery, so scenery/text still land on top of it.
 //
 // This pass does NOT project (sky-cloud.md §1/§2 hook): the vertex buffer carries a static [-1,1]² NDC
@@ -59,12 +59,11 @@ export class SkyPass {
     );
   }
 
-  /// Draw the cloud into the sky band. `groundRows` / `canvasHeight` are the SAME values webgl.ts
-  /// already computed for the blue clear's scissor (sky-cloud.md §3 step 1) — passed in, not
-  /// recomputed, so this pass can't drift from the one horizon_ndc_y() seam. On a steep climb
-  /// (groundRows >= canvasHeight, the sky band is zero-height) this is a no-op, exactly like the blue
-  /// overpaint at webgl.ts:147 — without this guard the pass has NO scissor of its own and would paint
-  /// the cloud into the below-horizon slivers the field's outer edge folds open on a bend.
+  /// Draw the cloud into the sky band. `groundRows` / `canvasHeight` are the SAME values scene.ts
+  /// computed from horizon_ndc_y() for this frame and gave the backdrop — passed in, not recomputed, so
+  /// the two cannot drift apart. On a steep climb (groundRows >= canvasHeight, the sky band is
+  /// zero-height) this is a no-op, exactly like `BackdropPass.fillSky` — without this guard the cloud
+  /// would paint into the below-horizon slivers the field's outer edge folds open on a bend.
   draw(
     engine: Engine,
     groundRows: number,
