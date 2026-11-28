@@ -347,6 +347,9 @@ asked at its phase boundary and stays until Tiger answers it at review (`approve
 - **D16 (Phase 1).** In `base/consts.rs`, which `use` line was deleted together with `MOCK_SEGMENTS`,
   and which wrong-way import named in the Context section did that delete close?
 - **D17 (Phase 2).** Which item does the `contract.rs` split widen, and which two callers force it?
+- **D18 (Phase 3).** Which item does the `geometry.rs` split widen, and which two stores does it size?
+- **D19 (Phase 4).** Why do the owner codecs reach the `Reader` through `pub(crate)` methods, and where
+  does the whole `impl Reader` stay?
 
 ---
 
