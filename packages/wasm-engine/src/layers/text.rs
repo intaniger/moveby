@@ -13,10 +13,11 @@ use crate::anim::schema::{
 use crate::layers::text::schema::{TextConfig, TextError, validate_text};
 use crate::core::Core;
 use crate::base::expr::{eval_expr, span_over};
-use crate::geometry::{GlyphQuad, layout};
+use self::layout::{GlyphQuad, layout};
 use crate::macros::push_quad4;
 use crate::anim::spring::{chain_boundaries, eval_chain, s_reach};
 use crate::base::vec::Vec3;
+pub(crate) mod layout;
 pub(crate) mod schema;
 
 /// A label after construction-time layout (engine-text.v1 §1/§8): its road placement params + `u_color` +

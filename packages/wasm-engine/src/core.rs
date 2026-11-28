@@ -7,7 +7,7 @@ use crate::camera::Camera;
 use crate::base::consts::{
     CAMERA_DEPTH, NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SKY_PARALLAX_STRENGTH, VIEW_DISTANCE,
 };
-use crate::geometry::sample_between;
+use crate::route::sample::sample_between;
 use crate::route::track::TrackPoint;
 
 pub struct Core {

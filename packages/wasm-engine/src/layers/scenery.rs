@@ -12,7 +12,7 @@ use crate::anim::schema::{
 use crate::layers::scenery::schema::{SceneryConfig, SceneryError, SceneryObject, validate_scenery};
 use crate::core::Core;
 use crate::base::expr::{eval_expr, span_over};
-use crate::geometry::grid_cell_uv;
+use crate::base::atlas::grid_cell_uv;
 use crate::macros::push_quad4;
 use crate::anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 use crate::route::track::TrackPoint;

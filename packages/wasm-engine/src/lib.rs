@@ -1,7 +1,7 @@
 //! wasm-engine — Architecture B pseudo-3D road renderer (project in Rust, pass-through vertex shader).
 //! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
 //! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
-//! file per layer, the pure geometry leaves in geometry.rs, the construction contract +
+//! file per layer, the pure geometry leaves beside their owners, the construction contract +
 //! validators in contract.rs, the
 //! test-only API in test_ext.rs.
 
@@ -59,7 +59,6 @@ mod core;
 mod decode;
 mod engine;
 mod layers;
-pub mod geometry;
 mod macros;
 mod route;
 pub mod test_ext;
@@ -93,9 +92,10 @@ pub use route::schema::{DividerPattern, LaneError, LaneSpan};
 #[cfg(feature = "studio")]
 pub use config_wire::encode_config_bytes;
 pub use engine::Engine;
-pub use geometry::{
-    GlyphQuad, clip_lambda, cursor_advance, dash_anchor, field_tile_anchor, grid_cell_uv, layout,
-    sample_between, span_strip_range,
-};
+pub use base::atlas::grid_cell_uv;
+pub use layers::field::mesh::{clip_lambda, field_tile_anchor, span_strip_range};
+pub use layers::road::dash_anchor;
+pub use layers::text::layout::{GlyphQuad, layout};
+pub use route::sample::{cursor_advance, sample_between};
 pub use anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 pub use test_ext::EngineTestExt;
