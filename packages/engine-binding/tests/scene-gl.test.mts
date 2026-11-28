@@ -66,13 +66,13 @@ const withoutDisables = (calls: { setup: string[]; frame: string[] }) => ({
   frame: calls.frame.filter((line) => !isDisable(line)),
 })
 
-describe('GL golden: every layer', () => {
-  it('is rewritten only on request', () => {
-    if (!process.env.GL_GOLDEN_BLESS) return
-    const now = withoutDisables(record(composed(everyLayer())))
-    writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
-  })
+// The bless, when asked for: rewrite the golden before any test reads it.
+if (process.env.GL_GOLDEN_BLESS) {
+  const now = withoutDisables(record(composed(everyLayer())))
+  writeFileSync(GOLDEN, JSON.stringify(now, null, 1) + '\n')
+}
 
+describe('GL golden: every layer', () => {
   const [ground, roadLayer, fieldLayer, skyLayer, sceneryLayer, textLayer] = everyLayer() as [
     Layer, Layer, Layer, Layer, Layer, Layer,
   ]
