@@ -1,7 +1,7 @@
 use crate::base::consts::{
     DASH_GAP_LENGTH, DASH_ON_LENGTH, LANE_TAPER_M, LANE_WIDTH, RAMP_EPSILON, SEGMENT_LENGTH,
 };
-use crate::contract::{DividerPattern, LaneError, LaneSpan};
+use crate::route::schema::{DividerPattern, LaneError, LaneSpan};
 use crate::base::vec::Vec3;
 
 // ── Track data model ──────────────────────────────────────────────────────────
@@ -485,7 +485,7 @@ pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<Lan
         // L6 (v1.1) — every divider_color component finite & in [0,1]. Colour applies to EVERY pattern
         // (SolidYellow / DoubleYellow ARE {Solid/Double, yellow}), so it is never ignored. Reuses the exact
         // text-label `[0,1]` check (contract::color_bad).
-        if crate::contract::color_bad(&s.divider_color) {
+        if crate::base::color::color_bad(&s.divider_color) {
             return Err(LaneError::Color);
         }
     }

@@ -4,13 +4,15 @@
 
 use crate::camera::Camera;
 use crate::base::consts::FIELD_FLOATS_PER_VERTEX;
-use crate::contract::{AtlasGrid, FieldSpan};
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::FieldSpan;
 use crate::core::Core;
 use crate::geometry::{
     cursor_advance, emit_field_trapezoid, field_tile_anchor, grid_cell_uv, max_field_floats,
     sample_between, span_strip_range,
 };
 use crate::route::track::TrackPoint;
+pub(crate) mod schema;
 
 pub struct FieldLayer {
     /// The textured-ground field spans (engine-scenery-field.v1), validated + sorted by `start` at

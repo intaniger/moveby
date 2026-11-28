@@ -10,7 +10,7 @@
 //! (γ_u = 4: "four decay-constants ≈ settled"; OQ5). The preset sets only the shape via ζ; the spatial /
 //! temporal scale is the caller's `response_distance` / `response_duration`.
 
-use crate::contract::{
+use crate::anim::schema::{
     Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation, Waveform,
 };
 
@@ -296,7 +296,7 @@ mod tests {
     /// swings, short dwells, wobbliest preset) — OBSERVED, not assumed. (advisor + scenery-shape-equation.)
     #[test]
     fn s_reach_bounds_the_true_momentum_excursion() {
-        use crate::contract::{Driver, KEYFRAMES_MAX, Keyframe, Preset, PropertyAnimation};
+        use crate::anim::schema::{Driver, KEYFRAMES_MAX, Keyframe, Preset, PropertyAnimation};
         let anchor = 50.0_f32;
         let cases: &[&[(f32, f32)]] = &[
             &[(-30.0, 100.0), (-28.0, 0.0), (-26.0, 100.0)], // 2 m dwells, ±100 swings

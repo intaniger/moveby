@@ -3,3 +3,4 @@
 
 pub mod polyline; // `pub`: re-exported as `wasm_engine::polyline`
 pub mod track; // re-exported as `wasm_engine::track`
+pub(crate) mod schema;

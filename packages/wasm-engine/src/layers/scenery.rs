@@ -6,17 +6,18 @@
 use crate::base::consts::{
     CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
-use crate::contract::{
-    Driver, PropKind, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, SceneryConfig, SceneryError,
-    SceneryObject, ShapeVar, validate_scenery,
+use crate::anim::schema::{
+    Driver, PropKind, ShapeVar, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
 };
+use crate::layers::scenery::schema::{SceneryConfig, SceneryError, SceneryObject, validate_scenery};
 use crate::core::Core;
 use crate::base::expr::{eval_expr, span_over};
 use crate::geometry::grid_cell_uv;
 use crate::macros::push_quad4;
-use crate::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
+use crate::anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 use crate::route::track::TrackPoint;
 use crate::base::vec::Vec3;
+pub(crate) mod schema;
 
 pub struct SceneryLayer {
     /// The validated, s-sorted scenery objects with their sprites and atlas grid (engine-scenery-objects.v1).

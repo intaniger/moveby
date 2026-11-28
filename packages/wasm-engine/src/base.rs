@@ -6,3 +6,5 @@ pub mod vec; // `pub`: the crate root re-exports the module (`wasm_engine::vec` 
 pub(crate) mod varint;
 pub mod expr; // re-exported as `wasm_engine::expr`
 pub mod consts; // re-exported as `wasm_engine::consts`
+pub mod atlas; // root re-export: `AtlasGrid`
+pub(crate) mod color;

@@ -7,10 +7,13 @@
 
 use crate::config_wire::{self, SectionTag};
 use crate::base::consts::SEGMENT_LENGTH;
-use crate::contract::{
-    AtlasGrid, FieldSpan, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells,
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::{
+    FieldSpan, resolve_and_validate_fields, validate_field_atlas_cells,
 };
+use crate::layers::scenery::schema::SceneryConfig;
+use crate::layers::text::schema::TextConfig;
+use crate::route::schema::LaneSpan;
 // `EngineConfig` is named only in the studio-only `Engine::new` (JS-object constructor); gate the import
 // so the lean flavor has no unused-import warning (engine-build-flavors RFC).
 #[cfg(feature = "studio")]

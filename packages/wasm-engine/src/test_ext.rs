@@ -7,10 +7,11 @@
 //! crates, so the API they reach must be crate-`pub`; the internals it calls stay `pub(crate)`.
 
 use crate::base::consts::SEGMENT_LENGTH;
-use crate::contract::{
-    AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells,
-};
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::{resolve_and_validate_fields, validate_field_atlas_cells};
+use crate::layers::scenery::schema::SceneryConfig;
+use crate::layers::text::schema::TextConfig;
+use crate::route::schema::LaneSpan;
 use crate::core::Core;
 use crate::layers::scenery::SceneryLayer;
 use crate::layers::text::TextLayer;

@@ -52,13 +52,17 @@
 //! no mode bit, `sprite` is always present and `texture_id` never crosses the seam. Author order is
 //! preserved (`start` is a plain quantum, not a delta); `resolve_and_validate_fields` sorts downstream.
 
-use crate::contract::{
-    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
-    KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropKind, PropertyAnimation, RoadLabel,
-    SceneryAnimation, SceneryConfig, SceneryObject, SceneryOscillation, SceneryShape, ShapeBinding,
-    ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextPropKind, TextShape,
-    Waveform,
+use crate::anim::schema::{
+    Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropKind, PropertyAnimation,
+    SceneryAnimation, SceneryOscillation, SceneryShape, ShapeBinding, ShapeParam, ShapeVar,
+    TextAnimation, TextPropKind, TextShape, Waveform,
 };
+use crate::base::atlas::AtlasGrid;
+use crate::contract::EngineConfig;
+use crate::layers::field::schema::{FieldSpan, Side};
+use crate::layers::scenery::schema::{SceneryConfig, SceneryObject, Sprite};
+use crate::layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig};
+use crate::route::schema::{DividerPattern, LaneSpan};
 use crate::base::expr::{self, ExprProgram, Instr, VarSpelling};
 use crate::base::varint::{read_svarint, read_uvarint, write_svarint, write_uvarint};
 // `wasm_bindgen` is reached ONLY by the studio-only `encode_config_bytes` export below; gate the import

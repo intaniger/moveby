@@ -44,6 +44,7 @@
 //   E1–E4 / O1–O5   field / scenery validation errors (see FieldError / SceneryError)
 //   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
 
+mod anim;
 mod base;
 pub mod camera;
 pub mod config_wire;
@@ -61,7 +62,6 @@ mod layers;
 pub mod geometry;
 mod macros;
 mod route;
-mod spring;
 pub mod test_ext;
 
 // Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
@@ -73,14 +73,21 @@ pub use consts::{
     FIELD_FLOATS_PER_VERTEX, FLOATS_PER_VERTEX, SCENERY_FLOATS_PER_VERTEX, TEXT_FLOATS_PER_VERTEX,
     VERTS_PER_QUAD_INDEXED,
 };
-pub use contract::{
-    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldError, FieldSpan, FontConfig,
-    GlyphRecord, KEYFRAMES_MAX, Keyframe, LaneError, LaneSpan, Oscillation, Preset,
-    PropertyAnimation, RoadLabel, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, SceneryAnimation,
-    SceneryConfig, SceneryError, SceneryObject, SceneryOscillation, SceneryShape, ShapeBinding,
-    ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextError, TextShape, Waveform,
-    resolve_and_validate_fields, validate_field_atlas_cells, validate_scenery, validate_text,
+pub use anim::schema::{
+    Driver, Oscillation, Preset, PropertyAnimation, SceneryAnimation, SceneryOscillation,
+    SceneryShape, ShapeBinding, ShapeParam, ShapeVar, TextAnimation, TextShape, Waveform,
+    KEYFRAMES_MAX, Keyframe, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
 };
+pub use base::atlas::AtlasGrid;
+pub use contract::EngineConfig;
+pub use layers::field::schema::{
+    FieldError, FieldSpan, Side, resolve_and_validate_fields, validate_field_atlas_cells,
+};
+pub use layers::scenery::schema::{
+    SceneryConfig, SceneryError, SceneryObject, Sprite, validate_scenery,
+};
+pub use layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig, TextError, validate_text};
+pub use route::schema::{DividerPattern, LaneError, LaneSpan};
 // `encode_config_bytes` is the studio-only JS→X2 export (config_wire.rs) — re-exported only when its own
 // `#[wasm_bindgen]` root compiles, so the lean flavor's `pub use` surface matches its actual JS surface.
 #[cfg(feature = "studio")]
@@ -90,5 +97,5 @@ pub use geometry::{
     GlyphQuad, clip_lambda, cursor_advance, dash_anchor, field_tile_anchor, grid_cell_uv, layout,
     sample_between, span_strip_range,
 };
-pub use spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
+pub use anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 pub use test_ext::EngineTestExt;
