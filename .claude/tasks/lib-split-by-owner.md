@@ -346,6 +346,7 @@ asked at its phase boundary and stays until Tiger answers it at review (`approve
 
 - **D16 (Phase 1).** In `base/consts.rs`, which `use` line was deleted together with `MOCK_SEGMENTS`,
   and which wrong-way import named in the Context section did that delete close?
+- **D17 (Phase 2).** Which item does the `contract.rs` split widen, and which two callers force it?
 
 ---
 
