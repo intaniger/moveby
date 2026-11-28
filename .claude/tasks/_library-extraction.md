@@ -68,9 +68,8 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
            4, 9, 11 ─► 13 lib-package ─► interactive-resume: 12 studio-preview, 14 resume-on-moveby
 ```
 
-**Accepted (T3, Tiger 2026-11-28):** rows 3 `lib-tagged-track`, 6
-`lib-route-camera`, 8 `scene-handoff-spike`. Row 8 begins (T4) when Tiger says so. Decision 54 took the
-app steps out of rows 3 and 6, so Tiger confirms that their T3 holds.
+**Accepted (T3, Tiger 2026-11-28):** rows 6 `lib-route-camera` and 8 `scene-handoff-spike`. Row 8 begins
+(T4) when Tiger says so. Decision 54 took the app steps out of row 6, so Tiger confirms that its T3 holds.
 
 **Ordered (Tiger, 2026-11-28):** build rows 0 and 2, every phase, without a T5 stop. Each phase advances
 on its test gate, and its comprehension question goes into `D` (§5). Rows 0 and 2 are `implemented`.
@@ -88,9 +87,15 @@ T4. Each phase advances on its test gate. Its comprehension question goes into `
 **Ready for T3 (no Open Question):** rows 5 `lib-world-objects`, 7
 `scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
 
-**Implemented (2026-11-28):** row 1 `lib-baseline-gate`. Tiger
-ordered every phase built without a stop. Each phase advances on its test gate, and its comprehension
-question goes into the debt `D` (§5). `approved` needs `D = ∅`.
+**Implemented (2026-11-28):** rows 0, 1, 2, 3 and 4. Tiger ordered every phase built without a stop. Each
+phase advances on its test gate, and its comprehension question goes into the debt `D` (§5, D1–D15).
+`approved` needs `D = ∅`. Review (T8) waits for Tiger.
+
+**Rows 3 and 4 are on branches, not on `main`.** `main` is still `7952fa5`. Nothing was merged or pushed.
+Review ranges:
+- row 3: `7952fa5..b37c438`, branch `rfc/lib-tagged-track`. It also holds `7a58dde` (the board entries) and
+  `8b4e38c` (a repair of a test that was already red, outside the row's Writes).
+- row 4: `b37c438..rfc/lib-layer-composer`, stacked on row 3.
 
 **Waiting for an answer:** row 8's purpose (Q26). Row 9 also waits for `ride-many-exports`, outside this
 repository.
@@ -111,6 +116,15 @@ that matters is ported here by its own row, or dropped.
 reading that. So row 2 was built on rows 1 and 0 before their review. All three are now on `main` (§3).
 **The risk that stays:** a review fix to row 0 or row 1 is a new commit on top of row 2, and must be checked
 against row 2.
+
+**Order of Tiger, 2026-11-28 (rows 3 and 4).** They are built on rows 0–2, which are not reviewed, and row 4
+is built on row 3. A review fix to a lower row is a new commit under or on top of the later rows, and must
+be checked against them.
+
+**Decisions that wait for Tiger (from the build of rows 3 and 4):**
+- Row 3: a track file cut between two sections loads with fewer layers (a section count would close it).
+- Row 4: a missing field image can show at the first frame, not at `createScene` (a getter would close it).
+- Row 4: Decision 2 says the last frame stays without `backdrop()`. With a default context it does not.
 
 **Work with no row yet:**
 - `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it

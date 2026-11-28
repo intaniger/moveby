@@ -29,7 +29,8 @@ import {
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 const SCENERY_FLOATS_PER_VERTEX = 5;
 
-/// The scenery's codes: its atlas grid, sprites, objects, animations, shapes and its image.
+/// The scenery's codes: its atlas grid, sprites, objects, animations, shapes and its image. (`expr`, a
+/// shape equation that does not parse, is in errors.ts: labels raise it too.)
 /// `SCENE_VALUE` is raised when a scene module hands the engine a value it cannot draw (decision 36).
 export const SCENERY_ERRORS = {
   SCENERY_ATLAS:
@@ -47,7 +48,6 @@ export const SCENERY_ERRORS = {
     "An object's oscillation is bad: amplitude and phase are finite and the period is above 0. A scale cannot both spring and oscillate, and it stays above 0.",
   SCENERY_SHAPE:
     "An object's shape is bad: the variable does not match its source, the property has a second driver, the t track is unpaired or has bad numbers, or the result is not finite.",
-  expr: "A shape equation does not parse. Allowed: + − * / ^, sin, cos, sqrt, abs, exp, sign, max, min, step, mix, clamp, select, pi and one variable; at most 8192 characters and 2048 tokens.",
   SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
   SCENERY_CAPACITY: "The track has more scenery quads than one draw can index.",
   SCENERY_IMAGE_MISSING: "The scenery layer has no image to draw from.",

@@ -10,10 +10,11 @@ export class MovebyError extends Error {
   }
 }
 
-/// The codes that belong to no layer: the route and the track file. Each layer's codes are in its pass
-/// file; scene.ts joins all of them (`ERROR_MESSAGES`). An engine error arrives as an `Error` whose
-/// message is the code.
+/// The codes that belong to no one layer: the route, the track file, and a shape equation (scenery and
+/// text share it). Each layer's codes are in its pass file; scene.ts joins all of them
+/// (`ERROR_MESSAGES`). An engine error arrives as an `Error` whose message is the code.
 export const CORE_ERRORS = {
+  expr: "A shape equation does not parse. Allowed: + − * / ^, sin, cos, sqrt, abs, exp, sign, max, min, step, mix, clamp, select, pi and one variable; at most 8192 characters and 2048 tokens.",
   ELEV_MISMATCH: "The elevation data does not match the route: one height for each point of the route.",
   TRACK_EMPTY: "The route has fewer than 2 points, or its text is cut short.",
   WIRE_TRUNCATED: "The track file is cut short or malformed: a value runs past its section.",

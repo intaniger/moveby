@@ -210,7 +210,10 @@ class LayeredScene implements Scene {
     );
 
     // Depth is cleared every frame, whatever the layers are. The backdrop clears it together with the
-    // colour; with no backdrop the colour is not cleared, and the last frame stays where nothing draws.
+    // colour. With no backdrop the library clears no colour, and a pixel that no layer draws is BLACK on
+    // this opaque canvas: the browser clears the drawing buffer after each frame it shows (WebGL 1.0 §2.2).
+    // A page that wants the last frame to stay makes the context itself, before createScene, with
+    // `preserveDrawingBuffer: true`.
     if (this.backdrop) this.backdrop.clearToGround();
     else gl.clear(gl.DEPTH_BUFFER_BIT);
 

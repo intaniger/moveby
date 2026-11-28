@@ -88,6 +88,13 @@ passes depend on order.
    makes today's one call, `clear(COLOR | DEPTH)` with the ground colour, so the full-list golden does not
    change; when it is not listed, the library clears depth only. Then nothing clears the colour, and the
    last frame's pixels stay where no layer draws. That is the page's choice.
+
+   > **For Tiger (found at self-review, 2026-11-28): the sentence about the last frame is false.** With
+   > the default `preserveDrawingBuffer: false`, WebGL clears the drawing buffer after each composite (WebGL
+   > 1.0 §2.2). The canvas is opaque, so a pixel that no layer draws is black. Measured in Chrome 158: black
+   > with the default, the earlier colour only with `preserveDrawingBuffer: true`. The code does what the
+   > Decision says (it clears depth only); the consequence differs. A page that wants the old pixels creates
+   > the context itself, with that option, before `createScene`. The Decision text is not changed.
 3. **Listed ⇔ declared.** The engine gets one new getter, `layers(): Uint8Array`, which returns the
    section tags of the loaded track (from `lib-tagged-track`). `createScene` compares it with the list.
    A section with no listed layer gives `LAYER_UNLISTED`. A listed layer with no section gives
@@ -229,10 +236,14 @@ engine until they switch, so this phase no longer moves them.)
   out, because the engine cannot raise them. Six engine codes that the studio had no text for have one now.
   `ERROR_MESSAGES` joins the tables. `tests/errors.test.mts` reads the engine source and fails when a code
   has no message, or a message has no code.
-- **A missing field image can show late.** `createScene` throws when `field()` has no image at all. When it
-  has one of the two kinds and the track needs the other, the first frame that draws that span throws
-  `FIELD_IMAGE_MISSING`. As copied, the pass skipped the span without a word. A throw at `createScene` needs
-  the engine to say which images a track uses; that is a new getter, which this RFC does not add.
+- **For Tiger: a missing field image can show late.** `createScene` throws when `field()` has no image at
+  all. When it has one of the two kinds and the track needs the other, the first frame that draws that span
+  throws `FIELD_IMAGE_MISSING`. Example: every field span in a track file is an atlas cell, so
+  `field({ textures })` alone passes `createScene`, and the first frame that shows a field throws. The rest of
+  that frame is not drawn, and each later frame that shows the span throws again. A missing tile also leaves
+  the field's attribute arrays on. As copied, the pass skipped the span without a word. The other choice is a
+  new engine getter that says which images a track uses, so that `createScene` can check. This RFC does not
+  add one.
 - **Two more codes:** `SCENERY_CAPACITY` and `TEXT_CAPACITY`, for the Uint16 index limit.
 - The spy tests of the copied renderer now drive `createScene`. The two tests of a late image were removed.
 - **eslint did not run:** this repository has no eslint setup.
