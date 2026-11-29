@@ -8,11 +8,19 @@
 
 ## Status — latest (2026-11-29)
 
-Still `proposed`. The 2026-11-29 review reproduced one defect in the conversion (the rotation pivot,
-fixed in "The conversion that proves equality", below) and listed four decisions. Tiger answered them
-the same day: Q27 (b) one call that copies and checks · Q28 (a) one block · Q29 (b) also `scale < 0`
-and `alpha` out of range · Q30 (a) placed objects draw past the track's end. `OQ = ∅`. The row waits
-for `lib-split-by-owner` (implemented and pushed at `edc3726`, not merged), then for T3.
+Still `proposed` at the build's start. The 2026-11-29 review reproduced one defect in the conversion
+(the rotation pivot, fixed in "The conversion that proves equality", below) and listed four decisions.
+Tiger answered them the same day: Q27 (b) one call that copies and checks · Q28 (a) one block · Q29 (b)
+also `scale < 0` and `alpha` out of range · Q30 (a) placed objects draw past the track's end. `OQ = ∅`.
+Tiger then gave the executive order (T3 + T4, standing T5 deferral): **all three phases are
+`implemented`** (2026-11-29) — 349 tests green per flavor, `test:wasm` 56 green, clippy clean, the
+`.d.ts` delta doc-only, the baseline re-blessed TEXT-only (Decision 2's 6-tuple; every other part
+verified bit-identical line-by-line at the bless). Questions D21–D23 are booked (§ below) and the
+review (T8) waits for Tiger. Note: the untracked research file
+`.claude/research/asset-binding-design-20261129.md` proposes moving the asset table OUT of the
+SCENERY section (page-declared assets, name-string placed entries); its forks are open — if Tiger
+answers them toward that design, the re-plan touches Phase 3's section codecs and `loadTrack`, and
+keeps the block layout, `check_values`, the one sort, and `emit_card` as built here.
 
 ## Summary
 
@@ -205,7 +213,11 @@ Every phase passes:
 4. Type check green: `tsc --noEmit -p packages/engine-binding` against `build:stable`'s output. (The
    root `check-types` script also runs the nightly ship build, which this machine does not have; the
    base record of 2026-11-29 notes this.)
-5. `lib-baseline-gate` green with **no bless**.
+5. `lib-baseline-gate` green with **no bless** — EXCEPT Phase 3's sanctioned bless: Decision 2's
+   6-tuple ranges change the TEXT digest **by design**, so Phase 3 re-blesses the TEXT goldens in
+   its own commit. The bless is verified line-by-line: every OTHER part (road, field, fieldRanges,
+   scenery, camera, backdrop, state, stores) must stay bit-identical — a change there is a defect,
+   not a bless.
 6. Both `wasm_engine.d.ts` files byte-identical to the base. This proves "no JS entry in this RFC".
 
 ### Phase 1 — one emit tail
@@ -273,7 +285,8 @@ Every phase passes:
 
 ### Non-functional
 
-- [ ] `lib-baseline-gate` green with no bless after every phase.
+- [ ] `lib-baseline-gate` green after every phase — Phases 1–2 with no bless; Phase 3 re-blesses the
+      TEXT digests only (Decision 2's 6-tuple ranges; every other part verified bit-identical).
 - [ ] The placed path adds no allocation site: it shares the one per-frame `order` Vec with the
       road-frame path (`layers/scenery.rs:329`).
 
