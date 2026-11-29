@@ -4,8 +4,8 @@
 
 ## In short
 
-Three diagrams. The first shows the engine's structs at run time: `Engine` holds the others, and every
-layer reads `Core`. The second shows the config types that a track file becomes. The third shows the
+Three diagrams. The first shows the engine's structs at run time: `Engine` holds the others and the value
+block, and every layer reads `Core`. The second shows the config types that a track file becomes. The third shows the
 binding's classes: `LayeredScene` holds the passes, and every pass calls `Engine`. Fields and methods
 that the diagrams leave out are in pages [3](03-engine-structs.md) and [4](04-binding.md).
 
@@ -30,20 +30,23 @@ classDiagram
     +field Option~FieldLayer~
     +scenery Option~SceneryLayer~
     +text Option~TextLayer~
+    +values Vec~f32~
     +from_config_bytes(bytes) Engine
     +layers() Vec~u8~
     +update(dt)
     +seek(meters)
+    +set_camera_offset(x, y)
     +fill_and_view() Float32Array
     +camera_basis() Vec~f32~
+    +set_value_block(values) Result
   }
   class Core {
     +samples Vec~TrackPoint~
     +position f32
     +time f32
-    -velocity f32
     -aspect f32
-    -paused bool
+    -camera_x f32
+    -camera_y f32
     +sample(s) TrackPoint
     +visible_window() Option
     +camera_at(point) Camera
@@ -53,7 +56,7 @@ classDiagram
     +pos Vec3
     +forward Vec3
     +aspect f32
-    +at(point) Camera
+    +at(point, x, y) Camera
     +depth(world) f32
     +project(world) Option
     +right() Vec3
@@ -88,13 +91,15 @@ classDiagram
     +vbuf Vec~f32~
     +arm(core)
     +reconcile(core)
-    +emit(core, buf)
+    +emit(core, values, buf)
+    +value_len() usize
   }
   class TextLayer {
     -data TextData
     +ranges Vec~f32~
     +vbuf Vec~f32~
-    +emit(core, buf, ranges)
+    +emit(core, values, buf, ranges)
+    +value_len() usize
   }
   Engine *-- Core
   Engine *-- RoadLayer
@@ -114,13 +119,13 @@ shape of 16:9.
 
 | Class | Responsibility | Example |
 |---|---|---|
-| `Engine` | It is the only class here that JavaScript sees. It checks the track, builds the core and the layers, and sends each call to them. | `seek(100)` calls `Core::seek`, then `SceneryLayer::reconcile`. |
-| `Core` | It holds what all layers need: the route, the position and the time. It moves the position and finds the visible window. | The speed is 10 m/s. `update(0.5)` moves `position` from 0 m to 5 m. |
-| `Camera` | It changes a world point into a screen point. | The eye is at `(0, 2, 0)` and looks along +Z. `project((3.25, 0, 10))` gives `(0.049, −0.054, 0.027)`: `ndc_x`, `ndc_y`, `scale`. |
+| `Engine` | It is the only class here that JavaScript sees. It checks the track, builds the core and the layers, and sends each call to them. It also holds the value block of the placed objects and labels. | `seek(100)` calls `Core::seek`, then `SceneryLayer::reconcile`. |
+| `Core` | It holds what all layers need: the route, the position, the time and the camera's seat. It moves the position and the clock, and finds the visible window. | `update(0.5)` moves `time` from 0 s to 0.5 s. `position` stays at 0 m. Only `seek` moves it. |
+| `Camera` | It changes a world point into a screen point. | The eye is at `(0, 2, 0)` and looks along +Z. `project((3.25, 0, 10))` gives `(0.049, −0.054, 0.027)`: `ndc_x`, `ndc_y`, `scale`. With `set_camera_offset(1.5, 3)` the eye is at `(1.5, 3, 0)`. |
 | `TrackPoint` | It describes the road at one `s`: the centre, the heading, the width and the lane line style. | `home.bin`, `s = 100`: 3 lanes × 3.25 m / 2 gives `half_width` = 4.875 m. `edge(1.0)` gives the right edge, `(4.875, 0, 100)`. |
 | `RoadLayer` | It writes the road quads for each frame. It drops a quad when any corner is behind the camera. | `home.bin`, `s = 0`: the road is straight, so 1 quad covers 160 m. That is 48 floats. |
 | `FieldLayer` | It writes the ground beside the road. It uses the road's edge corners, so there is no gap. | `home.bin`, `s = 0`: 1 span on both sides gives 2 trapezoids, 40 floats. |
-| `SceneryLayer` | It writes one card for each visible object, far cards first. It also keeps the start time of each time animation. No other layer keeps animation state. | `home.bin`, `s = 0`: 15 of 16 cards, 300 floats. The layer drops the object at `s = 0`, because that object is beside the camera, not ahead of it. |
+| `SceneryLayer` | It writes one card for each visible object, road-frame and placed, far cards first. It also keeps the start time of each time animation. No other layer keeps animation state. | `home.bin`, `s = 0`: 15 of 16 cards, 300 floats. The layer drops the object at `s = 0`, because that object is beside the camera, not ahead of it. |
 | `TextLayer` | It places the glyphs of each label one time, at load. For each frame, it writes one quad for each visible glyph, already projected. | `track.bin`, `s = 0`: 8 glyph quads from 1 label, 160 floats. `home.bin` has no `TextLayer`. |
 
 For all methods, see [3. The engine: structs and methods](03-engine-structs.md). For the projection math,
@@ -128,9 +133,9 @@ see [9. From a point to a pixel](09-point-to-pixel.md).
 
 **What to look at.**
 
-- **One owner.** `Engine` holds everything. Nothing else holds a layer struct. So the borrow checker
-  sees one tree, and `emit` can take `&Core` while the macro moves the layer's `vbuf` out and back
-  ([`macros.rs:38-43`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/macros.rs#L38-L43)).
+- **One owner.** `Engine` holds everything, also the value block. Nothing else holds a layer struct. So the
+  borrow checker sees one tree, and `emit` can take `&Core` while the macro moves the layer's `vbuf` out and back
+  ([`macros.rs:38-43`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/macros.rs#L38-L43)).
 - **No arrow between two layers.** That is the rule of `lib-core-and-layers`.
 - **`Camera` has no owner.** `Core::camera_at` makes a new one each time a layer asks for it. It is
   two `Vec3` and one `f32` (7 floats) on the stack, so this costs almost nothing.
@@ -153,6 +158,9 @@ classDiagram
   SceneryConfig *-- AtlasGrid : atlas
   SceneryConfig *-- "0..*" Sprite
   SceneryConfig *-- "0..*" SceneryObject
+  SceneryConfig *-- "0..*" SceneryAsset : assets
+  SceneryConfig *-- "0..*" PlacedObject : placed
+  PlacedObject ..> SceneryAsset : asset index
   SceneryObject *-- "0..1" SceneryAnimation : animate
   SceneryObject *-- "0..1" SceneryOscillation : oscillate
   SceneryObject *-- "0..1" SceneryShape : shape
@@ -161,7 +169,8 @@ classDiagram
   ShapeBinding *-- ExprProgram
   TextConfig *-- FontConfig
   FontConfig *-- "0..*" GlyphRecord
-  TextConfig *-- "0..*" RoadLabel
+  TextConfig *-- "0..*" RoadLabel : labels
+  TextConfig *-- "0..*" PlacedLabel : placed
   RoadLabel *-- "0..1" TextAnimation
   RoadLabel *-- "0..1" TextShape
   TextAnimation *-- "0..4" PropertyAnimation
@@ -171,9 +180,16 @@ classDiagram
 
 - **One section, one member.** ROUTE is `polyline` + `elevation`. LANES is `lane_spans`. FIELD is
   `fields` + `fields_atlas`. SCENERY is `scenery`. TEXT is `text`.
-- **All of these live in `contract.rs`.** `config_wire.rs` and `decode.rs` both make this one type, so
-  the two constructors meet at `Engine::from_parts`.
-- **Text reuses the scenery animation types** (`PropertyAnimation`, `ShapeParam`, `ShapeBinding`).
+- **Each type lives with its owner.** `EngineConfig` is in `contract.rs`. `LaneSpan` is in
+  `route/schema.rs`. `FieldSpan` is in `layers/field/schema.rs`. The scenery and text types are in
+  `layers/scenery/schema.rs` and `layers/text/schema.rs`. `AtlasGrid` is in `base/atlas.rs`. The animation
+  types are in `anim/schema.rs`. `config_wire.rs` and `decode.rs` both make this one type, so the two
+  constructors meet at `Engine::from_parts`.
+- **Text and scenery share the animation types** (`PropertyAnimation`, `ShapeParam`, `ShapeBinding`),
+  which `anim/` owns.
+- **A placed entry is a static row.** `PlacedObject` names an asset and a rotation origin. `PlacedLabel`
+  names a text and a colour. The position, rotation and size of each come per frame in the value block
+  ([3](03-engine-structs.md#the-value-block)).
 
 ## 3. The binding
 
@@ -238,10 +254,10 @@ classDiagram
 
 - **The JS `Engine` is the seam.** Every arrow from a pass ends at the same wasm-bindgen class. No pass
   sees a Rust type.
-- **Every pass is "0..1".** `createScene` builds only the listed ones ([`scene.ts:166-189`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L166-L189)).
+- **Every pass is "0..1".** `createScene` builds only the listed ones ([`scene.ts:166-189`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/scene.ts#L166-L189)).
 - **The passes do not share an interface.** `SkyPass.draw` takes four arguments, `BackdropPass` has
   two methods, and the image setters have different names. `LayeredScene` knows each one by name.
 
-Sources: `engine.rs`, `core.rs`, `camera.rs`, `track.rs`, the four `*_layer.rs`, `contract.rs`,
-`scene.ts`, `passes/*.ts`, `errors.ts` at `878ceca`. The example values come from scratch programs that load
-both fixtures at that commit.
+Sources: `engine.rs`, `core.rs`, `camera.rs`, `route/track.rs`, the four `layers/*.rs`, `contract.rs`, the
+`schema.rs` files, `scene.ts`, `passes/*.ts`, `errors.ts` at `1dc9e10`. The example values come from a
+scratch test that loads both fixtures at that commit.

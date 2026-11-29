@@ -14,14 +14,14 @@ hold every error message, because the `.wasm` carries codes only.
 | File | Lines | Problem it solves |
 |---|---|---|
 | `scene.ts` | 253 | Build one scene from a layer list, and fix the draw order |
-| `passes/road.ts` | 221 | Draw the road, its lanes and its dashes |
-| `passes/field.ts` | 345 | Draw the ground: tiles per `texture_id`, and cells of the field atlas |
-| `passes/scenery.ts` | 242 | Draw the billboards from one sprite sheet |
-| `passes/text.ts` | 232 | Draw the labels, one draw call per label for its colour |
+| `passes/road.ts` | 225 | Draw the road, its lanes and its dashes |
+| `passes/field.ts` | 372 | Draw the ground: tiles per `texture_id`, and cells of the field atlas |
+| `passes/scenery.ts` | 248 | Draw the billboards from one sprite sheet |
+| `passes/text.ts` | 243 | Draw the labels, one draw call per label for its colour and alpha |
 | `passes/sky.ts` | 101 | Draw the clouds above the horizon, in screen space |
 | `passes/backdrop.ts` | 43 | Paint the ground colour and the sky colour, with two clears |
 | `passes/index.ts` | 5 | Export the five passes that have shaders |
-| `utils.ts` | 137 | Shared GL helpers |
+| `utils.ts` | 160 | Shared GL helpers, the index cap and the image-size check |
 | `errors.ts` | 32 | `MovebyError`, and the codes of no single layer |
 | `client.ts` | 32 | A React hook that loads the `.wasm` |
 | `glsl.d.ts` | 6 | The type of a `.glsl` import (a string) |
@@ -49,7 +49,10 @@ hold every error message, because the `.wasm` carries codes only.
 | `createScene` | the three checks, then `getContext("webgl", { alpha: false })`, then `new LayeredScene` |
 | `LayeredScene.draw()` | resize the canvas, `set_aspect`, `viewport`, the horizon row, clear, then the passes in order |
 
-The listed ⇔ declared check. The first loop gives `LAYER_UNLISTED`, and the second loop gives `LAYER_MISSING`. From [`scene.ts:116-129`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L116-L129):
+`scene.ts` did not change after `878ceca`. The scene never calls `set_camera_offset` and never writes the
+value block.
+
+The listed ⇔ declared check. The first loop gives `LAYER_UNLISTED`, and the second loop gives `LAYER_MISSING`. From [`scene.ts:116-129`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/scene.ts#L116-L129):
 
 ```ts
 function checkDeclared(listed: Listed, declared: Uint8Array): void {
@@ -69,10 +72,10 @@ function checkDeclared(listed: Listed, declared: Uint8Array): void {
 ```
 
 - **`road()` is never "missing".** It draws the route with lanes or without, and every track has a route.
-  So `road()` on a track with no `LANES` section is legal ([`scene.ts:113-129`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L113-L129)).
+  So `road()` on a track with no `LANES` section is legal ([`scene.ts:113-129`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/scene.ts#L113-L129)).
 - **Limit.** The image check sees only whether `field()` has some image. It cannot see which image the
   track needs. A track file always needs the field atlas, but `field({ textures })` passes the check.
-  The first frame with field ground then throws ([`field.ts:302`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/field.ts#L302)). See [10. Errors](10-errors.md).
+  The first frame with field ground then throws ([`field.ts:329`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/passes/field.ts#L329)). See [10. Errors](10-errors.md).
 
 ## The passes
 
@@ -83,13 +86,14 @@ constructor(gl, engine)
   compile the program(s) · look up the attribute and uniform slots
   set the static uniforms once: depth_bounds(), camera_depth(), the sampler unit
   bufferData(max_*_draw_bytes)     ← the GL store, sized once, empty
+  the index cap check (road, scenery, text)
   bufferData(buildQuadIndices(n))  ← the index pattern, uploaded once
-set…Atlas(image) / setFieldTexture(id, image)   ← called by LayeredScene, once
+set…Atlas(image) / setFieldTexture(id, image)   ← called by LayeredScene, once; the mipmapped ones check the size
 draw()
   fill_*_and_view() → bufferSubData(view)        ← this frame's vertices
   enable + point the attribute arrays
   set the per-frame uniforms: camera_basis(), aspect(), …
-  drawElements(…) once, or once per draw range
+  drawElements(…) once, or once per draw range (the field checks each range against the index cap)
   disableAttributes(…)                            ← leave no array on for the next pass
 ```
 
@@ -99,7 +103,7 @@ draw()
 | `FieldPass` | 2 (tiles, atlas cells) | camera, aspect, `u_cellRect` per bucket | 1 per bucket | none |
 | `SkyPass` | 1 | aspect, `sky_parallax()` | 1 | scissor, blend, depth mask |
 | `SceneryPass` | 1 | camera, aspect | 1 | blend, depth mask |
-| `TextPass` | 1 | `u_color` per label | 1 per label | blend, depth mask |
+| `TextPass` | 1 | `u_color` (r, g, b, a) per label | 1 per label | blend, depth mask |
 | `BackdropPass` | none | — | 2 clears | scissor (for the sky band) |
 
 - **Problem they solve.** WebGL 1 needs a program, attribute layouts, uniforms and buffers for each kind
@@ -128,7 +132,7 @@ draw()
   out:  "A lane span's lane count must be from 1 to 8."
   ```
 - **Where the messages live.** `CORE_ERRORS` (`errors.ts`), `SCENE_ERRORS` (`scene.ts`), and one table in
-  each pass file (`ROAD_ERRORS` … `TEXT_ERRORS`). `ERROR_MESSAGES` joins them ([`scene.ts:84-91`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/scene.ts#L84-L91)).
+  each pass file (`ROAD_ERRORS` … `TEXT_ERRORS`). `ERROR_MESSAGES` joins them ([`scene.ts:84-91`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/scene.ts#L84-L91)).
 - **`MovebyError`** carries `code` and `message`. The binding's own checks throw it. An engine error is
   a plain `Error` whose message is the code.
 
@@ -137,9 +141,11 @@ draw()
 | Helper | in → out |
 |---|---|
 | `buildQuadIndices(n)` | `n` quads → `Uint16Array` of `n × 6`: `[0,1,2,0,2,3]`, then `[4,5,6,4,6,7]`, … |
+| `UINT16_INDEX_QUAD_CAP` | ⌊65,535 / 4⌋ = 16,383 quads: the most that one `Uint16` index buffer can address |
+| `assertQuadCapacity(pass, n, code, message)` | more than 16,383 quads → `MovebyError(code)`. The road, scenery and text constructors call it |
+| `assertMipmapable(code, message, what, image)` | an image whose sides are not powers of two (or not loaded: 0 × 0) → `MovebyError(code)`. The field tile and the text atlas call it |
 | `quadRangeToIndexRange(start, count)` | a vertex range → `{ count: quads × 6, offset: quads × 12 bytes }`. A range that is not whole quads throws |
-| `assertQuadCapacity(pass, n, code, message)` | more than 16,383 quads → `MovebyError(code)` |
-| `uploadGridAtlas(gl, image)` | an image → an RGBA texture with `NEAREST` and `CLAMP_TO_EDGE`, no mipmaps |
+| `uploadGridAtlas(gl, image)` | an image → an RGBA texture with `NEAREST` and `CLAMP_TO_EDGE`, no mipmaps. Any size is legal |
 | `createProgram(gl, vs, fs)` | two GLSL strings → a linked program, or a plain `Error` with the GL log |
 | `disableAttributes(gl, slots)` | each slot ≥ 0 → `disableVertexAttribArray` |
 
@@ -148,5 +154,5 @@ draw()
 `useWasmEngine()` is a React hook that imports `@repo/wasm-engine` and returns `{ wasm, error, ready }`.
 `scene.ts` does not use it. It is the reason that the binding depends on React (`package.json`).
 
-Sources: `wc -l packages/engine-binding/src/**`; the files named; `track.bin` sizes from a scratch
-program at `878ceca`.
+Sources: `wc -l packages/engine-binding/src/**`; `git diff 878ceca 1dc9e10 -- packages/engine-binding/src`;
+the files named; `track.bin` sizes from a scratch test at `1dc9e10`.

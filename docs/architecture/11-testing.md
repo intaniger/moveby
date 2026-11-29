@@ -5,9 +5,9 @@
 ## In short
 
 Four test layers run with no browser and no GPU. `cargo test` checks the Rust math, the codec and the
-rules: 334 tests on each flavor. One of its tests, the baseline gate, compares every frame of the two
+rules: 351 tests on each flavor. One of its tests, the baseline gate, compares every frame of the two
 real tracks, bit for bit, with committed goldens. `wasm-pack test` checks the JS seam of the real `.wasm`:
-55 tests. `bun test` checks the binding's GL calls with a fake engine and a recording GL: 33 tests.
+56 tests. `bun test` checks the binding's GL calls with a fake engine and a recording GL: 37 tests.
 No gate draws a real pixel.
 
 ## What each layer sees
@@ -25,17 +25,17 @@ No gate draws a real pixel.
 
 ## The layers
 
-| Layer | Command | Count at `878ceca` | What it runs | What it can catch |
+| Layer | Command | Count at `1dc9e10` | What it runs | What it can catch |
 |---|---|---:|---|---|
-| Native tests | `cargo test` and `cargo test --no-default-features` | 334 + 334 | 18 files in `tests/` and 5 unit tests in `src/`. They build engines with `from_parts` or the `demo*` helpers and call pure functions | a wrong number in the geometry, the codec, a rule, a spring, an equation |
-| Baseline gate | part of `cargo test` (`tests/baseline_test.rs`) | 6 (≈ 17 s) | a fixed ride over `home.bin` and `track.bin`, at 16:9 and 9:16. Each frame's buffers, ranges and uniforms become FNV-1a digests | **any** changed bit in what the passes read |
-| Wasm tests | `bun run --cwd packages/wasm-engine test:wasm` | 48 + 7 | the real `.wasm` in node: the JS object reader, `from_config_bytes`, absent layers seen from JS, the lean flavor's surface | a fault at the JS seam: a wrong type, a wrong code, a missing method |
-| Binding tests | `bun test` | 33 (312 `expect` calls) | `createScene` and the passes against `fake-engine.mts` and `recording-gl.mts` | a changed GL call, a wrong draw order, a switch left on, a code with no message |
+| Native tests | `cargo test` and `cargo test --no-default-features` | 351 + 351 | 20 files in `tests/` and 5 unit tests in `src/`. They build engines with `from_parts` or the `demo*` helpers and call pure functions. New since `878ceca`: `placed_test.rs` (6, the placed cards and the value block) and `camera_offset_test.rs` (3, the camera seat) | a wrong number in the geometry, the codec, a rule, a spring, an equation |
+| Baseline gate | part of `cargo test` (`tests/baseline_test.rs`) | 6 (≈ 16 s) | a fixed ride over `home.bin` and `track.bin`, at 16:9 and 9:16. Each frame's buffers, ranges and uniforms become FNV-1a digests | **any** changed bit in what the passes read |
+| Wasm tests | `bun run --cwd packages/wasm-engine test:wasm` | 49 + 7 | the real `.wasm` in node: the JS object reader, `from_config_bytes`, absent layers seen from JS, the lean flavor's surface | a fault at the JS seam: a wrong type, a wrong code, a missing method |
+| Binding tests | `bun test` | 37 (333 `expect` calls, 3 files) | `createScene` and the passes against `fake-engine.mts` and `recording-gl.mts` | a changed GL call, a wrong draw order, a switch left on, a code with no message |
 | Types | `bun run check-types` | — | the build, then `tsc` over the binding | a type that does not match the built `.d.ts` |
 
 ### The baseline gate
 
-The gate's script, for each track and each aspect, on a fresh engine ([`baseline_test.rs:8-14`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/tests/baseline_test.rs#L8-L14)):
+The gate's script, for each track and each aspect, on a fresh engine ([`baseline_test.rs:8-14`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/tests/baseline_test.rs#L8-L14)):
 
 ```text
 Forward   s = 0, 5, 10, …, track_length
@@ -52,9 +52,12 @@ One golden line per frame. `home.bin` at frame 0 (`tests/fixtures/baseline/home.
 
 `road=49` is 49 values: one quad of 48 floats, plus `dash_anchor()`. The digest after the colon covers
 the bits. **Only an RFC that changes the output by design may rewrite a golden**
-(`BASELINE_BLESS=1`, [`baseline_test.rs:20-25`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/tests/baseline_test.rs#L20-L25)). The goldens were recorded on macOS arm64 with rustc
-1.94. `sin`, `cos` and `exp` come from the platform, so another platform can differ with no engine
-change.
+(`BASELINE_BLESS=1`, [`baseline_test.rs:20-25`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/tests/baseline_test.rs#L20-L25)). The goldens were recorded on macOS arm64 with rustc
+1.94 (1.94.1 since the last bless). `sin`, `cos` and `exp` come from the platform, so another platform can
+differ with no engine change. One RFC has blessed since `878ceca`: `lib-world-objects` phase 3 (`429a326`)
+rewrote the `text` part, because a text range grew from 5 floats to 6 (the alpha). So 1,455 of the 3,030
+lines of `track.txt` changed, each only in its `text=` part. `home.txt` (no text) changed only its
+"recorded on" line.
 
 ### The GL golden
 
@@ -62,7 +65,7 @@ change.
 recorded from the old `SceneRenderer` before that class was removed. `createScene` must make the same
 calls, with the list in any order. The spy names each GL object by what it is (its shader files, its
 first data, its image), so two builds that make objects in a different order still give the same lines
-([`recording-gl.mts:1-9`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/tests/recording-gl.mts#L1-L9)). The only calls taken out before the comparison are the new
+([`recording-gl.mts:1-9`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/tests/recording-gl.mts#L1-L9)). The only calls taken out before the comparison are the new
 `disableVertexAttribArray` calls.
 
 ### The message guard
@@ -91,5 +94,8 @@ bun test                                      # the binding
 bun run check-types                           # build, then tsc
 ```
 
-Sources: the test files named; the counts from one run of the four commands above at `878ceca`
-(cargo and wasm-pack: 723 passed, 0 failed; bun: 33 pass, 0 fail; `check-types`: exit 0).
+Sources: the test files named; the counts from one run of `bun run test` and `test:wasm` at `1dc9e10`
+(cargo: 702 passed, 0 failed; wasm-pack: 56 passed, 0 failed; bun: 37 pass, 0 fail). `check-types` runs the
+nightly build first, and this machine has no nightly toolchain. So its second half, `tsc --noEmit -p
+packages/engine-binding`, ran over the `build:stable` output: exit 0. `git log 878ceca..1dc9e10 --
+tests/fixtures/baseline/` lists one commit, `429a326`.

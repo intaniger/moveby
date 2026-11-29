@@ -9,20 +9,31 @@ work together, and where they are tied to each other.
 The text uses ASD-STE100 Simplified Technical English: short sentences, active voice, one meaning for
 each word. Code names, file paths and `file:line` references stay exact.
 
-**Status.** The facts were read on 2026-11-28 at `878ceca`, which is `main`. That commit holds rows 3
-and 4 of the board (`lib-tagged-track`, `lib-layer-composer`), and neither row has had a review yet.
-Line numbers change when the review changes the code.
+**Status.** The facts were read on 2026-11-30 at `1dc9e10`, which is `main` and `origin/main`. The first
+version of these pages described `878ceca`. Since then, three rows of the board landed on `main`, and
+none is `approved`:
+- `lib-split-by-owner` (each owner in its own folder) is `in-review`. Its review ran as the whole-codebase
+  review with Tiger's own track waived (`t_skip`), and that review's fixes are in. T9 waits on the debt
+  D16–D20 and Tiger's word.
+- `lib-world-objects` (the placed objects and labels, and the value block) is `implemented`. Its review
+  (T8) waits for Tiger.
+- `lib-route-camera` (the camera seat, and no more integrator) is `implemented`. Its review (T8) waits for
+  Tiger.
+
+Line numbers change when a review changes the code. Every permalink points at `1dc9e10`.
 
 **These documents describe built code only.** The plan for the library (`road.json`, `scene.moveby`,
 `scene.wasm`, `scene.draw(state)`) lives in
 [`~/works/interactive-resume/docs/engine-library/`](../../../interactive-resume/docs/engine-library/README.md).
-None of it is built yet.
+Two engine parts of that plan are built: the placed objects and labels with their value block, and the
+camera's seat (`set_camera_offset`). The parts that would use them are not built: no road file, no scene
+language, no `scene.wasm`, no `scene.draw(state)`, and no JS entry for the value block.
 
 ## In short
 
 A page loads one **track file** into the engine. The engine checks it and builds one **core** and one
 struct for each layer that the track has. The page then makes a **scene** from a list of layers. Each
-frame, the page moves the engine (`seek` or `update`) and calls `scene.draw()`. For each listed layer,
+frame, the page moves the engine (`seek` for the playhead, `update` for the clock) and calls `scene.draw()`. For each listed layer,
 Rust writes that frame's vertices into a fixed store in WebAssembly memory. JavaScript hands that store
 to the GPU with no copy and draws it, in an order that the library fixes.
 
@@ -50,16 +61,20 @@ Each word has one meaning in all documents.
 | Word | Meaning | Example |
 |---|---|---|
 | **Track file** | The binary file that a page loads into the engine. Format 5. | `home.bin`, 343 B |
-| **Section** | One tagged part of the track file. | the `LANES` section |
+| **Section** | One tagged part of the track file. It has a layout version: 1, or 2 for SCENERY and TEXT with placed data. | the `LANES` section |
 | **Tag** | The byte that names a section: 1 ROUTE, 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT. | `engine.layers()` → `[1, 2, 3, 4]` |
 | **Engine** | The Rust struct `Engine`, and the JS class that wasm-bindgen makes from it. | `Engine.from_config_bytes(bytes)` |
 | **Flavor** | One of the two builds of the engine. `dist/` (studio) also reads a JS object. `dist-core/` reads bytes only. | `@repo/wasm-engine/core` |
 | **Route** | The line that the road follows. Every track has one. | 2 GPS points, 2,699 m |
 | **`s`** | The distance along the route, in horizontal metres. | `position = 120` |
 | **Sample table** | The route, sampled along `s`. Each sample is one `TrackPoint`. | `core.samples` |
-| **Core** | The state that every layer reads: the sample table, `position`, `time`, velocity, pause and aspect. | `Core` (`core.rs`) |
+| **Core** | The state that every layer reads: the sample table, `position`, `time`, the aspect and the two camera offsets. | `Core` (`core.rs`) |
+| **Seat** | Where the camera rides: `x` metres to the right of the road centre, `y` metres above the road. It never turns the camera. | `set_camera_offset(0, 2)` is the default |
 | **Layer** | One thing that the library can draw: backdrop, road, field, sky, scenery or text. | `scenery()` |
 | **Layer struct** | The Rust half of a layer: `RoadLayer`, `FieldLayer`, `SceneryLayer`, `TextLayer`. Backdrop and sky have none. | `engine.field` |
+| **Owner** | A folder of the engine that holds one part with its schema, rules and codec: `base/`, `route/`, `anim/`, `layers/<name>/`. | `layers/text/` |
+| **Placed** | A scenery card or a label with no `s`. The track names its look. Its position comes each frame from the value block. | `PlacedObject` |
+| **Value block** | One flat `f32` array, sized at load, that holds each frame's values of the placed entries. | `engine.values` |
 | **Pass** | The JS half of a layer: its GL program, its buffers and its draw call. | `RoadPass` |
 | **Declared** | The track has the section of this layer. | `engine.layers()` |
 | **Listed** | The page put this layer in the layer list. | `[road(), sky()]` |
@@ -124,22 +139,22 @@ three.
 | **Overview** | The inputs that the library receives, the three stages (load, compose, frame), and how the modules call each other. | A page loads `home.bin` once. It calls `createScene(canvas, engine, [backdrop(), road(), field({ atlas }), scenery({ atlas })])` once, then `scene.draw()` each frame. | [1](01-how-it-works.md) |
 | **Responsibilities** | What each module, struct and method does: the problem that it solves, its input and its output. | `read_svarint` and the metre grain: the bytes `d0 ac 20` → 2,650.0 m, the end of the lane span in `home.bin`. | [2](02-engine-modules.md), [3](03-engine-structs.md), [4](04-binding.md) |
 | **Structure** | Which struct or class holds which one, and which one reads or calls which one, as class diagrams. | `Engine` holds one `Core` and up to four layer structs. Each layer reads `Core`. No layer reads another layer. | [5](05-class-diagrams.md) |
-| **Coupling** | How tightly two parts are tied, on a fixed scale from data coupling to content coupling, with evidence, the cost and an opinion. | The road record is 12 floats in Rust ([`consts.rs:225`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/wasm-engine/src/consts.rs#L225)) and in [`road.ts:32`](https://github.com/intaniger/moveby/blob/878ceca65898218effd104b157a0c0f81147de09/packages/engine-binding/src/passes/road.ts#L32). No test compares the two values: external coupling. | [6](06-coupling.md) |
-| **Track file format** | The bytes of a track file, and what the reader checks at each step. | `02 01 0e` starts the LANES section: tag 2, layout 1, 14 bytes of payload. | [7](07-track-file.md) |
+| **Coupling** | How tightly two parts are tied, on a fixed scale from data coupling to content coupling, with evidence, the cost and an opinion. | The road record is 12 floats in Rust ([`base/consts.rs:180`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/base/consts.rs#L180)) and in [`road.ts:32`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/passes/road.ts#L32). No test compares the two values: external coupling. | [6](06-coupling.md) |
+| **Track file format** | The bytes of a track file, its two layouts, and what the reader checks at each step. | `02 01 0e` starts the LANES section: tag 2, layout 1, 14 bytes of payload. | [7](07-track-file.md) |
 | **Data path** | How the vertices go from WebAssembly memory to the GPU with no copy, and how big each store is. | At `s = 0`, one frame of `track.bin` uploads 113,952 bytes. One frame of `home.bin` uploads 1,552 bytes. | [8](08-wasm-to-gpu.md) |
-| **Projection** | How a point in the world becomes a pixel and a depth. | The road edge 10 m ahead and 3.25 m to the right goes to pixel (839, 474) of a 1,600 × 900 canvas. | [9](09-point-to-pixel.md) |
+| **Projection** | How a point in the world becomes a pixel and a depth, and where the camera's seat enters. | The road edge 10 m ahead and 3.25 m to the right goes to pixel (839, 474) of a 1,600 × 900 canvas. | [9](09-point-to-pixel.md) |
 | **Errors** | Which check runs at load, at compose and at draw, and how a code becomes a sentence. | A lane span with 9 lanes stops the load with `Error("LANE_COUNT")`. `ERROR_MESSAGES["LANE_COUNT"]` gives the sentence. | [10](10-errors.md) |
 | **Testing** | The test layers: what each one runs, what it can catch, and what no test covers. | The baseline gate fails when one bit of one frame of `home.bin` or `track.bin` changes. | [11](11-testing.md) |
-| **Extension** | Every step that a new layer takes, in the order of the work. | A layer with its own track data takes 44 steps in 26 files. 23 of the steps are in `engine.rs`, `config_wire.rs` and `scene.ts`. | [12](12-adding-a-layer.md) |
-| **Gaps and decisions** | What does not work as a reader expects, the comments that no longer match the code, and the decisions that wait for Tiger. | The first 24 bytes of `home.bin` load as a valid track with a route only. | [13](13-known-gaps.md) |
+| **Extension** | Every step that a new layer takes, in the order of the work. | A layer with its own track data takes 48 steps in 29 files. 25 of the steps are in `engine.rs`, `config_wire.rs` and `scene.ts`. | [12](12-adding-a-layer.md) |
+| **Gaps and decisions** | What does not work as a reader expects, the comments that no longer match the code, and the decisions that wait for Tiger. | The first 24 bytes of `home.bin` load as a valid track with a route only. A placed-only scenery track reports a scenery store of 0 bytes. | [13](13-known-gaps.md) |
 
 ## Read the documents in this order
 
 | Step | Document | What you learn |
 |---|---|---|
 | 1 | [How it works](01-how-it-works.md) | The inputs, the three stages, and how the modules work together |
-| 2 | [The engine: modules](02-engine-modules.md) | Each Rust module: its problem, its in → fn → out |
-| 3 | [The engine: structs and methods](03-engine-structs.md) | `Engine`, `Core`, `Camera` and the four layer structs |
+| 2 | [The engine: modules](02-engine-modules.md) | Each Rust module and owner folder: its problem, its in → fn → out |
+| 3 | [The engine: structs and methods](03-engine-structs.md) | `Engine`, the value block, `Core`, `Camera` and the four layer structs |
 | 4 | [The binding](04-binding.md) | `createScene`, the passes, the errors, the helpers |
 | 5 | [Class diagrams](05-class-diagrams.md) | The structs and classes, and what holds what |
 | 6 | [Coupling](06-coupling.md) | How tightly each part is tied, with evidence and an opinion |
@@ -158,5 +173,6 @@ the files and the commands that its facts come from.
 and no page of their own. The shaders' fragment math (the dash pattern, the cloud shape) is not
 explained.
 
-Sources: `git log -1` at `878ceca`; `packages/wasm-engine/src/*.rs`; `packages/engine-binding/src/**`;
-the built `dist-core/wasm_engine.d.ts`.
+Sources: `git log -1` at `1dc9e10`; `git log 878ceca..1dc9e10`; `packages/wasm-engine/src/**/*.rs`;
+`packages/engine-binding/src/**`; the built `dist-core/wasm_engine.d.ts`; the board,
+`.claude/tasks/_library-extraction.md`.

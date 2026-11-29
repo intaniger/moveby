@@ -12,7 +12,9 @@
 > `apps/resume/beats/ride.json` (2026-08-23); (2) the owner's `experiments/beats-to-ride/translate.mjs` on
 > 18 beat files, from a scratch copy, so nothing was written in `~/works/ride`; (3) 17 probes through
 > ride's own `compileSource` and `evaluate`; (4) one `rustc` program for the engine's NaN rule.
-> Dates: all runs on 2026-11-29.
+> Dates: all runs on 2026-11-29. **Code read at moveby `063e3a5`** (branch `rfc/lib-split-by-owner`);
+> `main` has since moved (`lib-world-objects` Phases 1–3), so the §3 line numbers drift — names and
+> rules are stable; re-grep a line before relying on it.
 >
 > **Limits.** The census counts what the compiler produced, not what the author meant. The ride runtime
 > was read, not changed. Nothing here is a decision: §9 lists the decisions and their costs.
