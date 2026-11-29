@@ -42,9 +42,19 @@ struct LaidLabel {
     quads: Vec<GlyphQuad>,
 }
 
-/// The validated + laid-out text state. Road labels are cz-sorted back-to-front per frame.
+/// A placed label after construction-time layout (lib-world-objects, Decision 2): the laid-out
+/// glyph row + its colour. The record's per-frame `height` scales the row (the road label's
+/// canonical-mpp convention — `new`), `alpha` tints the blend; position and yaw arrive per frame.
+struct PlacedCard {
+    quads: Vec<GlyphQuad>,
+    color: [f32; 3],
+}
+
+/// The validated + laid-out text state. Road labels and placed cards are cz-sorted back-to-front
+/// per frame into ONE order (lib-world-objects, Decision 4).
 struct TextData {
     labels: Vec<LaidLabel>,
+    placed: Vec<PlacedCard>,
 }
 
 pub struct TextLayer {
@@ -149,14 +159,26 @@ impl TextLayer {
             })
             .fold(0.0_f32, f32::max);
         let max_s_displacement = spring_reach.max(shape_reach);
+        // lib-world-objects — the placed labels' glyph rows, laid out ONCE at the SAME canonical
+        // mpp (the road-label convention documented above): the record's per-frame `height` scales
+        // the row, so 0 is just "hidden" and never a division. Order = track order (Decision 7).
+        let placed: Vec<PlacedCard> = validated
+            .placed
+            .iter()
+            .map(|label| PlacedCard {
+                quads: layout(&label.text, &font.glyphs, font.base, 1.0 / font.line_height),
+                color: label.color,
+            })
+            .collect();
         // quad-index-buffer Phase 7: text emits 4 unique corners/glyph-quad via push_quad4!, not 6 —
         // this is also OQ2's resolved capacity formula (the Uint16 guard, Phase 8 JS, is the actual
         // protection against the 16,383-quad index cap; this sizing is unaffected by it).
-        let max_floats = labels.iter().map(|l| l.quads.len()).sum::<usize>()
+        let max_floats = (labels.iter().map(|l| l.quads.len()).sum::<usize>()
+            + placed.iter().map(|c| c.quads.len()).sum::<usize>())
             * VERTS_PER_QUAD_INDEXED
             * TEXT_FLOATS_PER_VERTEX;
         Ok(TextLayer {
-            data: TextData { labels },
+            data: TextData { labels, placed },
             vbuf: Vec::with_capacity(max_floats),
             ranges: Vec::new(),
             max_floats,
@@ -170,33 +192,114 @@ impl TextLayer {
     }
 
     /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7): 6 per
-    /// placed label (`x, y, z, yaw, height, alpha`). Phase 3 (TEXT section v2 + `PlacedLabel`) adds
-    /// the placed-label table; until it lands this layer declares none, so the slice is empty.
+    /// placed label (`x, y, z, yaw, height, alpha`).
     pub(crate) fn value_len(&self) -> usize {
-        0
+        self.data.placed.len() * 6
     }
 
     /// Validate this layer's slice of a would-be value block (lib-world-objects, Decision 8 —
-    /// decisions 36 + 60: values finite, `height` ≥ 0, `alpha` in 0..=1). Phase 3 fills the
-    /// placed-label table; the empty slice always passes.
-    pub(crate) fn check_values(&self, values: &[f32], _base: usize) -> Result<(), usize> {
+    /// decisions 36 + 60): every value finite; a placed `height` below 0 rejected; an `alpha`
+    /// outside 0..=1 rejected. A `height` of 0 is LEGAL (it hides the sign). Returns the first bad
+    /// value's index in the BLOCK (`base` + the offset into this slice). Pure — the entry validates
+    /// BEFORE it copies (all-or-nothing).
+    pub(crate) fn check_values(&self, values: &[f32], base: usize) -> Result<(), usize> {
         debug_assert_eq!(values.len(), self.value_len());
+        for (i, record) in values.chunks_exact(6).enumerate() {
+            let [x, y, z, yaw, height, alpha] = *record else {
+                unreachable!("a placed label record is exactly 6 f32 (Decision 7's stride)");
+            };
+            let _ = (x, y, z, yaw);
+            if !record[..4].iter().all(|v| v.is_finite()) {
+                return Err(base + i * 6);
+            }
+            if !height.is_finite() || height < 0.0 {
+                return Err(base + i * 6 + 4);
+            }
+            if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
+                return Err(base + i * 6 + 5);
+            }
+        }
         Ok(())
     }
 
-    /// Emit this frame's glyph billboards (engine-text.v1, 1.1.0 road-only). ONE draw group: ROAD-anchored
-    /// (the scenery frame `R = N(s)`, no flip), blended + depth-TESTED, cz-sorted back-to-front. Layout ran
-    /// at construction (`new`); here we resolve the §8 distance springs, place + project + emit. A label
-    /// whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) — the `SceneryLayer::emit`
-    /// twin: the `s`-window below is only an arc-length proxy for camera distance, not the bound itself. A
-    /// label whose RENDERED `s` has fallen more than `CULL_PAST_MARGIN_M` behind the player is also
-    /// dropped (object-far-cull.md near/"past" cull amendment) — a road-position guard `cz` can't express.
-    pub(crate) fn emit(&self, core: &Core, buf: &mut Vec<f32>, ranges: &mut Vec<f32>) {
+    /// Emit this frame's glyph billboards (engine-text.v1) — TWO label kinds into ONE back-to-front
+    /// order (lib-world-objects, Decision 4). **Road-frame labels** (byte-identical): culled to the
+    /// `s` window, resolved (§8 distance springs), placed on the road frame `R = N(s)`. **Placed
+    /// labels** (Decision 2): a LINEAR pass over `data.placed` — camera depth only, no `s` window and
+    /// no "past" cull (a placed label has no `s`; Q30 (a) — a sign past the track's end still draws)
+    /// — its glyph row runs along its OWN right vector (the record's CLOCKWISE yaw, decision 34), and
+    /// its `alpha` rides the per-label ranges tuple (road labels pass 1.0 — the blend is unchanged).
+    /// Layout ran at construction (`new`); here we resolve, place, project, emit. A label whose `cz`
+    /// leaves `[NEAR_PLANE, CULL_MAX_CZ]` is dropped (object-far-cull.md; the scenery twin).
+    pub(crate) fn emit(
+        &self,
+        core: &Core,
+        values: &[f32],
+        buf: &mut Vec<f32>,
+        ranges: &mut Vec<f32>,
+    ) {
+        let text = &self.data;
+        let cam = core.camera_at(&core.sample(core.position));
+
+        // ── The road-frame part ── (engine-text.v1, byte-identical): culled by the `s` window —
+        // it draws nothing when the player is past the track's end.
+        let mut order = self.road_order(core, &cam);
+
+        // ── The placed part ── (lib-world-objects, Decision 2). `check_values` has bounded every
+        // value already (finite; `height` ≥ 0 — a 0 hides the sign; `alpha` in 0..=1), so the pass
+        // reads them as found; `set_value_block` validated all-or-nothing before any of them landed.
+        for (index, card) in text.placed.iter().enumerate() {
+            let record = &values[index * 6..index * 6 + 6];
+            let [x, y, z, yaw_deg, height, alpha] = *record else {
+                unreachable!("a placed label record is exactly 6 f32 (Decision 7's stride)");
+            };
+            if height == 0.0 {
+                continue; // decision 36: a height of 0 is legal and hides the sign
+            }
+            let base = Vec3 { x, y, z };
+            let cz = cam.depth(base);
+            // The road path's camera-depth filter's twin (object-far-cull.md): NEAR_PLANE guards
+            // the ÷scale blow-up, CULL_MAX_CZ the far side. Sound but incomplete — `emit_label`'s
+            // per-glyph-corner check stays authoritative.
+            if !(NEAR_PLANE..=CULL_MAX_CZ).contains(&cz) {
+                continue;
+            }
+            // The glyph row's own right vector: right = (cos yaw, 0, −sin yaw) — N(s)'s twin at the
+            // record's CLOCKWISE world yaw (decision 34), no facing flip (backface culling is off).
+            let yaw = yaw_deg.to_radians();
+            let right = Vec3 {
+                x: yaw.cos(),
+                y: 0.0,
+                z: -yaw.sin(),
+            };
+            order.push(TextOrderEntry::Placed {
+                cz,
+                card,
+                base,
+                right,
+                height_scale: height,
+                alpha,
+            });
+        }
+
+        // Back-to-front order (contract guar. 6): farthest label emitted first. A STABLE sort keeps
+        // equal-depth entries in insertion order — road labels enter first (in `s` order), placed
+        // labels second (in track order) ⇒ ties are deterministic (§11).
+        order.sort_by(|a, b| b.cz().total_cmp(&a.cz()));
+        for entry in &order {
+            emit_label(buf, ranges, &cam, entry);
+        }
+    }
+
+    /// The road-frame labels' unsorted order entries (engine-text.v1, moved verbatim by Phase 3's
+    /// merge): the `s` window's in-view slice, resolved and camera-cull-filtered. EMPTY when the
+    /// player is past the track's end or nothing is in the window — the placed part still runs
+    /// (Q30 (a)). One small per-frame Vec over the in-view labels.
+    fn road_order<'a>(&'a self, core: &Core, cam: &Camera) -> Vec<TextOrderEntry<'a>> {
         let text = &self.data;
         let Some((w_lo, w_hi, _, _)) = core.visible_window() else {
-            return; // no road window (player past the track end) ⇒ no road label visible
+            return Vec::new(); // no road window (player past the track end) ⇒ no road label visible
         };
-        let cam = core.camera_at(&core.sample(core.position));
         // §8 — the anchor-keyed window widens by the max `s`-displacement so a label whose `s` spring moved it
         // into view (authored `s` outside, rendered inside) isn't culled ("fixed anchor, render moves"); 0 for
         // no `s`-animation ⇒ byte-identical cull.
@@ -210,7 +313,7 @@ impl TextLayer {
 
         // The pass blends with depthMask off, so a later draw composites over an earlier ⇒ emit farthest
         // first. (cz, label, base, R = N(s), height_scale) — one small per-frame Vec over the in-view labels.
-        let mut order: Vec<(f32, &LaidLabel, Vec3, Vec3, f32)> = Vec::new();
+        let mut order: Vec<TextOrderEntry> = Vec::new();
         for label in &text.labels[lo..hi] {
             // resolve the shared `t` track ONCE per label — a parametric pair (two shaped props on one `t`)
             // reads the SAME value, so it traces a point (x(t), y(t)); None for a label with no `t` track.
@@ -272,12 +375,15 @@ impl TextLayer {
                 y: 0.0,
                 z: lp.right_z(),
             };
-            order.push((cz, label, base, r, height_scale));
+            order.push(TextOrderEntry::Road {
+                cz,
+                label,
+                base,
+                right: r,
+                height_scale,
+            });
         }
-        order.sort_by(|a, b| b.0.total_cmp(&a.0)); // descending cz: farthest label emitted first
-        for (_, label, base, r, height_scale) in &order {
-            emit_label(buf, ranges, &cam, label, *base, *r, *height_scale);
-        }
+        order
     }
 
     /// The shared parameter-track value `t` for a shaped label's `x:"t"` bindings, or `None` if it has no
@@ -335,28 +441,76 @@ impl TextLayer {
     }
 }
 
-/// Emit one laid-out label's glyph quads at the road billboard frame `(base, R = N(s))` with world-up `U` —
-/// one quad per visible glyph (4 unique corners × the 5-float stride via `push_quad4!`), then
-/// record the label's draw range. A glyph corner behind the camera drops the whole glyph quad (the all-or-nothing
-/// road/scenery quad cull); a label that emits ≥ 1 quad appends `[start, count, r, g, b]` to `ranges` (its
-/// `u_color`; road-anchored, depth-tested). UV winding matches scenery: TOP corners carry v0 (atlas top),
-/// BOTTOM v1 (unflipped upload). A free fn in this file — it needs `LaidLabel`, which is private to this layer.
+/// One label's per-frame sort-order entry (`TextLayer::emit`'s `order`, lib-world-objects Phase 3).
+/// Road-frame labels carry the laid-out label + the resolved base/right/height; placed labels carry
+/// the laid-out card + the record's base/right/height/alpha. Both kinds emit through the ONE
+/// `emit_label` tail.
+enum TextOrderEntry<'a> {
+    Road {
+        cz: f32,
+        label: &'a LaidLabel,
+        base: Vec3,
+        right: Vec3,
+        height_scale: f32,
+    },
+    Placed {
+        cz: f32,
+        card: &'a PlacedCard,
+        base: Vec3,
+        right: Vec3,
+        height_scale: f32,
+        alpha: f32,
+    },
+}
+
+impl TextOrderEntry<'_> {
+    /// The back-to-front sort key: `cz = (base − eye)·forward` — the buffer's OWN depth metric
+    /// (`forward.y = 0` ⇒ height-independent), not Euclidean distance (contract guar. 6).
+    fn cz(&self) -> f32 {
+        match self {
+            TextOrderEntry::Road { cz, .. } | TextOrderEntry::Placed { cz, .. } => *cz,
+        }
+    }
+}
+
+/// Emit one label's glyph quads at its billboard frame `(base, right)` with world-up `U` — one quad
+/// per visible glyph (4 unique corners × the 5-float stride via `push_quad4!`), then record the
+/// label's draw range `[start, count, r, g, b, a]` — the `u_color` uniform now carries the record's
+/// `alpha` (a road label passes 1.0, so its blend is byte-identical). A glyph corner behind the
+/// camera drops the whole glyph quad (the all-or-nothing road/scenery quad cull); a label that
+/// emits ≥ 1 quad appends its range. UV winding matches scenery: TOP corners carry v0 (atlas top),
+/// BOTTOM v1 (unflipped upload). A free fn in this file — it needs `TextOrderEntry`, which is
+/// private to this layer.
 fn emit_label(
     buf: &mut Vec<f32>,
     ranges: &mut Vec<f32>,
     cam: &Camera,
-    label: &LaidLabel,
-    base: Vec3,
-    r: Vec3,
-    height_scale: f32,
+    entry: &TextOrderEntry,
 ) {
+    let (quads, color, base, r, height_scale, alpha) = match entry {
+        TextOrderEntry::Road {
+            label,
+            base,
+            right,
+            height_scale,
+            ..
+        } => (&label.quads, label.color, base, right, *height_scale, 1.0_f32),
+        TextOrderEntry::Placed {
+            card,
+            base,
+            right,
+            height_scale,
+            alpha,
+            ..
+        } => (&card.quads, card.color, base, right, *height_scale, *alpha),
+    };
     const U: Vec3 = Vec3 {
         x: 0.0,
         y: 1.0,
         z: 0.0,
     }; // world up — the glyph row stands vertical
     let start = (buf.len() / TEXT_FLOATS_PER_VERTEX) as f32;
-    for q in &label.quads {
+    for q in quads {
         // A local glyph corner (dx along R, dy along U, both metres at the AUTHORED heightM) → world. An
         // animated heightM scales the row UNIFORMLY — applied to `dx`/`dy` FIRST so `height_scale == 1.0`
         // (the un-animated case) leaves the expression byte-for-byte identical (`dx * 1.0 == dx`), keeping the
@@ -409,6 +563,6 @@ fn emit_label(
     }
     let count = (buf.len() / TEXT_FLOATS_PER_VERTEX) as f32 - start;
     if count > 0.0 {
-        ranges.extend_from_slice(&[start, count, label.color[0], label.color[1], label.color[2]]);
+        ranges.extend_from_slice(&[start, count, color[0], color[1], color[2], alpha]);
     }
 }

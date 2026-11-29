@@ -70,6 +70,7 @@ fn with_layers(mask: u8) -> EngineConfig {
                 glyphs: Vec::new(),
             },
             labels: Vec::new(),
+            placed: vec![],
         });
     }
     config

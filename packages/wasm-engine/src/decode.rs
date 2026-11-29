@@ -688,6 +688,9 @@ impl TextConfig {
         Ok(TextConfig {
             font: FontConfig::decode(&req_object(v, "font")?)?,
             labels: decode_each(&req_array(v, "labels")?, RoadLabel::decode)?,
+            // lib-world-objects: placed labels arrive via the track's TEXT section v2
+            // (`config_wire`), not the studio JS-object path — empty here.
+            placed: Vec::new(),
         })
     }
 }

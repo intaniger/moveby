@@ -71,12 +71,29 @@ pub struct RoadLabel {
     pub shape: Option<TextShape>,
 }
 
+/// One PLACED label's static row (lib-world-objects, Decision 2): the sign's text and its colour.
+/// Everything positional — `x, y, z, yaw, height, alpha` — arrives PER FRAME in the value block
+/// (6 `f32` per record, Decision 7), and the glyph line runs along the card's OWN right vector
+/// (from the record's yaw), not N(s). No `s`, no lateral, no animation: the scene owns the values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedLabel {
+    /// the sign's text — every codepoint must have a glyph in the font (the T6 twin).
+    pub text: String,
+    /// the label's `u_color` tint — the T4 colour rule's twin (finite, [0,1]³).
+    pub color: [f32; 3],
+}
+
 /// The `text` construction-config member (engine-text.v1 §4): the font table + the label list. Validated
 /// (T1–T8) + glyphs sorted at construction (`validate_text`), laid out + stored inert (`TextLayer::new`).
+/// `lib-world-objects` adds the placed path beside it (Decision 2); `resume-on-moveby` deletes the
+/// road-frame part later.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextConfig {
     pub font: FontConfig,
     pub labels: Vec<RoadLabel>,
+    /// The placed path's label rows, in track order (Decision 2) — the order the value block's
+    /// records follow (Decision 7).
+    pub placed: Vec<PlacedLabel>,
 }
 
 /// Why a `text` config was rejected (T1–T8, engine-text.v1 §5). A pure Rust error (not `JsError`) so
@@ -271,10 +288,22 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
             return Err(TextError::Shape);
         }
     }
+    // lib-world-objects — each PLACED label (Decision 2): its colour in [0,1]³ (the T4 colour
+    // rule's twin) and its text fully covered by the font (the T6 twin). No `s` rules: a placed
+    // label has no `s`, and its position arrives per frame in the value block.
+    for placed in &text.placed {
+        if color_bad(&placed.color) {
+            return Err(TextError::Label);
+        }
+        if !all_codepoints_present(&placed.text, &text.font.glyphs) {
+            return Err(TextError::Codepoint);
+        }
+    }
     // Sort by s — the scenery precedent (`validate_scenery`, in layers/scenery/schema.rs): the per-frame
     // cull is then a
     // binary-search slice instead of a linear scan over every declared label. total_cmp is a total order
-    // on f32 (NaN already rejected by T5), so the sort is deterministic.
+    // on f32 (NaN already rejected by T5), so the sort is deterministic. The PLACED labels keep track
+    // order: they have no `s`, and their block records follow this order (Decision 7).
     text.labels.sort_by(|a, b| a.s.total_cmp(&b.s));
     Ok(text)
 }

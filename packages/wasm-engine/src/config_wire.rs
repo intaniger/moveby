@@ -59,20 +59,21 @@ use wasm_bindgen::prelude::*;
 
 
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{write_str, Reader, WireError};
+use crate::base::wire::{write_str, Reader, WireError, SECTION_VERSION_V1};
 use crate::contract::EngineConfig;
 use crate::layers::field::wire::{read_fields, read_fields_atlas, write_fields, write_fields_atlas};
-use crate::layers::scenery::wire::{read_scenery, write_scenery};
-use crate::layers::text::wire::{read_text, write_text};
+use crate::layers::scenery::wire::{
+    read_scenery, section_version as scenery_section_version, write_scenery,
+    write_scenery_placed,
+};
+use crate::layers::text::wire::{
+    read_text, section_version as text_section_version, write_text, write_text_placed,
+};
 use crate::route::wire::{read_lanes, read_route, write_lanes};
 
 /// The format byte that leads every file. `decode` rejects any other value (`WireError::Version`), so a
 /// reader never misreads a file of another format. The frame after it is in the module doc.
 pub const WIRE_VERSION: u8 = 5;
-
-/// The layout version of a section's payload. Each section carries its own, so one layer's layout can
-/// change without a new format byte.
-const SECTION_VERSION: u8 = 1;
 
 /// What a section holds. The discriminant is the tag byte on the wire. Tag 0 is never valid; 6 (STATE)
 /// and 7 (SCENE) are reserved. `Engine::layers` reports a loaded track with the same tags.
@@ -112,29 +113,39 @@ pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
 
     let mut route = Vec::new();
     write_route(&mut route, config);
-    write_section(&mut buf, SectionTag::Route, &route);
+    write_section(&mut buf, SectionTag::Route, SECTION_VERSION_V1, &route);
 
     if !config.lane_spans.is_empty() {
         let mut lanes = Vec::new();
         write_lanes(&mut lanes, &config.lane_spans);
-        write_section(&mut buf, SectionTag::Lanes, &lanes);
+        write_section(&mut buf, SectionTag::Lanes, SECTION_VERSION_V1, &lanes);
     }
     // The field spans and their atlas share one section: the atlas is only readable beside the spans.
     if !config.fields.is_empty() {
         let mut field = Vec::new();
         write_fields(&mut field, &config.fields)?;
         write_fields_atlas(&mut field, &config.fields, config.fields_atlas)?;
-        write_section(&mut buf, SectionTag::Field, &field);
+        write_section(&mut buf, SectionTag::Field, SECTION_VERSION_V1, &field);
     }
     if let Some(scenery) = &config.scenery {
         let mut payload = Vec::new();
         write_scenery(&mut payload, scenery);
-        write_section(&mut buf, SectionTag::Scenery, &payload);
+        // lib-world-objects: a config with placed data appends the placed part and rides a
+        // version-2 section; a committed placed-free config re-encodes byte-identical (version 1).
+        let version = scenery_section_version(scenery);
+        if version > SECTION_VERSION_V1 {
+            write_scenery_placed(&mut payload, scenery);
+        }
+        write_section(&mut buf, SectionTag::Scenery, version, &payload);
     }
     if let Some(text) = &config.text {
         let mut payload = Vec::new();
         write_text(&mut payload, text)?;
-        write_section(&mut buf, SectionTag::Text, &payload);
+        let version = text_section_version(text);
+        if version > SECTION_VERSION_V1 {
+            write_text_placed(&mut payload, text);
+        }
+        write_section(&mut buf, SectionTag::Text, version, &payload);
     }
     Ok(buf)
 }
@@ -146,9 +157,9 @@ pub(crate) fn write_route(buf: &mut Vec<u8>, config: &EngineConfig) {
     write_str(buf, config.elevation.as_deref().unwrap_or(""));
 }
 
-fn write_section(buf: &mut Vec<u8>, tag: SectionTag, payload: &[u8]) {
+fn write_section(buf: &mut Vec<u8>, tag: SectionTag, version: u8, payload: &[u8]) {
     buf.push(tag as u8);
-    buf.push(SECTION_VERSION);
+    buf.push(version);
     write_uvarint(buf, payload.len() as u32);
     buf.extend_from_slice(payload);
 }
@@ -209,7 +220,15 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         let section = SectionTag::try_from(tag).map_err(WireError::Section)?;
         last_tag = tag;
         let version = reader.u8()?;
-        if version != SECTION_VERSION {
+        // lib-world-objects: SCENERY and TEXT carry a layout version of their own — version 2
+        // appends the placed part (assets + placed entries / placed labels) after the version-1
+        // bytes. Every other tag (and those two at version 1) reads exactly as before, so a
+        // committed version-1 track stays byte-identical.
+        let known = match section {
+            SectionTag::Scenery | SectionTag::Text => version == SECTION_VERSION_V1 || version == 2,
+            _ => version == SECTION_VERSION_V1,
+        };
+        if !known {
             return Err(WireError::Version(version));
         }
         let len = reader.uvarint()? as usize;
@@ -221,8 +240,8 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
                 fields = non_empty(read_fields(&mut payload)?, tag)?;
                 fields_atlas = read_fields_atlas(&mut payload, &fields)?;
             }
-            SectionTag::Scenery => scenery = Some(read_scenery(&mut payload)?),
-            SectionTag::Text => text = Some(read_text(&mut payload)?),
+            SectionTag::Scenery => scenery = Some(read_scenery(&mut payload, version)?),
+            SectionTag::Text => text = Some(read_text(&mut payload, version)?),
         }
         payload.finish()?;
     }

@@ -13,9 +13,10 @@
 
 use wasm_engine::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
-    KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropertyAnimation, RoadLabel,
-    SceneryAnimation, SceneryConfig, SceneryObject, SceneryOscillation, SceneryShape, Side, Sprite,
-    TextAnimation, TextShape, WIRE_VERSION, Waveform, WireError,
+    KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, PlacedLabel, PlacedObject, Preset,
+    PropertyAnimation, RoadLabel, SceneryAnimation, SceneryConfig, SceneryObject,
+    SceneryOscillation, SceneryShape, Side, Sprite, TextAnimation, TextShape, WIRE_VERSION,
+    Waveform, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
 use wasm_engine::{decode_config, encode_config, expr};
@@ -847,6 +848,7 @@ fn roundtrip_text_font_and_labels() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![shaped, animated],
+        placed: vec![],
     });
 
     let decoded = roundtrip(&config);
@@ -864,6 +866,7 @@ fn text_font_only_empty_labels_roundtrips() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: Vec::new(),
+        placed: vec![],
     });
     let decoded = roundtrip(&config);
     assert_eq!(decoded, config, "a font with no labels round-trips exactly");
@@ -916,6 +919,7 @@ fn text_label_with_both_animate_and_shape_roundtrips() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![label],
+        placed: vec![],
     });
     let decoded = roundtrip(&config);
     assert_eq!(
@@ -930,6 +934,7 @@ fn text_labels_sorted_by_s_on_encode() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![base_label(30.0), base_label(5.0), base_label(17.0)],
+        placed: vec![],
     });
     let decoded = roundtrip(&config);
     let s_values: Vec<f32> = decoded.text.unwrap().labels.iter().map(|l| l.s).collect();
@@ -948,6 +953,7 @@ fn text_label_utf8_and_empty_string_roundtrip() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![empty, unicode],
+        placed: vec![],
     });
     let decoded = roundtrip(&config);
     assert_eq!(
@@ -977,6 +983,7 @@ fn text_byte_exact_fixture() {
                 glyphs: vec![glyph(65, [29.0, 31.0, 11.0, 14.0], [-1.0, -1.0], 10.0)],
             },
             labels: vec![base_label(1.0)],
+            placed: vec![],
         }),
     };
     #[rustfmt::skip]
@@ -1028,6 +1035,7 @@ fn text_encode_rejects_non_pot_atlas_scale() {
     config.text = Some(wasm_engine::TextConfig {
         font,
         labels: vec![base_label(1.0)],
+        placed: vec![],
     });
     assert_eq!(
         encode_config(&config),
@@ -1044,6 +1052,7 @@ fn text_encode_rejects_non_integer_glyph_metric() {
     config.text = Some(wasm_engine::TextConfig {
         font,
         labels: vec![base_label(1.0)],
+        placed: vec![],
     });
     assert_eq!(
         encode_config(&config),
@@ -1062,6 +1071,7 @@ fn text_encode_rejects_uv_derive_mismatch() {
     config.text = Some(wasm_engine::TextConfig {
         font,
         labels: vec![base_label(1.0)],
+        placed: vec![],
     });
     assert_eq!(
         encode_config(&config),
@@ -1076,6 +1086,7 @@ fn text_every_prefix_errs_never_panics() {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![base_label(5.0), base_label(20.0)],
+        placed: vec![],
     });
     assert_only_cuts_between_sections_decode(&encode_config(&config).unwrap());
 }
@@ -1361,6 +1372,7 @@ fn every_layer() -> EngineConfig {
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
         labels: vec![base_label(5.0)],
+        placed: vec![],
     });
     config
 }
@@ -1594,4 +1606,104 @@ fn v4_blob_is_rejected() {
     let old = include_bytes!("fixtures/v4/home.bin");
     assert_eq!(decode_config(old), Err(WireError::Version(4)));
     assert_eq!(WireError::Version(4).code(), "WIRE_VERSION");
+}
+
+// ── lib-world-objects Phase 3: the placed parts ride section VERSION 2 ──────────────────────────────
+
+/// SCENERY v2 round-trips: the assets + the placed entries (Decision 1's static rows) encode into a
+/// version-2 section and decode back equal, in track order (Decision 7's order). A placed-free
+/// config re-encodes as version 1, byte-identical (the committed tracks' form).
+#[test]
+fn scenery_section_v2_round_trips_the_assets_and_placed_entries() {
+    let cfg = EngineConfig {
+        polyline: "_p~iF~ps|U".to_owned(),
+        elevation: None,
+        fields: vec![],
+        fields_atlas: None,
+        lane_spans: vec![],
+        scenery: Some(SceneryConfig {
+            atlas: AtlasGrid { cols: 2, rows: 2, px_width: 64, px_height: 64 },
+            sprites: vec![],
+            objects: vec![],
+            assets: vec![wasm_engine::SceneryAsset { cell: 1, cell_span: [2, 1] }],
+            placed: vec![PlacedObject { asset: 0, rotation_origin: [0.5, 1.0] }],
+        }),
+        text: None,
+    };
+    let bytes = encode_config(&cfg).expect("the v2 scenery config encodes");
+    let back = decode_config(&bytes).expect("the v2 bytes decode");
+    assert_eq!(back.scenery.as_ref(), cfg.scenery.as_ref());
+
+    // A placed-free scenery config stays VERSION 1: the version byte sits right after the tag, and
+    // the SCENERY section is the last section in this blob (no TEXT).
+    let mut placed_free = cfg;
+    placed_free.scenery = Some(SceneryConfig {
+        atlas: AtlasGrid { cols: 2, rows: 2, px_width: 64, px_height: 64 },
+        sprites: vec![],
+        objects: vec![],
+        assets: vec![],
+        placed: vec![],
+    });
+    let v1_bytes = encode_config(&placed_free).expect("the v1 config encodes");
+    let v1_version = bytes_last_section_version(&v1_bytes);
+    let v2_version = bytes_last_section_version(&bytes);
+    assert_eq!(v1_version, Some(1), "a placed-free config stays version 1");
+    assert_eq!(v2_version, Some(2), "placed data rides a version-2 section");
+}
+
+/// TEXT v2 round-trips: the placed labels (Decision 2's static rows — text + colour) encode into a
+/// version-2 section and decode back equal, in track order.
+#[test]
+fn text_section_v2_round_trips_the_placed_labels() {
+    let cfg = EngineConfig {
+        polyline: "_p~iF~ps|U".to_owned(),
+        elevation: None,
+        fields: vec![],
+        fields_atlas: None,
+        lane_spans: vec![],
+        scenery: None,
+        text: Some(wasm_engine::TextConfig {
+            font: FontConfig {
+                scale_w: 256.0,
+                scale_h: 256.0,
+                line_height: 16.0,
+                base: 12.0,
+                glyphs: vec![GlyphRecord {
+                    id: 65,
+                    u0: 0.0,
+                    v0: 0.0,
+                    u1: 11.0 / 256.0,
+                    v1: 14.0 / 256.0,
+                    xoffset: -1.0,
+                    yoffset: -1.0,
+                    width: 11.0,
+                    height: 14.0,
+                    xadvance: 10.0,
+                }],
+            },
+            labels: vec![],
+            placed: vec![PlacedLabel {
+                color: [0.2, 0.4, 0.6],
+                text: "HELLO".to_string(),
+            }],
+        }),
+    };
+    let bytes = encode_config(&cfg).expect("the v2 text config encodes");
+    let back = decode_config(&bytes).expect("the v2 bytes decode");
+    assert_eq!(back.text.as_ref(), cfg.text.as_ref());
+}
+
+/// Walk a blob's section frames and return the LAST section's version byte — the sections ascend and
+/// SCENERY (4) / TEXT (5) are the last tags this engine reads, so the last frame is the one under test.
+fn bytes_last_section_version(bytes: &[u8]) -> Option<u8> {
+    let mut i = 1; // past WIRE_VERSION
+    let mut last = None;
+    while i + 2 < bytes.len() {
+        let version = bytes[i + 1];
+        // len: a uvarint (the fixtures' payloads are far below 128 bytes, so 1 byte)
+        let len = bytes[i + 2] as usize;
+        last = Some(version);
+        i += 3 + len;
+    }
+    last
 }

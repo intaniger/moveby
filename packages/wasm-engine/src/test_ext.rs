@@ -247,8 +247,9 @@ impl EngineTestExt for Engine {
     fn text_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
         let mut ranges = Vec::new();
+        let values = self.text_values().to_vec();
         if let Some(text) = &self.text {
-            text.emit(&self.core, &mut buf, &mut ranges);
+            text.emit(&self.core, &values, &mut buf, &mut ranges);
         }
         buf
     }

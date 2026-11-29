@@ -65,6 +65,7 @@ fn bad_text() -> TextConfig {
             glyphs: Vec::new(),
         },
         labels: Vec::new(),
+        placed: vec![],
     }
 }
 

@@ -171,6 +171,7 @@ fn decodes_full_config_to_expected_structs() {
                     shape: None,
                 },
             ],
+            placed: vec![],
         }),
     };
 

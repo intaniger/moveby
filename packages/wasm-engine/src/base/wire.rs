@@ -100,6 +100,16 @@ pub(crate) fn qo(buf: &mut Vec<u8>, v: f32) {
 pub(crate) fn write_f32(buf: &mut Vec<u8>, v: f32) {
     buf.extend_from_slice(&v.to_le_bytes());
 }
+/// The section layout version of a SCENERY/TEXT payload WITHOUT placed data
+/// (lib-world-objects Phase 3): the committed tracks' version. ONE home for both numbers — the
+/// frame's `write_section`/`read_sections` and the two owners' `section_version` helpers read them
+/// here, so a writer and a reader cannot drift.
+pub const SECTION_VERSION_V1: u8 = 1;
+/// The section layout version WITH the placed part appended (SCENERY: the asset table + the placed
+/// entries; TEXT: the placed labels) after the version-1 bytes. SCENERY and TEXT accept both
+/// versions; every other tag accepts `SECTION_VERSION_V1` only.
+pub const SECTION_VERSION_V2: u8 = 2;
+
 pub(crate) fn write_u16(buf: &mut Vec<u8>, v: u16) {
     buf.extend_from_slice(&v.to_le_bytes());
 }

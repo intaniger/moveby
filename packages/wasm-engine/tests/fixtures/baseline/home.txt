@@ -1,5 +1,5 @@
 # lib-baseline-gate golden for home.bin. Only a bless rewrites it (tests/baseline_test.rs).
-# recorded on: Darwin 25.6.0 arm64 · rustc 1.94.0 (4a4ef493e 2026-03-02)
+# recorded on: Darwin 25.6.0 arm64 · rustc 1.94.1 (e408947bf 2026-03-25)
 1.7778 0000 road=49:da251403ee2f78b4 field=40:5638fd680ea102ad fieldRanges=6:ba024298e247662c scenery=300:20036b25f9b1a51b text=0:88201fb960ff6465 camera=11:ff66279d745e5cd6 backdrop=2:0547ca416fe95f2f state=2:99e09f5b160b29f2 stores=4:53d9a2d0c0d1ad65
 1.7778 0001 road=49:ac158656f6ca6134 field=40:b6cfb0d857523045 fieldRanges=6:ba024298e247662c scenery=300:9ef5b7d85b6d72b2 text=0:88201fb960ff6465 camera=11:5d955b0806a38ef6 backdrop=2:8541e8a226045715 state=2:9c915325554d1145
 1.7778 0002 road=49:2c4153df23447464 field=40:b708c55bb2cca5ed fieldRanges=6:ba024298e247662c scenery=280:97e8beb7b64da348 text=0:88201fb960ff6465 camera=11:5ad22e4072f7d159 backdrop=2:a358721765a4ca7e state=2:00b7408d53f05c49

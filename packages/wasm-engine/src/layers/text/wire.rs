@@ -15,8 +15,10 @@ use crate::anim::wire::{
     write_prop_anim,
 };
 use crate::base::varint::{write_svarint, write_uvarint};
-use crate::base::wire::{qm, write_f32, write_str, Grain, Reader, WireError};
-use crate::layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig};
+use crate::base::wire::{
+    qm, write_f32, write_str, Grain, Reader, WireError, SECTION_VERSION_V2,
+};
+use crate::layers::text::schema::{FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TextConfig};
 
 /// A font's `scaleW`/`scaleH` is POT (power of two) iff px-derive's round-trip is provably byte-exact —
 /// dividing/multiplying by a power-of-two f32 is EXACT (no mantissa rounding), so `x/scale` then
@@ -150,6 +152,30 @@ fn write_road_label(buf: &mut Vec<u8>, label: &RoadLabel, prev_s: f32) {
     }
     if let Some(shape) = &label.shape {
         write_text_shape(buf, shape);
+    }
+}
+
+/// The section layout version a text config needs (lib-world-objects Phase 3): version 2 when
+/// placed labels are present, version 1 otherwise — a committed version-1 track re-encodes
+/// byte-identical. The reader accepts both for this tag.
+pub(crate) fn section_version(text: &TextConfig) -> u8 {
+    if text.placed.is_empty() {
+        crate::base::wire::SECTION_VERSION_V1
+    } else {
+        SECTION_VERSION_V2
+    }
+}
+
+/// The placed part (lib-world-objects, Decision 2): the placed labels in track order (the block's
+/// record order, Decision 7) — text, then the colour (the `write_road_label` colour bytes' twin).
+/// Written ONLY by a version-2 section (`section_version`).
+pub(crate) fn write_text_placed(buf: &mut Vec<u8>, text: &TextConfig) {
+    write_uvarint(buf, text.placed.len() as u32);
+    for placed in &text.placed {
+        for &c in &placed.color {
+            buf.push((c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        }
+        write_str(buf, &placed.text);
     }
 }
 
@@ -290,7 +316,7 @@ fn read_road_label(reader: &mut Reader, prev_s: f32) -> Result<RoadLabel, WireEr
     })
 }
 
-pub(crate) fn read_text(reader: &mut Reader) -> Result<TextConfig, WireError> {
+pub(crate) fn read_text(reader: &mut Reader, version: u8) -> Result<TextConfig, WireError> {
     let font = read_font(reader)?;
     let label_count = reader.uvarint()? as usize;
     let mut labels = Vec::new();
@@ -300,6 +326,24 @@ pub(crate) fn read_text(reader: &mut Reader) -> Result<TextConfig, WireError> {
         prev_s = label.s;
         labels.push(label);
     }
-    Ok(TextConfig { font, labels })
+    // lib-world-objects: the placed labels ride a version-2 section (text + colour, in track
+    // order); a version-1 section has none.
+    let placed = if version >= 2 {
+        let placed_count = reader.uvarint()? as usize;
+        let mut placed = Vec::new();
+        for _ in 0..placed_count {
+            let color = [
+                f32::from(reader.u8()?) / 255.0,
+                f32::from(reader.u8()?) / 255.0,
+                f32::from(reader.u8()?) / 255.0,
+            ];
+            let text = reader.string()?;
+            placed.push(PlacedLabel { color, text });
+        }
+        placed
+    } else {
+        Vec::new()
+    };
+    Ok(TextConfig { font, labels, placed })
 }
 

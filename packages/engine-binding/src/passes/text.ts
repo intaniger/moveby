@@ -222,13 +222,13 @@ export class TextPass {
     // global GL state and road/field/scenery each bind their OWN index buffer too.
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.textIndexBuffer);
 
-    // Per-label [start, count, r, g, b] tuples (all road-anchored, depth-tested). Only u_color changes per
+    // Per-label [start, count, r, g, b, a] tuples (all road-anchored, depth-tested). Only u_color changes per
     // label; the depth TEST stays enabled (set above, restored below).
     const ranges = this.engine.text_draw_ranges();
-    for (let i = 0; i + 4 < ranges.length; i += 5) {
+    for (let i = 0; i + 5 < ranges.length; i += 6) {
       const start = ranges[i]!;
       const count = ranges[i + 1]!;
-      gl.uniform3f(this.uColor, ranges[i + 2]!, ranges[i + 3]!, ranges[i + 4]!);
+      gl.uniform4f(this.uColor, ranges[i + 2]!, ranges[i + 3]!, ranges[i + 4]!, ranges[i + 5]!);
       const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
     }

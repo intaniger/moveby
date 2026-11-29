@@ -79,10 +79,10 @@ macro_rules! zero_copy_pass {
     };
     // The lib-world-objects variant: the pass reads its slice of the frame's ONE value block
     // (`Engine::values`, Decision 7 — the engine owns the block, each layer reads its slice at
-    // emit time). `$offset` is the slice's first index in the block — the camera's 2 slots for
-    // scenery, scenery's end for text — evaluated at refill time off `&self` (disjoint-field
-    // borrows: `values`/`$layer` are different fields).
-    (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, values $offset:expr, $emit:ident, $why:literal) => {
+    // emit time). `[$($before),*]` names the layers whose slices precede this one (scenery for
+    // text; none for scenery), so the offset is computed in the refill body — the ONE order:
+    // camera slots, then each named layer's slice.
+    (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, values_before [$($before:ident),*], $emit:ident, $why:literal) => {
         #[wasm_bindgen]
         impl Engine {
             pub fn $getter(&self) -> usize {
@@ -110,7 +110,9 @@ macro_rules! zero_copy_pass {
                 $(let mut $ranges = std::mem::take(&mut layer.$ranges);)*
                 buf.clear();
                 $($ranges.clear();)*
-                let values = &self.values[$offset..$offset + layer.value_len()];
+                let offset = crate::base::consts::VALUES_CAMERA_SLOTS
+                    $( + self.$before.as_ref().map_or(0, |l| l.value_len()) )*;
+                let values = &self.values[offset..offset + layer.value_len()];
                 layer.$emit(&self.core, values, &mut buf $(, &mut $ranges)*);
                 layer.$vbuf = buf;
                 $(layer.$ranges = $ranges;)*

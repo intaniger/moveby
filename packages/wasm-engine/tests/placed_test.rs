@@ -417,6 +417,7 @@ fn placed_object_draws_past_the_track_end() {
     );
 }
 
+
 /// Decision 4: road-frame and placed cards sort together, farthest first — the buffer's first quad
 /// is the one with the larger camera depth, whichever kind it is.
 #[test]

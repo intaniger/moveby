@@ -12,9 +12,10 @@ use crate::anim::wire::{
 use crate::base::atlas::AtlasGrid;
 use crate::base::varint::write_uvarint;
 use crate::base::wire::{
-    put_grain, qd, qm, qo, qs, write_f32, write_u16, Grain, Reader, WireError,
+    put_grain, qd, qm, qo, qs, write_f32, write_u16, Grain, Reader, WireError, SECTION_VERSION_V2,
 };
-use crate::layers::scenery::schema::{SceneryConfig, SceneryObject, Sprite};
+use crate::layers::scenery::schema::{PlacedObject, SceneryAsset, SceneryConfig, SceneryObject, Sprite};
+
 
 fn slot_grain(kind: PropKind) -> Grain {
     match kind {
@@ -49,6 +50,35 @@ pub(crate) fn write_scenery(buf: &mut Vec<u8>, scenery: &SceneryConfig) {
     for object in order {
         write_object(buf, object, prev_s);
         prev_s = object.s;
+    }
+}
+
+/// The section layout version a scenery config needs (lib-world-objects Phase 3): version 2 when
+/// the placed part is present (assets or placed entries), version 1 otherwise — so a committed
+/// version-1 track re-encodes byte-identical. The reader accepts both for this tag.
+pub(crate) fn section_version(scenery: &SceneryConfig) -> u8 {
+    if scenery.assets.is_empty() && scenery.placed.is_empty() {
+        crate::base::wire::SECTION_VERSION_V1
+    } else {
+        SECTION_VERSION_V2
+    }
+}
+
+/// The placed part (lib-world-objects, Decision 1): the asset table (the looks), then the placed
+/// entries in track order (the block's record order, Decision 7). Written ONLY by a version-2
+/// section (`section_version`).
+pub(crate) fn write_scenery_placed(buf: &mut Vec<u8>, scenery: &SceneryConfig) {
+    write_uvarint(buf, scenery.assets.len() as u32);
+    for asset in &scenery.assets {
+        write_u16(buf, asset.cell);
+        write_uvarint(buf, asset.cell_span[0]);
+        write_uvarint(buf, asset.cell_span[1]);
+    }
+    write_uvarint(buf, scenery.placed.len() as u32);
+    for placed in &scenery.placed {
+        write_u16(buf, placed.asset);
+        qo(buf, placed.rotation_origin[0]);
+        qo(buf, placed.rotation_origin[1]);
     }
 }
 
@@ -174,7 +204,10 @@ fn write_shape(buf: &mut Vec<u8>, shape: &SceneryShape) {
     }
 }
 
-pub(crate) fn read_scenery(reader: &mut Reader) -> Result<SceneryConfig, WireError> {
+pub(crate) fn read_scenery(
+    reader: &mut Reader,
+    version: u8,
+) -> Result<SceneryConfig, WireError> {
     let atlas = AtlasGrid {
         cols: reader.uvarint()?,
         rows: reader.uvarint()?,
@@ -208,10 +241,35 @@ pub(crate) fn read_scenery(reader: &mut Reader) -> Result<SceneryConfig, WireErr
         atlas,
         sprites,
         objects,
-        // lib-world-objects: the placed path's static data rides SCENERY section version 2
-        // (Phase 3); the version 1 reader cannot see it, so both start empty.
-        assets: Vec::new(),
-        placed: Vec::new(),
+        // lib-world-objects: the placed part rides a version-2 section (assets, then placed entries
+        // in track order); a version-1 section has none.
+        assets: if version >= 2 {
+            let asset_count = reader.uvarint()? as usize;
+            let mut assets = Vec::new();
+            for _ in 0..asset_count {
+                let cell = reader.u16()?;
+                let cell_span = [reader.uvarint()?, reader.uvarint()?];
+                assets.push(SceneryAsset { cell, cell_span });
+            }
+            assets
+        } else {
+            Vec::new()
+        },
+        placed: if version >= 2 {
+            let placed_count = reader.uvarint()? as usize;
+            let mut placed = Vec::new();
+            for _ in 0..placed_count {
+                let asset = reader.u16()?;
+                let rotation_origin = [reader.qo()?, reader.qo()?];
+                placed.push(PlacedObject {
+                    asset,
+                    rotation_origin,
+                });
+            }
+            placed
+        } else {
+            Vec::new()
+        },
     })
 }
 

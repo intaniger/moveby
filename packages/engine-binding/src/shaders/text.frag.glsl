@@ -1,7 +1,7 @@
 precision mediump float;
 
 uniform sampler2D u_atlas;   // the gl.ALPHA glyph atlas (1-channel coverage mask), mipmapped — JS-owned
-uniform vec3      u_color;   // per-label tint (atlas glyphs carry no colour; the .a IS the coverage)
+uniform vec4      u_color;   // per-label tint, .a = the label's alpha (lib-world-objects); the atlas's .a IS the coverage
 uniform float     u_scaleFar; // far edge of the depth window — the distance-fade reference
 
 varying float v_scale;       // CAMERA_DEPTH / cz — the ÷ divisor
@@ -17,6 +17,7 @@ void main() {
   float cov  = texture2D(u_atlas, uv).a;
   // Distance-fade: 0 far → 1 near. Retires the tiny unreadable far tail (where the 1px gutters would bleed).
   float fade = smoothstep(u_scaleFar, u_scaleFar * 3.0, v_scale);
-  // Straight-alpha OVER, tinted by the per-label uniform — branchless, no discard, no median3.
-  gl_FragColor = vec4(u_color, cov * fade);
+  // Straight-alpha OVER, tinted by the per-label uniform (its .a = the placed label's alpha; road
+  // labels pass 1.0) — branchless, no discard, no median3.
+  gl_FragColor = vec4(u_color.rgb, u_color.a * cov * fade);
 }

@@ -78,7 +78,7 @@ zero_copy_pass!(
     vbuf,
     [],
     max_floats,
-    values crate::base::consts::VALUES_CAMERA_SLOTS,
+    values_before [],
     emit,
     "SceneryLayer::new sized the store for every declared object (road-frame and placed), and the cull only DROPS objects"
 );
@@ -101,8 +101,9 @@ zero_copy_pass!(
     vbuf,
     [ranges],
     max_floats,
+    values_before [scenery],
     emit,
-    "TextLayer::new sized the store for every declared label's glyph quads; the per-frame cull only DROPS labels/glyphs"
+    "TextLayer::new sized the store for every declared label's glyph quads (road-frame and placed); the per-frame cull only DROPS labels/glyphs"
 );
 
 #[wasm_bindgen]
@@ -360,8 +361,13 @@ impl Engine {
             .map_or_else(Vec::new, FieldLayer::atlas_draw_ranges)
     }
 
-    /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b]`
-    /// 5-tuple per emitted label (road-anchored, depth-tested; `r,g,b` = the label's `u_color`). The renderer
+    /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b, a]`
+    /// 6-tuple per emitted label (road-anchored, depth-tested; `r,g,b,a` = the label's `u_color` —
+    /// road labels carry a = 1.0, a placed label's `alpha` arrives in its record, lib-world-objects
+    /// Decision 2). The renderer sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
+    /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
+    /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
+    /// `update → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
     /// sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
     /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
     /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
@@ -471,6 +477,20 @@ impl Engine {
             Some(layer) => {
                 let len = layer.value_len();
                 &self.values[VALUES_CAMERA_SLOTS..VALUES_CAMERA_SLOTS + len]
+            }
+        }
+    }
+
+    /// The text layer's slice — the `scenery_values` twin; it starts AFTER scenery's slice. Empty
+    /// when the layer is absent (or it declares no placed labels — then the slice is 0 long).
+    pub(crate) fn text_values(&self) -> &[f32] {
+        match &self.text {
+            None => &[],
+            Some(layer) => {
+                let start = VALUES_CAMERA_SLOTS
+                    + self.scenery.as_ref().map_or(0, SceneryLayer::value_len);
+                let len = layer.value_len();
+                &self.values[start..start + len]
             }
         }
     }
