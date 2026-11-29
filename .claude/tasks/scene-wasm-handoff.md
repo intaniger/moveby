@@ -71,11 +71,15 @@ cost claim comes from the spike's protocol, not from this RFC.
 3. **`createScene<SceneState>(canvas, track, layers)`** and **`scene.draw(state: SceneState)`**. The type
    comes from `track.d.ts`. Each frame the library reads each STATE field by name. A field that is missing
    or is not a finite number gives `STATE_FIELD`. A value from `scene.wasm` that is not finite, or a size below
-   0, gives `SCENE_VALUE` (decision 36; the check is in `lib-world-objects`). Keys that the schema does not name are ignored: the
+   0, a `scale` below 0, an `alpha` outside 0 to 1, or a block of the wrong length gives `SCENE_VALUE`
+   (decision 36, as Q29 (b) answers it; the check is `lib-world-objects`'s pure function, and the entry
+   calls it). Keys that the schema does not name are ignored: the
    TypeScript type already rejects them in page code, and a runtime check would allocate each frame.
 4. **The hand-off is F1 = (2)** (decision 42). `scene.wasm` exports `fill(<state fields>)`. It calls each
    lowered function and writes the results, in the track's order, into its own memory. The library then
-   copies that block into the engine's value store with one `TypedArray.set`. ride's WebAssembly backend
+   hands the block to the engine with one call, which checks its length, copies it, and checks the
+   values (Q27 (b), Q28 (a); decision 42's "one `TypedArray.set`" narrows to this call — the same one
+   copy, now inside the engine's boundary). ride's WebAssembly backend
    emits `fill` beside the per-function exports (decision 57).
 5. **The library keeps no reference to the record.** It copies the numbers it needs, then returns.
 6. **A track with no STATE section** keeps the Stage A form, `scene.draw()`, with the host moving the
