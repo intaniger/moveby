@@ -38,8 +38,9 @@ export const TEXT_FRAME = new Float32Array([
   -0.8, 0.8, 1, 0, 1, -0.6, 0.8, 1, 0.3, 1, -0.6, 0.9, 1, 0.3, 0, -0.8, 0.9, 1, 0, 0,
 ])
 export const TEXT_MAX_BYTES = 2400 // arbitrary text store size; pinned via the text bufferData round-trip.
-// [start, count, r, g, b] per label (road-only): label 0 (white, verts 0..4), label 1 (red, verts 4..8).
-export const TEXT_RANGES = new Float32Array([0, 4, 1, 1, 1, 4, 4, 1, 0, 0])
+// [start, count, r, g, b, a] per label (v2, lib-world-objects): label 0 (white, a=1, verts 0..4),
+// label 1 (red, a=0.5, verts 4..8).
+export const TEXT_RANGES = new Float32Array([0, 4, 1, 1, 1, 1, 4, 4, 1, 0, 0, 0.5])
 // quad-index-buffer Phase 6/8: the Uint16 index cap is 65535/4 = 16383 quads (floor). A byte count ONE
 // quad over the cap (16384 quads × 80 B/quad = 1,310,720) must throw at construction; the cap itself
 // (16383 quads × 80 B = 1,310,640) must not.

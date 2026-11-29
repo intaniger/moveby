@@ -50,8 +50,7 @@ function makeSpyGl(canvas: unknown) {
   const disableCalls: unknown[] = []
   const depthMaskCalls: boolean[] = []
   const blendFuncCalls: Array<[unknown, unknown]> = []
-  const uniform3fCalls: Array<[number, number, number]> = [] // per-label u_color (text pass)
-  const uniform4fCalls: Array<[number, number, number, number]> = [] // u_cellRect (field atlas-cell pass)
+  const uniform4fCalls: Array<[number, number, number, number]> = [] // per-label u_color (text pass, v2 vec4) + u_cellRect (field atlas-cell pass)
   const createTextureCalls: unknown[] = [] // one per createTexture — pins the scenery/field atlas texture count
   const generateMipmapCalls: unknown[] = [] // mips ⇒ a field REPEAT tile; atlas-cell ground is no-mips
   const ops: string[] = [] // ordered clear/texture/draw timeline — pins "scenery drawn LAST" (after the sky)
@@ -83,10 +82,10 @@ function makeSpyGl(canvas: unknown) {
     depthMask: (flag: boolean) => depthMaskCalls.push(flag), // the load-bearing scenery state-restore
     blendFunc: (sf: unknown, df: unknown) => blendFuncCalls.push([sf, df]),
     depthFunc: () => {}, useProgram: () => {}, uniform1f: () => {}, uniform1i: () => {},
-    uniform3f: (_l: unknown, r: number, g: number, b: number) => uniform3fCalls.push([r, g, b]),
+    uniform3f: () => {}, // no pass calls it since the text pass's u_color went vec4 (v2) — kept as the method's no-op
     // project-in-shader (scenery slice): the per-frame camera uniforms (u_camPos/u_camForward) use
-    // uniform3fv (a Float32Array), NOT uniform3f — deliberately, so they land in a SEPARATE GL call from
-    // uniform3f and never pollute uniform3fCalls (scoped to per-label u_color in the text-pass tests below).
+    // uniform3fv (a Float32Array), NOT uniform4f — deliberately, so they land in a SEPARATE GL call
+    // and never pollute uniform4fCalls (per-label u_color in the text-pass test, u_cellRect in the field ones).
     uniform3fv: () => {},
     uniform4f: (_l: unknown, a: number, b: number, c: number, d: number) =>
       uniform4fCalls.push([a, b, c, d]),
@@ -120,7 +119,7 @@ function makeSpyGl(canvas: unknown) {
   }
   return {
     gl, bufferDataCalls, bufferSubDataCalls, drawElementsCalls, bindBufferCalls, bindTextureCalls,
-    enableCalls, disableCalls, depthMaskCalls, blendFuncCalls, uniform3fCalls, ops,
+    enableCalls, disableCalls, depthMaskCalls, blendFuncCalls, ops,
     uniform4fCalls, createTextureCalls, generateMipmapCalls,
   }
 }
@@ -449,7 +448,7 @@ describe('Text pass (engine-text.v1, text.ts)', () => {
     spies.drawElementsCalls.length = 0
     spies.depthMaskCalls.length = 0
     spies.disableCalls.length = 0
-    spies.uniform3fCalls.length = 0
+    spies.uniform4fCalls.length = 0
     spies.bufferSubDataCalls.length = 0
     scene.draw()
 
@@ -470,10 +469,11 @@ describe('Text pass (engine-text.v1, text.ts)', () => {
       [12, 6],
     ])
 
-    // (5) Per-label u_color: white (label 0) then red (label 1).
-    expect(spies.uniform3fCalls).toEqual([
-      [1, 1, 1],
-      [1, 0, 0],
+    // (5) Per-label u_color, a vec4 since v2 (lib-world-objects): white a=1 (label 0) then red a=0.5
+    // (label 1) — the alpha rides the ranges 6-tuple, so it lands here, not in a vertex float.
+    expect(spies.uniform4fCalls).toEqual([
+      [1, 1, 1, 1],
+      [1, 0, 0, 0.5],
     ])
 
     // (6) Blends with depthMask(false), and RESTORES depthMask(true) LAST — load-bearing (the write-mask
