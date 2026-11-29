@@ -129,6 +129,8 @@ fn one_object_scenery(s: f32, lateral: f32, scale: f32) -> SceneryConfig {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     }
 }
 
@@ -611,6 +613,8 @@ fn cards_emit_back_to_front_by_view_depth() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -797,6 +801,8 @@ fn rotation_90_aligns_the_card_axis_with_the_tangent() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0; // s=380 is visible + in front here (the cz-sort test's bend geometry)
@@ -903,6 +909,8 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
@@ -963,6 +971,8 @@ fn rotation_origin_default_is_byte_identical() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
@@ -1044,6 +1054,8 @@ fn origin_with_zero_rotation_is_byte_identical() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut a = Engine::demo_with_scenery(make([0.5, 0.0])).expect("a valid config must build");
     a.core.position = 249.0;
@@ -1090,6 +1102,8 @@ fn roll_about_center_holds_the_geometric_center_fixed() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -1231,6 +1245,8 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
@@ -1332,6 +1348,8 @@ fn valid_scenery() -> SceneryConfig {
                 shape: None,
             }, // overhead
         ],
+        assets: vec![],
+        placed: vec![],
     }
 }
 
@@ -2036,6 +2054,8 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut e = Engine::demo_with_scenery(scenery).expect("a valid two-object scenery must build");
     e.set_velocity(0.0);
@@ -2294,6 +2314,8 @@ fn two_objects_join_to_their_own_sprite_size_and_uv_cell() {
                 shape: None,
             }, // far
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -2387,6 +2409,8 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
@@ -2739,6 +2763,8 @@ fn validate_scenery_accepts_a_fitting_cellspan_block() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     assert!(
         validate_scenery(scenery, 5000.0).is_ok(),

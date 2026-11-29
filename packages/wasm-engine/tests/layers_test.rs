@@ -56,6 +56,8 @@ fn with_layers(mask: u8) -> EngineConfig {
             atlas: grid,
             sprites: Vec::new(),
             objects: Vec::new(),
+            assets: vec![],
+            placed: vec![],
         });
     }
     if mask & 0b1000 != 0 {

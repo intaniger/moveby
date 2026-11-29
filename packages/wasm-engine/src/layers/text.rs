@@ -169,6 +169,21 @@ impl TextLayer {
         self.ranges.clone()
     }
 
+    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7): 6 per
+    /// placed label (`x, y, z, yaw, height, alpha`). Phase 3 (TEXT section v2 + `PlacedLabel`) adds
+    /// the placed-label table; until it lands this layer declares none, so the slice is empty.
+    pub(crate) fn value_len(&self) -> usize {
+        0
+    }
+
+    /// Validate this layer's slice of a would-be value block (lib-world-objects, Decision 8 —
+    /// decisions 36 + 60: values finite, `height` ≥ 0, `alpha` in 0..=1). Phase 3 fills the
+    /// placed-label table; the empty slice always passes.
+    pub(crate) fn check_values(&self, values: &[f32], _base: usize) -> Result<(), usize> {
+        debug_assert_eq!(values.len(), self.value_len());
+        Ok(())
+    }
+
     /// Emit this frame's glyph billboards (engine-text.v1, 1.1.0 road-only). ONE draw group: ROAD-anchored
     /// (the scenery frame `R = N(s)`, no flip), blended + depth-TESTED, cz-sorted back-to-front. Layout ran
     /// at construction (`new`); here we resolve the §8 distance springs, place + project + emit. A label

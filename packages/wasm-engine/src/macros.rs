@@ -77,6 +77,46 @@ macro_rules! zero_copy_pass {
             }
         }
     };
+    // The lib-world-objects variant: the pass reads its slice of the frame's ONE value block
+    // (`Engine::values`, Decision 7 — the engine owns the block, each layer reads its slice at
+    // emit time). `$offset` is the slice's first index in the block — the camera's 2 slots for
+    // scenery, scenery's end for text — evaluated at refill time off `&self` (disjoint-field
+    // borrows: `values`/`$layer` are different fields).
+    (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, values $offset:expr, $emit:ident, $why:literal) => {
+        #[wasm_bindgen]
+        impl Engine {
+            pub fn $getter(&self) -> usize {
+                self.$layer.as_ref().map_or(0, |layer| layer.$max * 4)
+            }
+            pub fn $fill(&mut self) -> js_sys::Float32Array {
+                self.$refill();
+                let Some(layer) = &self.$layer else {
+                    return unsafe { js_sys::Float32Array::view(&[]) }; // an absent layer draws nothing
+                };
+                debug_assert!(
+                    layer.$vbuf.len() <= layer.$max,
+                    "zero-copy emit exceeded its store ({} > {}): {}",
+                    layer.$vbuf.len(),
+                    layer.$max,
+                    $why
+                );
+                unsafe { js_sys::Float32Array::view(&layer.$vbuf) }
+            }
+            pub(crate) fn $refill(&mut self) {
+                let Some(layer) = &mut self.$layer else {
+                    return;
+                };
+                let mut buf = std::mem::take(&mut layer.$vbuf);
+                $(let mut $ranges = std::mem::take(&mut layer.$ranges);)*
+                buf.clear();
+                $($ranges.clear();)*
+                let values = &self.values[$offset..$offset + layer.value_len()];
+                layer.$emit(&self.core, values, &mut buf $(, &mut $ranges)*);
+                layer.$vbuf = buf;
+                $(layer.$ranges = $ranges;)*
+            }
+        }
+    };
 }
 pub(crate) use zero_copy_pass;
 

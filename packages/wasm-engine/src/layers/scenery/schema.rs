@@ -71,14 +71,48 @@ pub struct SceneryObject {
     pub shape: Option<SceneryShape>,
 }
 
+/// One LOOK a placed object binds to (lib-world-objects, Decision 1): the atlas cell and block
+/// span an asset gives its objects, WITHOUT a size — a placed object's size is per-frame values
+/// (`width`, `height` in the value block), so unlike `Sprite` there is no `world_size` here.
+/// `pub` fields: the `tests/` idiom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneryAsset {
+    /// grid index of the block's TOP-LEFT cell — identity AND (via the grid) the UV rect.
+    pub cell: u16,
+    /// `[span_cols, span_rows]` — the block this asset covers (the `Sprite::cell_span` twin;
+    /// O12: the block must fit the grid).
+    pub cell_span: [u32; 2],
+}
+
+/// One PLACED object's static row (lib-world-objects, Decision 1): which asset it binds to, and
+/// the pivot its rotation turns about. Everything else — `x, y, z, yaw, pitch, roll, scale` —
+/// arrives PER FRAME in the value block (7 `f32` per record, Decision 7), so there is no `s`, no
+/// lateral, no animation: the scene owns the values, the engine only culls, sorts and draws.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedObject {
+    /// index into `SceneryConfig::assets` — the join key (the `SceneryObject::sprite` → `Sprite`
+    /// twin; O13: the asset must be declared).
+    pub asset: u16,
+    /// the pivot the 3-axis rotation turns about, in the card's own plane — the
+    /// `SceneryObject::rotation_origin` twin, same CSS convention and the same O11 bound
+    /// (finite, `[0,1]×[0,1]`; the pivot must lie ON the card).
+    pub rotation_origin: [f32; 2],
+}
+
 /// The `scenery` construction-config member (engine-scenery-objects.v1 §4): the one grid atlas, the
 /// per-used-index world sizes, and the flat JS-authored object list. Validated + s-sorted at construction
-/// (`validate_scenery`).
+/// (`validate_scenery`). `lib-world-objects` adds the placed path beside it: `assets` (the looks) and
+/// `placed` (the static rows) — Decision 1; `resume-on-moveby` deletes the road-frame part later.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneryConfig {
     pub atlas: AtlasGrid,
     pub sprites: Vec<Sprite>,
     pub objects: Vec<SceneryObject>,
+    /// The placed path's asset table (Decision 1). Empty ⇒ no placed entry can be declared (O13).
+    pub assets: Vec<SceneryAsset>,
+    /// The placed entries in track order (Decision 1) — the order the value block's records follow
+    /// (Decision 7: the engine's slices follow the track's order).
+    pub placed: Vec<PlacedObject>,
 }
 
 /// Why a `scenery` config was rejected (O1–O11, engine-scenery-objects.v1 §5; O7 reuses O2's code). A pure
@@ -109,6 +143,10 @@ pub enum SceneryError {
             // (the pivot must lie ON the card). Unlike O5/O6 this is NOT a convenience range — the bound is
             // load-bearing: an off-foot pivot translates the card off its foot-keyed cz sort/cull anchor, and
             // [0,1]×[0,1] keeps that translation ≤ card-size (the residual a yawed card already lives with).
+    Asset,  // O12 (lib-world-objects): a SceneryAsset — its cell out of the grid, or its block not
+            // fitting (the O2/O7 twins, on the asset's own table).
+    Placed, // O13 (lib-world-objects): a PlacedObject — its asset not declared (the join key, the
+            // O3 twin), or its rotation origin off the card (the O11 twin, finite + [0,1]×[0,1]).
 }
 
 impl SceneryError {
@@ -124,6 +162,8 @@ impl SceneryError {
             SceneryError::Osc => "SCENERY_OSC",
             SceneryError::Shape => "SCENERY_SHAPE",
             SceneryError::Origin => "SCENERY_ORIGIN",
+            SceneryError::Asset => "SCENERY_ASSET",
+            SceneryError::Placed => "SCENERY_PLACED",
         }
     }
 }
@@ -254,8 +294,41 @@ pub fn validate_scenery(
             return Err(SceneryError::Origin);
         }
     }
+    // O12 (lib-world-objects) — each ASSET: its cell in the grid and its block fitting, the O2/O7
+    // twins on the asset's own table (every placed entry's `asset` index joins here, so a bad asset
+    // would poison every card that binds it). The sums are in u64 like O7, so a hostile huge span
+    // fails loud instead of overflowing u32.
+    for asset in &scenery.assets {
+        let col0 = u32::from(asset.cell) % atlas.cols;
+        let row0 = u32::from(asset.cell) / atlas.cols;
+        let [span_cols, span_rows] = asset.cell_span;
+        let bad_block = span_cols < 1
+            || span_rows < 1
+            || u64::from(col0) + u64::from(span_cols) > u64::from(atlas.cols)
+            || u64::from(row0) + u64::from(span_rows) > u64::from(atlas.rows);
+        if u32::from(asset.cell) >= cell_count || bad_block {
+            return Err(SceneryError::Asset);
+        }
+    }
+    // O13 (lib-world-objects) — each PLACED entry: its asset declared (the join key, the O3 twin),
+    // and its pivot on the card (the O11 twin — finite, [0,1]×[0,1]; the bound is load-bearing the
+    // same way: an off-foot pivot translates the card off its cz sort/cull anchor).
+    for placed in &scenery.placed {
+        if placed.asset as usize >= scenery.assets.len() {
+            return Err(SceneryError::Placed);
+        }
+        let [origin_x, origin_y] = placed.rotation_origin;
+        if !origin_x.is_finite()
+            || !origin_y.is_finite()
+            || !(0.0..=1.0).contains(&origin_x)
+            || !(0.0..=1.0).contains(&origin_y)
+        {
+            return Err(SceneryError::Placed);
+        }
+    }
     // Sort by s — the per-frame window is then a binary-search slice (the road/field idiom). total_cmp
-    // is a total order on f32 (NaN already rejected by O4), so the sort is deterministic.
+    // is a total order on f32 (NaN already rejected by O4), so the sort is deterministic. The PLACED
+    // entries keep track order: they have no `s`, and their block records follow this order (Decision 7).
     scenery.objects.sort_by(|x, y| x.s.total_cmp(&y.s));
     Ok(scenery)
 }

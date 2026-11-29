@@ -79,6 +79,8 @@ fn wrap(objects: Vec<SceneryObject>) -> EngineConfig {
                 },
             ],
             objects,
+            assets: vec![],
+            placed: vec![],
         }),
         text: None,
     }
@@ -395,6 +397,8 @@ fn byte_exact_fixture() {
                 cell_span: [1, 1],
             }],
             objects: vec![base_object(1.0)],
+            assets: vec![],
+            placed: vec![],
         }),
         text: None,
     };
@@ -1149,6 +1153,8 @@ fn valid_track_config() -> EngineConfig {
                 cell_span: [1, 1],
             }],
             objects: vec![base_object(20.0), animated],
+            assets: vec![],
+            placed: vec![],
         }),
         text: None,
     }

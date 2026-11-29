@@ -4,6 +4,12 @@
 /// Arc-length step between consecutive TrackPoints (m) — also the per-frame road tessellation density.
 pub const SEGMENT_LENGTH: f32 = 0.5;
 
+/// The frame's value block's leading camera-offset slots (lib-world-objects, Decision 7): 2 `f32`
+/// (`x`, `y` — the route-relative offsets of `lib-route-camera`, decisions 25–27) ahead of each
+/// layer's slice. ONE home for the number: the engine's slicing (`install_layers`, the refill macro,
+/// `check_value_block`) and `scene-grammar`'s lowering all read it.
+pub const VALUES_CAMERA_SLOTS: usize = 2;
+
 /// Curvature κ below which a segment is treated as straight (avoids `integrate_arc`'s 1/k blow-up near
 /// k = 0). Shared by `integrate_arc` and the importer (`xz_to_segments`) so the two can't diverge.
 pub const STRAIGHT_CURVATURE_EPSILON: f32 = 1e-6;

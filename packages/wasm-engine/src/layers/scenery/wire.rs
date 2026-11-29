@@ -208,6 +208,10 @@ pub(crate) fn read_scenery(reader: &mut Reader) -> Result<SceneryConfig, WireErr
         atlas,
         sprites,
         objects,
+        // lib-world-objects: the placed path's static data rides SCENERY section version 2
+        // (Phase 3); the version 1 reader cannot see it, so both start empty.
+        assets: Vec::new(),
+        placed: Vec::new(),
     })
 }
 

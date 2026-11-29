@@ -7,7 +7,7 @@
 //! test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
-use crate::base::consts::SEGMENT_LENGTH;
+use crate::base::consts::{SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
 use crate::base::atlas::AtlasGrid;
 use crate::layers::field::schema::{
     FieldSpan, resolve_and_validate_fields, validate_field_atlas_cells,
@@ -51,6 +51,13 @@ pub struct Engine {
     /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
     #[wasm_bindgen(skip)]
     pub text: Option<TextLayer>,
+    /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
+    /// 2·A][placed object records 7·O][label records 6·L]`, in the track's order. Sized ONCE by
+    /// `install_layers` from the declared layers (a copy never allocates), written all-or-nothing by
+    /// `set_value_block` (the Rust-only entry; the JS entry is `scene-wasm-handoff`'s), read by each
+    /// layer's emit through its slice. `#[wasm_bindgen(skip)]`: off the JS surface.
+    #[wasm_bindgen(skip)]
+    pub values: Vec<f32>,
 }
 
 zero_copy_pass!(
@@ -71,8 +78,9 @@ zero_copy_pass!(
     vbuf,
     [],
     max_floats,
+    values crate::base::consts::VALUES_CAMERA_SLOTS,
     emit,
-    "SceneryLayer::new sized the store for every declared object, and the cull only DROPS objects"
+    "SceneryLayer::new sized the store for every declared object (road-frame and placed), and the cull only DROPS objects"
 );
 zero_copy_pass!(
     optional field,
@@ -115,6 +123,7 @@ impl Engine {
             field,
             scenery: None, // set by the caller: this layer is validated against the core before it exists here
             text: None,    // set by the caller, like the scenery
+            values: Vec::new(), // sized by `install_layers` when the layers are set
         }
     }
 
@@ -431,9 +440,81 @@ impl Engine {
             .map_err(|e| JsError::new(e.code()))?;
         let mut engine = Engine::from_core(core, field_spans, fields_atlas); // the road and the field
         engine.road.declares_lanes = !lane_spans.is_empty();
-        engine.scenery = scenery;
-        engine.text = text;
+        engine.install_layers(scenery, text);
         Ok(engine)
+    }
+
+    /// Set the scenery and text layers and size the frame's value block (lib-world-objects,
+    /// Decision 7) — the SINGLE site for the `layers ↔ values` invariant: the block is sized ONCE
+    /// from the declared layers (2 camera slots + each layer's slice), so a copy never allocates
+    /// (rule 2 of `07-one-frame.md`). Every construction path lands here.
+    pub(crate) fn install_layers(&mut self, scenery: Option<SceneryLayer>, text: Option<TextLayer>) {
+        let mut len = VALUES_CAMERA_SLOTS;
+        if let Some(layer) = &scenery {
+            len += layer.value_len();
+        }
+        if let Some(layer) = &text {
+            len += layer.value_len();
+        }
+        self.values = vec![0.0; len];
+        self.scenery = scenery;
+        self.text = text;
+    }
+
+    /// The scenery layer's slice of the frame's value block — what `SceneryLayer::emit` reads.
+    /// Private plumbing for the refill macro and `test_ext`; the offsets' only other home is
+    /// `install_layers` (Decision 7: one order — camera, scenery, text). Empty when the layer is
+    /// absent (an absent layer emits nothing and reads nothing).
+    pub(crate) fn scenery_values(&self) -> &[f32] {
+        match &self.scenery {
+            None => &[],
+            Some(layer) => {
+                let len = layer.value_len();
+                &self.values[VALUES_CAMERA_SLOTS..VALUES_CAMERA_SLOTS + len]
+            }
+        }
+    }
+
+    /// The frame's value block's expected length (lib-world-objects, Decision 7): 2 camera slots +
+    /// each declared layer's slice.
+    pub fn value_block_len(&self) -> usize {
+        self.values.len()
+    }
+
+    /// The Rust-only entry to the frame's value block (lib-world-objects, Decision 6/8; the JS entry
+    /// is `scene-wasm-handoff`'s). ALL-OR-NOTHING: a wrong length or any bad value writes nothing, so
+    /// a rejected frame leaves the previous frame's block untouched — the next draw never mixes two
+    /// frames' values. Returns `SCENE_VALUE`'s index: the first bad value's index in the block, or —
+    /// for a wrong length — the EXPECTED length (there is no offending value; the fault is the size).
+    pub fn set_value_block(&mut self, values: &[f32]) -> Result<(), usize> {
+        if values.len() != self.values.len() {
+            return Err(self.values.len());
+        }
+        self.check_value_block(values)?;
+        self.values.copy_from_slice(values);
+        Ok(())
+    }
+
+    /// Validate a would-be block against this track's layout (lib-world-objects, Decision 8):
+    /// the camera offsets finite (their consumer is `lib-route-camera`; the rule is decision 36's —
+    /// a scene value must be finite), then each declared layer's slice. Returns the first bad
+    /// value's index in the block. Pure — reads nothing but the input and the layer configs.
+    pub(crate) fn check_value_block(&self, values: &[f32]) -> Result<(), usize> {
+        debug_assert_eq!(values.len(), self.values.len());
+        for (i, value) in values.iter().take(VALUES_CAMERA_SLOTS).enumerate() {
+            if !value.is_finite() {
+                return Err(i);
+            }
+        }
+        let mut base = VALUES_CAMERA_SLOTS;
+        if let Some(layer) = &self.scenery {
+            layer.check_values(&values[base..base + layer.value_len()], base)?;
+            base += layer.value_len();
+        }
+        if let Some(layer) = &self.text {
+            layer.check_values(&values[base..base + layer.value_len()], base)?;
+        }
+        Ok(())
     }
 
     /// Look up the interpolated TrackPoint at arc-length `s`. In a plain (non-`wasm_bindgen`)

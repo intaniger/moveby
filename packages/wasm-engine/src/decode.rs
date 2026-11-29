@@ -553,6 +553,10 @@ impl SceneryConfig {
             atlas: AtlasGrid::decode(&req_object(v, "atlas")?)?,
             sprites: decode_each(&opt_array(v, "sprites")?, Sprite::decode)?,
             objects: decode_each(&opt_array(v, "objects")?, SceneryObject::decode)?,
+            // lib-world-objects: the placed path's static data arrives via the track's SCENERY
+            // section v2 (`config_wire`), not the studio JS-object path — empty here.
+            assets: Vec::new(),
+            placed: Vec::new(),
         })
     }
 }

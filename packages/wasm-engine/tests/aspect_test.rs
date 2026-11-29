@@ -96,6 +96,8 @@ fn one_card(s: f32, lateral: f32) -> SceneryConfig {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     }
 }
 

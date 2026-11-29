@@ -97,11 +97,34 @@ impl PropTriggers {
     }
 }
 
-/// One scenery card's per-frame sort-order entry (`SceneryLayer::emit`'s `order`): the cz sort/cull key,
-/// the object's absolute index, the object itself, its resolved `TrackPoint`, its shared `t` value (if
-/// any), and its resolved `lateral` — the last three carried forward so the build pass below never
-/// re-resolves what the sort pass already computed (both are pure, so a second call would be redundant).
-type SceneryOrderEntry<'a> = (f32, usize, &'a SceneryObject, TrackPoint, Option<f32>, f32);
+/// One scenery card's per-frame sort-order entry (`SceneryLayer::emit`'s `order`). Road-frame cards
+/// carry what the build pass re-derives — the object, its resolved `TrackPoint`, its shared `t` and
+/// its resolved `lateral` (carried forward so the build pass never re-resolves what the sort pass
+/// computed; both are pure, so a second call would be redundant). Placed cards carry their RESOLVED
+/// pose — every value arrived in the block, so there is no per-card resolve step (lib-world-objects
+/// Decision 1).
+enum SceneryOrderEntry<'a> {
+    /// (cz, absolute index, object, resolved sample, shared `t`, resolved lateral)
+    Road(f32, usize, &'a SceneryObject, TrackPoint, Option<f32>, f32),
+    /// A placed card: cz + the resolved pose + the foot point from the record.
+    Placed {
+        cz: f32,
+        pose: CardPose,
+        foot: Vec3,
+    },
+}
+
+impl SceneryOrderEntry<'_> {
+    /// The back-to-front sort key: `cz = (foot − eye)·forward` — the buffer's OWN depth metric
+    /// (`forward.y = 0` ⇒ height-independent), not Euclidean distance, which disagrees at large
+    /// lateral offset on a bend (contract guar. 6).
+    fn cz(&self) -> f32 {
+        match self {
+            SceneryOrderEntry::Road(cz, ..) => *cz,
+            SceneryOrderEntry::Placed { cz, .. } => *cz,
+        }
+    }
+}
 
 impl SceneryLayer {
     /// Validate (O1–O11) and s-sort the config against the route, then size every per-object store — the
@@ -276,29 +299,124 @@ impl SceneryLayer {
         }
     }
 
-    /// Emit this frame's textured billboards. Reads the validated, s-sorted `config.objects`, culls them
-    /// to the visible window (a binary-search slice — the road/field idiom), builds each card on the road
-    /// frame (`base = C(s) + N(s)·lateral`, `base.y = sample(s).center.y + elevation`, size = `worldSize ·
-    /// scale`), with its horizontal axis YAWED about world-up by `rotationDeg` (h = right·cos α + tangent·sin
-    /// α; α=0 ⇒ down-road facing, the byte-identical baseline), and emits the 4 WORLD-SPACE corners — the
-    /// vertex shader does the `dot(q, forward)` projection (project-in-shader; `Camera::project`'s exact
-    /// math, mirrored line-for-line in scenery.vert.glsl), carrying RAW (unscaled) u/v that the shader
-    /// multiplies by its own `scale` (the fragment divides back, the ÷scale idiom).
+    /// Emit this frame's textured billboards. TWO card kinds go into ONE back-to-front order:
     ///
-    /// Cards draw BACK-TO-FRONT (far→near) so the alpha blend (depthMask off) composites correctly. The
-    /// sort key is `cz = (base − eye)·forward` — the buffer's OWN depth metric (`forward.y = 0` ⇒
+    /// **Road-frame cards** (lib-core-and-layers, byte-identical) — read the validated, s-sorted
+    /// `config.objects`, cull them to the visible window (a binary-search slice — the road/field
+    /// idiom), build each card on the road frame (`base = C(s) + N(s)·lateral`, `base.y =
+    /// sample(s).center.y + elevation`, size = `worldSize · scale`), with its horizontal axis YAWED
+    /// about world-up by `rotationDeg` (α=0 ⇒ down-road facing, the byte-identical baseline).
+    ///
+    /// **Placed cards** (lib-world-objects, Decision 1) — a LINEAR pass over `config.placed` (the
+    /// tracks are small: `track.bin` holds 193, Decision 5), camera depth only. No `s` window and no
+    /// "past" cull: a placed object has no `s`, so this pass runs even when the road part found no
+    /// window (Q30 (a): a sign past the track's end still draws). Its size is the asset's per-frame
+    /// `width`/`height` times the record's `scale`; its basis is `Basis::WORLD` and its yaw arrives
+    /// CLOCKWISE (decision 34), negated once for the rotation code's sign (ST1).
+    ///
+    /// Both kinds emit the 4 WORLD-SPACE corners — the vertex shader does the `dot(q, forward)`
+    /// projection (project-in-shader; `Camera::project`'s exact math, mirrored line-for-line in
+    /// scenery.vert.glsl), carrying RAW (unscaled) u/v that the shader multiplies by its own `scale`
+    /// (the fragment divides back, the ÷scale idiom).
+    ///
+    /// Cards draw BACK-TO-FRONT (far→near) so the alpha blend (depthMask off) composites correctly.
+    /// The sort key is `cz = (foot − eye)·forward` — the buffer's OWN depth metric (`forward.y = 0` ⇒
     /// height-independent), NOT Euclidean distance, which disagrees at large lateral offset on a bend
-    /// (contract guar. 6). `total_cmp` + a STABLE sort ⇒ equal-depth cards keep s-order ⇒ deterministic (§11).
-    /// A card whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) — the `s`-window above is
-    /// only an arc-length PROXY for camera distance; this is the actual camera-relative bound, using the
-    /// SAME `cz` already computed for the sort key. A card whose RENDERED `s` has fallen more than
-    /// `CULL_PAST_MARGIN_M` behind the player is also dropped (object-far-cull.md near/"past" cull
-    /// amendment) — a road-position guard `cz` can't express, since a behind-in-`s` card can still have
-    /// `cz > 0` on a bend.
-    pub(crate) fn emit(&self, core: &Core, buf: &mut Vec<f32>) {
+    /// (contract guar. 6). `total_cmp` + a STABLE sort ⇒ equal-depth cards keep INSERTION order —
+    /// road entries enter first (in `s` order), placed entries second (in track order) ⇒ ties are
+    /// deterministic (§11). A card whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) —
+    /// the `s`-window above is only an arc-length PROXY for camera distance; this is the actual
+    /// camera-relative bound, using the SAME `cz` already computed for the sort key. A road card whose
+    /// RENDERED `s` has fallen more than `CULL_PAST_MARGIN_M` behind the player is also dropped
+    /// (object-far-cull.md near/"past" cull amendment) — a road-position guard `cz` can't express,
+    /// since a behind-in-`s` card can still have `cz > 0` on a bend. The PLACED path has neither
+    /// `s`-based cull (no `s` to test) — that difference is by design (Decision 5).
+    pub(crate) fn emit(&self, core: &Core, values: &[f32], buf: &mut Vec<f32>) {
+        let scenery = &self.config;
+        let cam = core.camera_at(&core.sample(core.position));
+
+        // ── The road-frame part ── (lib-core-and-layers, byte-identical).
+        let mut order = self.road_order(core, &cam);
+
+        // ── The placed part ── (lib-world-objects, Decision 5). `check_values` has bounded every
+        // value already (finite; sizes and `scale` ≥ 0 — a 0 hides the card), so the pass reads them
+        // as found; `set_value_block` validated all-or-nothing before any of them landed.
+        let assets = scenery.assets.len();
+        for (index, placed) in scenery.placed.iter().enumerate() {
+            let record = &values[assets * 2 + index * 7..assets * 2 + index * 7 + 7];
+            let [x, y, z, yaw_deg, pitch_deg, roll_deg, scale] = *record else {
+                unreachable!("a placed record is exactly 7 f32 (Decision 7's stride)");
+            };
+            if scale == 0.0 {
+                continue; // O5's live-value gate: 0 = "hidden right now" (decision 36: legal)
+            }
+            let asset = &scenery.assets[placed.asset as usize]; // O13: the join is declared
+            let width = values[2 * placed.asset as usize];
+            let height = values[2 * placed.asset as usize + 1];
+            if width == 0.0 || height == 0.0 {
+                continue; // decision 36: a size of 0 is legal and hides the card
+            }
+            let foot = Vec3 { x, y, z };
+            let cz = cam.depth(foot);
+            // The road path's camera-depth filter's twin: NEAR_PLANE guards the shader's
+            // `scale = CAMERA_DEPTH / cz` blow-up (cz→0⁺ ⇒ scale→∞), CULL_MAX_CZ the far side
+            // (object-far-cull.md). Sound but incomplete — `emit_card`'s per-corner check stays
+            // authoritative (a wide/rotated card's corner can dip inside NEAR_PLANE when its foot
+            // clears it).
+            if !(NEAR_PLANE..=CULL_MAX_CZ).contains(&cz) {
+                continue;
+            }
+            // The ½-texel-inset UV rect of the asset's block — the sprite join's UV twin
+            // (`grid_cell_uv`; v = 0 is the atlas TOP, unflipped upload).
+            let uv = grid_cell_uv(asset.cell, asset.cell_span, &scenery.atlas);
+            order.push(SceneryOrderEntry::Placed {
+                cz,
+                pose: CardPose {
+                    // Decision 34: the record's yaw is CLOCKWISE world yaw (+90° faces +X); the
+                    // rotation code's ψ is today's counter-clockwise sign — negate once (ST1).
+                    yaw_deg: -yaw_deg,
+                    pitch_deg,
+                    roll_deg,
+                    half_width: width * scale * 0.5,
+                    height: height * scale,
+                    origin: placed.rotation_origin,
+                    uv,
+                },
+                foot,
+            });
+        }
+
+        // Back-to-front order (contract guar. 6, the doc above): farthest card emitted first.
+        order.sort_by(|a, b| b.cz().total_cmp(&a.cz()));
+
+        for entry in &order {
+            match entry {
+                // A placed card: every value arrived in the block, so there is no per-card resolve —
+                // the pose was resolved during the admission pass above (Decision 1).
+                SceneryOrderEntry::Placed { pose, foot, .. } => {
+                    emit_card(buf, &cam, &Basis::WORLD, *foot, pose);
+                }
+                // A road-frame card: resolve the animatable properties at the current (position,
+                // time, trigger store) — the constant path when un-animated (guar. 12).
+                SceneryOrderEntry::Road(..) => {
+                    self.emit_road_card(buf, &cam, core, entry);
+                }
+            }
+        }
+    }
+
+    /// The road-frame cards' unsorted order entries (lib-core-and-layers, moved verbatim by Phase 2's
+    /// merge): the `s` window's in-view slice, resolved and camera-cull-filtered. EMPTY when the
+    /// player is past the track's end or nothing is in the window — the placed part still runs (Q30
+    /// (a)). One small per-frame Vec over the in-view slice (bounded by N_objects, small), grown from
+    /// empty — NOT the zero-copy `vbuf` (that stays alloc-free). It is a known remaining per-frame
+    /// allocation, the same shape the field emit had before emit-hotpath-bounds §③ removed its `ids`
+    /// Vec; removing this one the same way is a perf change that waits for a profile (the 2026-11-29
+    /// review left it, note N1).
+    fn road_order<'a>(&'a self, core: &Core, cam: &Camera) -> Vec<SceneryOrderEntry<'a>> {
         let scenery = &self.config;
         let Some((w_lo, w_hi, _, _)) = core.visible_window() else {
-            return; // player past the track end → nothing visible
+            return Vec::new(); // player past the track end → nothing visible
         };
 
         // Cull to the visible window — the s-sorted objects make this a binary-search slice (the road /
@@ -311,23 +429,17 @@ impl SceneryLayer {
         let lo = scenery.objects.partition_point(|o| o.s <= w_lo - margin);
         let hi = scenery.objects.partition_point(|o| o.s < w_hi + margin);
         if lo >= hi {
-            return; // nothing in this frame's window
+            return Vec::new(); // nothing in this frame's window
         }
 
-        let cam = core.camera_at(&core.sample(core.position));
-
-        // Back-to-front order (contract guar. 6). One small per-frame Vec over the in-view slice (bounded
-        // by N_objects, small), grown from empty — NOT the zero-copy `vbuf` (that stays alloc-free). It is
-        // a known remaining per-frame allocation, the same shape the field emit had before
-        // emit-hotpath-bounds §③ removed its `ids` Vec; removing this one the same way is a perf change
-        // that waits for a profile (the 2026-11-29 review left it, note N1). Each entry carries its
+        // Back-to-front order (contract guar. 6). Each entry carries its
         // TrackPoint AND its
         // resolved `lateral` (the shape_t/lp precedent, extended — `resolve_prop` is pure and deterministic
         // at a fixed (position, time, triggers), so re-calling it in the build loop below would recompute
         // the IDENTICAL value; carrying it here removes that redundant per-object call) so the card build
         // below need not re-derive either. cz is height-independent, so base.y here is immaterial to
         // the key; it is the true foot point for clarity.
-        let mut order: Vec<SceneryOrderEntry> = scenery.objects[lo..hi]
+        scenery.objects[lo..hi]
             .iter()
             .enumerate()
             .filter_map(|(wi, obj)| {
@@ -369,93 +481,119 @@ impl SceneryLayer {
             // the authoritative per-corner check below (a wide/rotated card's corner can dip inside
             // NEAR_PLANE even when its foot clears it — this catches the common case cheaply).
             .filter(|entry| entry.0 >= NEAR_PLANE && entry.0 <= CULL_MAX_CZ)
-            .collect();
-        order.sort_by(|a, b| b.0.total_cmp(&a.0)); // descending cz: farthest card emitted first
+            .map(|(cz, index, obj, lp, shape_t, lateral)| {
+                SceneryOrderEntry::Road(cz, index, obj, lp, shape_t, lateral)
+            })
+            .collect()
+    }
 
-        for (_, index, obj, lp, shape_t, lateral) in &order {
-            // Resolve each animatable property at the current (position, time, trigger store) — the constant
-            // path when un-animated (guar. 12). `lateral` was already resolved for the cz sort above and is
-            // carried in the order tuple (not re-resolved — `resolve_prop` is pure, so a second call would
-            // return the identical value; Design §4).
-            let lateral = *lateral;
-            let rotation_deg = self.resolve_prop(
-                core,
-                obj,
-                *index,
-                PropKind::RotationDeg,
-                obj.rotation_deg,
-                *shape_t,
-            );
-            // O5: gate on the RESOLVED scale (Tiger's call) — the live, per-frame value, not
-            // `obj.scale` frozen at authoring time. `obj.scale == 0` is legitimate "starts hidden," but
-            // if `animate.scale` is also declared (a pop-in), the object must stop being skipped the
-            // moment the spring carries it away from 0 — checking the declared field would keep it
-            // hidden FOREVER, since `resolve_prop`'s spring arm never even reads `obj.scale` again once
-            // a spring exists. Gating here, after resolve_prop, reflects "is it visible RIGHT NOW", the
-            // only question that matters while the player is actually driving past it.
-            let scale = self.resolve_prop(core, obj, *index, PropKind::Scale, obj.scale, *shape_t);
-            if scale == 0.0 {
-                continue;
-            }
-            let elevation_m = self.resolve_prop(
-                core,
-                obj,
-                *index,
-                PropKind::ElevationM,
-                obj.elevation_m,
-                *shape_t,
-            );
-            let pitch_deg = self.resolve_prop(
-                core,
-                obj,
-                *index,
-                PropKind::PitchDeg,
-                obj.pitch_deg,
-                *shape_t,
-            );
-            let roll_deg =
-                self.resolve_prop(core, obj, *index, PropKind::RollDeg, obj.roll_deg, *shape_t);
-            // Join to the object's sprite (its world size + UV cell) via the §② direct-address table —
-            // O(1), replacing the old O(P) `sprites.iter().find()`. O3 (validate_scenery) guarantees the
-            // sprite is declared, so this never misses; the two `else continue` are the fail-loud-not-panic
-            // backstop (§3 — no panic in the per-frame hot path), never hit: an out-of-grid id, or an
-            // empty-cell SENTINEL (`u32::MAX`) indexing past `sprites`, both fall through to `continue`.
-            let Some(&pi) = self.sprite_index.get(obj.sprite as usize) else {
-                continue;
-            };
-            let Some(sprite) = scenery.sprites.get(pi as usize) else {
-                continue;
-            };
-            // The ½-texel-inset UV rect of the sprite's grid cell: [u0, v0, u1, v1] = left, top, right,
-            // bottom (v = 0 is the atlas TOP — unflipped upload, §4). ST2's `grid_cell_uv`.
-            let [u0, v0, u1, v1] = grid_cell_uv(obj.sprite, sprite.cell_span, &scenery.atlas);
-
-            // Scaled world extents: half the width along the card's horizontal axis, full height along world up.
-            let half_w = sprite.world_size[0] * scale * 0.5;
-            let height = sprite.world_size[1] * scale;
-            let base_y = lp.center.y + elevation_m; // ride the graded surface (+ optional lift)
-
-            let foot = Vec3 {
-                x: lp.center.x + lp.right_x() * lateral, // base foot-center (the v1.4 pivot)
-                y: base_y,
-                z: lp.center.z + lp.right_z() * lateral,
-            };
-            emit_card(
-                buf,
-                &cam,
-                &Basis::road(lp),
-                foot,
-                &CardPose {
-                    yaw_deg: rotation_deg,
-                    pitch_deg,
-                    roll_deg,
-                    half_width: half_w,
-                    height,
-                    origin: obj.rotation_origin, // [0,1]×[0,1], validated (O11)
-                    uv: [u0, v0, u1, v1],
-                },
-            );
+    /// Build ONE road-frame card (lib-core-and-layers, moved verbatim by Phase 2's merge): resolve its
+    /// animatable properties, join it to its sprite, and hand the shared tail (`emit_card`) the road
+    /// basis. The `lateral` arrives pre-resolved (carried in the order entry — `resolve_prop` is pure,
+    /// so the sort pass's value is the identical one).
+    fn emit_road_card(
+        &self,
+        buf: &mut Vec<f32>,
+        cam: &Camera,
+        core: &Core,
+        entry: &SceneryOrderEntry<'_>,
+    ) {
+        let SceneryOrderEntry::Road(_, index, obj, lp, shape_t, lateral) = entry else {
+            unreachable!("emit_road_card takes a Road entry");
+        };
+        let scenery = &self.config;
+        let rotation_deg =
+            self.resolve_prop(core, obj, *index, PropKind::RotationDeg, obj.rotation_deg, *shape_t);
+        // O5: gate on the RESOLVED scale (Tiger's call) — the live, per-frame value, not
+        // `obj.scale` frozen at authoring time. `obj.scale == 0` is legitimate "starts hidden," but
+        // if `animate.scale` is also declared (a pop-in), the object must stop being skipped the
+        // moment the spring carries it away from 0 — checking the declared field would keep it
+        // hidden FOREVER, since `resolve_prop`'s spring arm never even reads `obj.scale` again once
+        // a spring exists. Gating here, after resolve_prop, reflects "is it visible RIGHT NOW", the
+        // only question that matters while the player is actually driving past it.
+        let scale = self.resolve_prop(core, obj, *index, PropKind::Scale, obj.scale, *shape_t);
+        if scale == 0.0 {
+            return;
         }
+        let elevation_m =
+            self.resolve_prop(core, obj, *index, PropKind::ElevationM, obj.elevation_m, *shape_t);
+        let pitch_deg =
+            self.resolve_prop(core, obj, *index, PropKind::PitchDeg, obj.pitch_deg, *shape_t);
+        let roll_deg =
+            self.resolve_prop(core, obj, *index, PropKind::RollDeg, obj.roll_deg, *shape_t);
+        // Join to the object's sprite (its world size + UV cell) via the §② direct-address table —
+        // O(1), replacing the old O(P) `sprites.iter().find()`. O3 (validate_scenery) guarantees the
+        // sprite is declared, so this never misses; the two `else return` are the fail-loud-not-panic
+        // backstop (§3 — no panic in the per-frame hot path), never hit: an out-of-grid id, or an
+        // empty-cell SENTINEL (`u32::MAX`) indexing past `sprites`, both fall through to `return`.
+        let Some(&pi) = self.sprite_index.get(obj.sprite as usize) else {
+            return;
+        };
+        let Some(sprite) = scenery.sprites.get(pi as usize) else {
+            return;
+        };
+        // The ½-texel-inset UV rect of the sprite's grid cell: [u0, v0, u1, v1] = left, top, right,
+        // bottom (v = 0 is the atlas TOP — unflipped upload, §4). ST2's `grid_cell_uv`.
+        let [u0, v0, u1, v1] = grid_cell_uv(obj.sprite, sprite.cell_span, &scenery.atlas);
+
+        // Scaled world extents: half the width along the card's horizontal axis, full height along world up.
+        let half_w = sprite.world_size[0] * scale * 0.5;
+        let height = sprite.world_size[1] * scale;
+        let base_y = lp.center.y + elevation_m; // ride the graded surface (+ optional lift)
+
+        let foot = Vec3 {
+            x: lp.center.x + lp.right_x() * lateral, // base foot-center (the v1.4 pivot)
+            y: base_y,
+            z: lp.center.z + lp.right_z() * lateral,
+        };
+        emit_card(
+            buf,
+            cam,
+            &Basis::road(lp),
+            foot,
+            &CardPose {
+                yaw_deg: rotation_deg,
+                pitch_deg,
+                roll_deg,
+                half_width: half_w,
+                height,
+                origin: obj.rotation_origin, // [0,1]×[0,1], validated (O11)
+                uv: [u0, v0, u1, v1],
+            },
+        );
+    }
+
+    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7): 2 per
+    /// asset (`width`, `height`), then 7 per placed object (`x, y, z, yaw, pitch, roll, scale`).
+    pub(crate) fn value_len(&self) -> usize {
+        self.config.assets.len() * 2 + self.config.placed.len() * 7
+    }
+
+    /// Validate this layer's slice of a would-be value block (lib-world-objects, Decision 8 —
+    /// decisions 36 + 60): every value finite; an asset size below 0 rejected; a placed `scale`
+    /// below 0 rejected. A size of 0 and a `scale` of 0 are LEGAL (they hide the card). Returns the
+    /// first bad value's index in the BLOCK (`base` + the offset into this slice), so the library can
+    /// map it to the function's name. Pure — the entry validates BEFORE it copies (all-or-nothing).
+    pub(crate) fn check_values(&self, values: &[f32], base: usize) -> Result<(), usize> {
+        debug_assert_eq!(values.len(), self.value_len());
+        let asset_values = self.config.assets.len() * 2;
+        for (i, size) in values[..asset_values].iter().enumerate() {
+            if !size.is_finite() || *size < 0.0 {
+                return Err(base + i);
+            }
+        }
+        for (object, record) in values[asset_values..].chunks_exact(7).enumerate() {
+            for (j, value) in record[..6].iter().enumerate() {
+                if !value.is_finite() {
+                    return Err(base + asset_values + object * 7 + j);
+                }
+            }
+            let scale = record[6];
+            if !scale.is_finite() || scale < 0.0 {
+                return Err(base + asset_values + object * 7 + 6);
+            }
+        }
+        Ok(())
     }
 
     /// The object's shared parameter value `t` for this frame, or `None` when it declares no `t` track —
@@ -558,6 +696,16 @@ pub(crate) struct Basis {
 }
 
 impl Basis {
+    /// The world frame (decision 20): right = +X, facing = +Z before the card's own yaw. The placed
+    /// path's rest basis — a placed card at yaw 0 faces +Z with its right along +X, which is the
+    /// convention its conversion (`world_from_road`) and the pivot term are written against.
+    const WORLD: Basis = Basis {
+        right_x: 1.0,
+        right_z: 0.0,
+        facing_x: 0.0,
+        facing_z: 1.0,
+    };
+
     /// The road frame at one sample: right = N(s), facing = T(s) — the values `emit_card`'s basis
     /// mapping reads.
     fn road(lp: &TrackPoint) -> Basis {

@@ -37,6 +37,10 @@ export const SCENERY_ERRORS = {
     "The scenery atlas grid is bad: cols and rows are at least 1, each pixel size is a whole number of cells, and the grid has at most 65,536 cells.",
   SCENERY_SPRITE:
     "A sprite is bad: its cell is outside the grid or declared twice, its cell block does not fit, or its size is not a positive finite number.",
+  SCENERY_ASSET:
+    "A scenery asset is bad: its cell is outside the grid, or its cell block does not fit the grid.",
+  SCENERY_PLACED:
+    "A placed object is bad: it names an asset the track does not declare, or its rotation origin is off the card.",
   SCENERY_OBJECT_SPRITE: "An object uses a sprite that the track does not declare.",
   SCENERY_OBJECT_S: "An object is outside the track, or one of its positions is not a finite number.",
   SCENERY_SCALE: "An object's scale must be a finite number, 0 or more. 0 hides the object.",

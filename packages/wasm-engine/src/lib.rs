@@ -88,7 +88,8 @@ pub use layers::field::schema::{
     FieldError, FieldSpan, Side, resolve_and_validate_fields, validate_field_atlas_cells,
 };
 pub use layers::scenery::schema::{
-    SceneryConfig, SceneryError, SceneryObject, Sprite, validate_scenery,
+    PlacedObject, SceneryAsset, SceneryConfig, SceneryError, SceneryObject, Sprite,
+    validate_scenery,
 };
 pub use layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig, TextError, validate_text};
 pub use route::schema::{DividerPattern, LaneError, LaneSpan};

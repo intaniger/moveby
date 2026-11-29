@@ -9,7 +9,7 @@
 use crate::base::consts::SEGMENT_LENGTH;
 use crate::base::atlas::AtlasGrid;
 use crate::layers::field::schema::{resolve_and_validate_fields, validate_field_atlas_cells};
-use crate::layers::scenery::schema::SceneryConfig;
+use crate::layers::scenery::schema::{SceneryConfig, SceneryObject};
 use crate::layers::text::schema::TextConfig;
 use crate::route::schema::LaneSpan;
 use crate::core::Core;
@@ -165,7 +165,7 @@ impl EngineTestExt for Engine {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
         let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
         let layer = SceneryLayer::new(&engine.core, scenery).map_err(|e| JsError::new(e.code()))?;
-        engine.scenery = Some(layer);
+        engine.install_layers(Some(layer), None);
         Ok(engine)
     }
 
@@ -200,7 +200,7 @@ impl EngineTestExt for Engine {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
         let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
         let layer = TextLayer::new(&engine.core, text).map_err(|e| JsError::new(e.code()))?;
-        engine.text = Some(layer);
+        engine.install_layers(None, Some(layer));
         Ok(engine)
     }
 
@@ -264,15 +264,51 @@ impl EngineTestExt for Engine {
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass
     /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 4 unique corners per VISIBLE
-    /// object (`[cornerX, cornerY, cornerZ, u, v]` — world-space corners + raw UV, the shader projects;
-    /// stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
+    /// card — road-frame AND placed (`[cornerX, cornerY, cornerZ, u, v]` — world-space corners + raw UV,
+    /// the shader projects; stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
     /// Empty when no scenery is declared, or none is in view. Rust-`pub` for `tests/`, off the JS surface
     /// (DCE'd from the shipped `.wasm` — production uploads via the zero-copy `fill_scenery_and_view`).
     fn scenery_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
+        let values = self.scenery_values().to_vec();
         if let Some(scenery) = &self.scenery {
-            scenery.emit(&self.core, &mut buf);
+            scenery.emit(&self.core, &values, &mut buf);
         }
         buf
     }
+}
+
+/// lib-world-objects, "The conversion that proves equality": convert one road-frame object (no
+/// animation, no oscillation, no shape) into the 7-value placed record that draws the SAME card:
+///
+/// ```text
+///   px = (originX − 0.5) · 2 · (width·scale / 2)
+///   x  = C(s).x + N(s).x·lateral + px·(N(s).x − 1)
+///   y  = C(s).y + elevationM
+///   z  = C(s).z + N(s).z·lateral + px·N(s).z
+///   yaw = θ(s) − rotationDeg        (degrees, CLOCKWISE world yaw — decision 34)
+/// ```
+///
+/// The `px·(N(s) − X̂)` term is the PIVOT: `emit_card` keeps each card's pivot point where it was at
+/// rest, and the two paths rest on different bases — the road card lies along N(s), the placed card
+/// along +X. Without the term a converted card with `originX ≠ 0.5` sits up to one card-width from
+/// the road-frame card at every heading ≠ 0; at `originX = 0.5` the term is 0. Test-only: the shipped
+/// path never converts — a scene places world values directly.
+pub fn world_from_road(
+    object: &SceneryObject,
+    world_size: [f32; 2],
+    lp: &TrackPoint,
+) -> [f32; 7] {
+    let half_width = world_size[0] * object.scale * 0.5;
+    let px = (object.rotation_origin[0] - 0.5) * 2.0 * half_width;
+    let (normal_x, normal_z) = (lp.right_x(), lp.right_z());
+    [
+        lp.center.x + normal_x * object.lateral + px * (normal_x - 1.0),
+        lp.center.y + object.elevation_m,
+        lp.center.z + normal_z * object.lateral + px * normal_z,
+        (lp.heading - object.rotation_deg.to_radians()).to_degrees(),
+        object.pitch_deg,
+        object.roll_deg,
+        object.scale,
+    ]
 }

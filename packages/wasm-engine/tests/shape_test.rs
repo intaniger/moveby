@@ -55,6 +55,8 @@ fn scenery_with(objects: Vec<SceneryObject>) -> SceneryConfig {
             cell_span: [1, 1],
         }],
         objects,
+        assets: vec![],
+        placed: vec![],
     }
 }
 
