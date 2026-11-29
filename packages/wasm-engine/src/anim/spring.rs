@@ -10,9 +10,11 @@
 //! (γ_u = 4: "four decay-constants ≈ settled"; OQ5). The preset sets only the shape via ζ; the spatial /
 //! temporal scale is the caller's `response_distance` / `response_duration`.
 
-use crate::contract::{
+use crate::anim::schema::{
     Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation, Waveform,
 };
+
+use std::f32::consts as math;
 
 /// Decay-constants-to-settle convention: with `γ_u = 4`, the envelope `e^(−γ_u·u)` is `e^(−4) ≈ 1.8 %` at
 /// `u = 1`, so a property is ≈ settled after one `response_distance` / `response_duration` (OQ5 ratified 4).
@@ -209,7 +211,7 @@ pub fn eval_oscillation(spec: &Oscillation, time: f32) -> f32 {
     let u = (time + spec.phase).rem_euclid(spec.period) / spec.period; // ∈ [0, 1)
     let w = match spec.waveform {
         // 0 at u=0 (ascending), +1 at .25, −1 at .75 — C∞ seamless.
-        Waveform::Sine => (std::f32::consts::TAU * u).sin(),
+        Waveform::Sine => (math::TAU * u).sin(),
         // SAME phase convention as Sine (0 at u=0 asc, peak .25, trough .75); C⁰ seamless. The `+ .25` shift
         // is what aligns it with Sine — the naïve `1 − 4|u − .5|` would start at the trough (OQ3).
         Waveform::Triangle => 1.0 - 4.0 * ((u + 0.25).rem_euclid(1.0) - 0.5).abs(),
@@ -296,7 +298,7 @@ mod tests {
     /// swings, short dwells, wobbliest preset) — OBSERVED, not assumed. (advisor + scenery-shape-equation.)
     #[test]
     fn s_reach_bounds_the_true_momentum_excursion() {
-        use crate::contract::{Driver, KEYFRAMES_MAX, Keyframe, Preset, PropertyAnimation};
+        use crate::anim::schema::{Driver, KEYFRAMES_MAX, Keyframe, Preset, PropertyAnimation};
         let anchor = 50.0_f32;
         let cases: &[&[(f32, f32)]] = &[
             &[(-30.0, 100.0), (-28.0, 0.0), (-26.0, 100.0)], // 2 m dwells, ±100 swings

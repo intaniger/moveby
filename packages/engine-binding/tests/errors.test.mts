@@ -15,13 +15,14 @@ const TABLES: Array<Record<string, string>> = [
 const NOT_FROM_THE_ENGINE = [
   'LAYER_DUPLICATE', 'LAYER_UNLISTED', 'LAYER_MISSING', 'WEBGL_UNSUPPORTED', 'FIELD_IMAGE_MISSING',
   'SCENERY_IMAGE_MISSING', 'TEXT_IMAGE_MISSING', 'SCENERY_CAPACITY', 'TEXT_CAPACITY', 'SCENE_VALUE',
+  'ROAD_CAPACITY', 'FIELD_CAPACITY', 'FIELD_IMAGE_SIZE', 'TEXT_IMAGE_SIZE',
 ]
 
 /// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions, the codes it throws
 /// directly, and `expr`, the key a shape equation fails under (decode.rs).
 function engineCodes(): string[] {
   const folder = new URL('../../wasm-engine/src/', import.meta.url)
-  const source = readdirSync(folder)
+  const source = readdirSync(folder, { recursive: true })
     .filter((file) => file.endsWith('.rs'))
     .map((file) => readFileSync(new URL(file, folder), 'utf8'))
     .join('\n')

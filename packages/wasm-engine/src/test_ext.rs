@@ -6,20 +6,74 @@
 //! surface and DCE'd from the shipped `.wasm`. A `pub` trait (not `pub(crate)`): `tests/` are SEPARATE
 //! crates, so the API they reach must be crate-`pub`; the internals it calls stay `pub(crate)`.
 
-use crate::consts::{MOCK_SEGMENTS, SEGMENT_LENGTH};
-use crate::contract::{
-    AtlasGrid, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells,
-};
+use crate::base::consts::SEGMENT_LENGTH;
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::{resolve_and_validate_fields, validate_field_atlas_cells};
+use crate::layers::scenery::schema::{SceneryConfig, SceneryObject};
+use crate::layers::text::schema::TextConfig;
+use crate::route::schema::LaneSpan;
 use crate::core::Core;
-use crate::scenery_layer::SceneryLayer;
-use crate::text_layer::TextLayer;
-use crate::track::{
-    TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
-    split_segments_at, validate_lanes,
+use crate::layers::scenery::SceneryLayer;
+use crate::layers::text::TextLayer;
+use crate::route::track::{
+    SegmentKind, TrackPoint, TrackSegment, assign_lane_types, assign_lane_widths,
+    integrate_track, lane_breakpoints, split_segments_at, validate_lanes,
 };
 use crate::{Engine, FieldSpan};
 use wasm_bindgen::prelude::*;
+
+/// The hand-authored demo track driven by `Engine::demo()`. (The deployed page builds from a polyline
+/// instead — see `Engine::from_parts` / the `new(config)` constructor.) Kept as data, not inline in the constructor.
+pub const MOCK_SEGMENTS: [TrackSegment; 8] = [
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Straight,
+        slope: 0.0,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 30.0,
+        kind: SegmentKind::Arc { curvature: 0.05 },
+        slope: 0.2,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Straight,
+        slope: 0.06,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 30.0,
+        kind: SegmentKind::Arc { curvature: -0.05 },
+        slope: 0.2,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 100.0,
+        kind: SegmentKind::Straight,
+        slope: 0.08, // climb's slope EASES +8% → 0 by the crest (s=260), not a constant +8%…
+        slope_rate: -0.0008, // r = (0 − 0.08)/100 ⇒ slope reaches 0 exactly at the crest (rounded approach)
+    },
+    TrackSegment {
+        length: 50.0,
+        kind: SegmentKind::Arc { curvature: -0.01 },
+        slope: 0.0, // descent STARTS at the crest's 0 slope (C¹ — no roof-peak crease) and…
+        slope_rate: -0.0016, // …eases 0 → −8% over 50 m: the down-slope of a smooth dome
+    },
+    TrackSegment {
+        length: 100.0,
+        kind: SegmentKind::Arc { curvature: -0.02 },
+        slope: 0.0,
+        slope_rate: 0.0,
+    },
+    TrackSegment {
+        length: 1000.0,
+        kind: SegmentKind::Straight,
+        slope: -0.02, // long gentle runout descent
+        slope_rate: 0.0,
+    },
+];
 
 /// The test-only Engine API (see the module doc). `use wasm_engine::EngineTestExt;` in a `tests/` file
 /// brings them all into scope; the `demo*` associated fns resolve as `Engine::demo()` only when imported.
@@ -45,13 +99,13 @@ pub trait EngineTestExt {
 impl EngineTestExt for Engine {
     /// The hand-authored MOCK demo track — a Rust-only helper (plain impl ⇒ off the JS surface, DCE'd
     /// from the shipped `.wasm`). The deployed page builds from a polyline via `new(config)`; only
-    /// `cargo test` and local demos want the MOCK. Keeps the MOCK's 8 m/s velocity.
+    /// `cargo test` and local demos want the MOCK.
     fn demo() -> Engine {
         Self::demo_with_fields(Vec::new()).expect("the empty-field MOCK demo always builds")
     }
 
     /// The MOCK demo track WITH field spans (`demo()` is the no-field case). Validates the spans
-    /// against the MOCK track length (E1–E4) exactly like `from_parts`, so `tests/` (and local demos)
+    /// against the MOCK track length (E1–E6) exactly like `from_parts`, so `tests/` (and local demos)
     /// can build a known-geometry track — the long final straight, the κ=−0.02 arc — carrying a field.
     /// Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_fields(fields: Vec<FieldSpan>) -> Result<Engine, JsError> {
@@ -60,7 +114,7 @@ impl EngineTestExt for Engine {
         let field_spans = resolve_and_validate_fields(fields, track_length)
             .map_err(|e| JsError::new(e.code()))?;
         Ok(Engine::from_core(
-            Core::new(samples, 8.0),
+            Core::new(samples),
             field_spans,
             None,
         ))
@@ -79,7 +133,7 @@ impl EngineTestExt for Engine {
         validate_field_atlas_cells(&field_spans, Some(atlas))
             .map_err(|e| JsError::new(e.code()))?;
         Ok(Engine::from_core(
-            Core::new(samples, 8.0),
+            Core::new(samples),
             field_spans,
             Some(atlas),
         ))
@@ -100,18 +154,18 @@ impl EngineTestExt for Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        Ok(Engine::from_core(Core::new(samples, 8.0), Vec::new(), None))
+        Ok(Engine::from_core(Core::new(samples), Vec::new(), None))
     }
 
     /// The MOCK demo track WITH scenery objects (`demo()` is the no-scenery case) — validates the config
-    /// against the MOCK track length (O1–O5) exactly like `from_parts`, then sizes the zero-copy scenery
+    /// against the MOCK track length (O1–O11) exactly like `from_parts`, then sizes the zero-copy scenery
     /// store, so `tests/` (and local demos) can emit billboards on the known MOCK geometry (the flat early
     /// straight at seg 0, the crest). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
+        let mut engine = Engine::from_core(Core::new(samples), Vec::new(), None);
         let layer = SceneryLayer::new(&engine.core, scenery).map_err(|e| JsError::new(e.code()))?;
-        engine.scenery = Some(layer);
+        engine.install_layers(Some(layer), None);
         Ok(engine)
     }
 
@@ -144,9 +198,9 @@ impl EngineTestExt for Engine {
     /// `tests/`, off the JS surface.
     fn demo_with_text(text: TextConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
+        let mut engine = Engine::from_core(Core::new(samples), Vec::new(), None);
         let layer = TextLayer::new(&engine.core, text).map_err(|e| JsError::new(e.code()))?;
-        engine.text = Some(layer);
+        engine.install_layers(None, Some(layer));
         Ok(engine)
     }
 
@@ -185,15 +239,17 @@ impl EngineTestExt for Engine {
     }
 
     /// Pure `cargo test` seam for the text emit — the deterministic glyph-billboard verts the GL pass
-    /// uploads (the scenery `scenery_buffer` twin). Emits 6 verts per VISIBLE glyph
-    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride TEXT_FLOATS_PER_VERTEX). The per-label draw ranges
-    /// (group + color) ride `text_draw_ranges()` after a `fill_text_buffer`. Empty when no text is declared,
+    /// uploads (the scenery `scenery_buffer` twin). Emits 4 unique corners per VISIBLE glyph quad
+    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride TEXT_FLOATS_PER_VERTEX — text is the one pass
+    /// still projected in Rust). The per-label draw ranges
+    /// (color) ride `text_draw_ranges()` after a `fill_text_buffer`. Empty when no text is declared,
     /// or none is in view. Rust-`pub` for `tests/`, off the JS surface (production uploads via the view).
     fn text_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
         let mut ranges = Vec::new();
+        let values = self.text_values().to_vec();
         if let Some(text) = &self.text {
-            text.emit(&self.core, &mut buf, &mut ranges);
+            text.emit(&self.core, &values, &mut buf, &mut ranges);
         }
         buf
     }
@@ -208,15 +264,52 @@ impl EngineTestExt for Engine {
     }
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass
-    /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 6 verts per VISIBLE object
-    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
+    /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 4 unique corners per VISIBLE
+    /// card — road-frame AND placed (`[cornerX, cornerY, cornerZ, u, v]` — world-space corners + raw UV,
+    /// the shader projects; stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
     /// Empty when no scenery is declared, or none is in view. Rust-`pub` for `tests/`, off the JS surface
     /// (DCE'd from the shipped `.wasm` — production uploads via the zero-copy `fill_scenery_and_view`).
     fn scenery_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
+        let values = self.scenery_values().to_vec();
         if let Some(scenery) = &self.scenery {
-            scenery.emit(&self.core, &mut buf);
+            scenery.emit(&self.core, &values, &mut buf);
         }
         buf
     }
+}
+
+/// lib-world-objects, "The conversion that proves equality": convert one road-frame object (no
+/// animation, no oscillation, no shape) into the 7-value placed record that draws the SAME card:
+///
+/// ```text
+///   px = (originX − 0.5) · 2 · (width·scale / 2)
+///   x  = C(s).x + N(s).x·lateral + px·(N(s).x − 1)
+///   y  = C(s).y + elevationM
+///   z  = C(s).z + N(s).z·lateral + px·N(s).z
+///   yaw = θ(s) − rotationDeg        (degrees, CLOCKWISE world yaw — decision 34)
+/// ```
+///
+/// The `px·(N(s) − X̂)` term is the PIVOT: `emit_card` keeps each card's pivot point where it was at
+/// rest, and the two paths rest on different bases — the road card lies along N(s), the placed card
+/// along +X. Without the term a converted card with `originX ≠ 0.5` sits up to one card-width from
+/// the road-frame card at every heading ≠ 0; at `originX = 0.5` the term is 0. Test-only: the shipped
+/// path never converts — a scene places world values directly.
+pub fn world_from_road(
+    object: &SceneryObject,
+    world_size: [f32; 2],
+    lp: &TrackPoint,
+) -> [f32; 7] {
+    let half_width = world_size[0] * object.scale * 0.5;
+    let px = (object.rotation_origin[0] - 0.5) * 2.0 * half_width;
+    let (normal_x, normal_z) = (lp.right_x(), lp.right_z());
+    [
+        lp.center.x + normal_x * object.lateral + px * (normal_x - 1.0),
+        lp.center.y + object.elevation_m,
+        lp.center.z + normal_z * object.lateral + px * normal_z,
+        (lp.heading - object.rotation_deg.to_radians()).to_degrees(),
+        object.pitch_deg,
+        object.roll_deg,
+        object.scale,
+    ]
 }

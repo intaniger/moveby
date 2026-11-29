@@ -127,6 +127,8 @@ fn decodes_full_config_to_expected_structs() {
                 oscillate: None,
                 shape: None,
             }],
+            assets: vec![],
+            placed: vec![],
         }),
         text: Some(TextConfig {
             font: FontConfig {
@@ -169,6 +171,7 @@ fn decodes_full_config_to_expected_structs() {
                     shape: None,
                 },
             ],
+            placed: vec![],
         }),
     };
 

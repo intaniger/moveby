@@ -1,8 +1,10 @@
-use crate::consts::{
+use crate::base::consts::{
     DASH_GAP_LENGTH, DASH_ON_LENGTH, LANE_TAPER_M, LANE_WIDTH, RAMP_EPSILON, SEGMENT_LENGTH,
+    STRAIGHT_CURVATURE_EPSILON,
 };
-use crate::contract::{DividerPattern, LaneError, LaneSpan};
-use crate::vec::Vec3;
+use crate::route::schema::{DividerPattern, LaneError, LaneSpan};
+use crate::base::color::color_bad;
+use crate::base::vec::Vec3;
 
 // ── Track data model ──────────────────────────────────────────────────────────
 //
@@ -68,7 +70,7 @@ pub struct TrackPoint {
     pub heading: f32, // θ (radians): direction the road faces at this point
     pub curvature: f32, // κ at this sample (0 for straight)
     pub surface_length: f32, // SLANT distance along the road surface = ∫√(1+slope²)·ds — the dash ruler (Scope A)
-    pub half_width: f32, // road half-width here (m) = laneCount × LANE_WIDTH / 2; laneCount=2 ⇒ 4.0 (today). Assigned per sample from the lane spans (assign_lane_widths); LANE_WIDTH default when no spans.
+    pub half_width: f32, // road half-width here (m) = laneCount × LANE_WIDTH / 2; laneCount=2 ⇒ 3.25. Assigned per sample from the lane spans (assign_lane_widths); LANE_WIDTH default when no spans.
     // v1.1 DIVIDER STYLE — resolved per-sample from the covering LaneSpan (`assign_lane_types`); the
     // `integrate_track` defaults below reproduce today's dashed-white at 3/9 where no span covers. DISCRETE /
     // per-span (NOT interpolated like half_width): the emit reads each quad's NEAR sample and writes its style
@@ -132,7 +134,7 @@ impl TrackPoint {
 /// When k ≈ 0 the divisor vanishes; use the straight-line limit instead
 /// (L'Hôpital: (cos θ0 − cos(θ0+ku))/k → u·sin θ0 as k→0).
 pub fn integrate_arc(x0: f32, z0: f32, theta0: f32, k: f32, u: f32) -> (f32, f32, f32) {
-    if k.abs() < crate::consts::STRAIGHT_CURVATURE_EPSILON {
+    if k.abs() < STRAIGHT_CURVATURE_EPSILON {
         // Straight line: T = (sin θ0, cos θ0), constant heading.
         (x0 + theta0.sin() * u, z0 + theta0.cos() * u, theta0)
     } else {
@@ -329,6 +331,12 @@ pub fn integrate_track(segments: &[TrackSegment], ds: f32) -> Vec<TrackPoint> {
 //   4. `assign_lane_types` (v1.1) — overwrite each sample's divider style (pattern/colour/dash) from the
 //      covering span; DISCRETE (no smoothstep), default `{Dashed, white, 3/9}` where uncovered.
 
+/// How far either side of a span boundary the step width is read (m), to decide whether the boundary is a
+/// real WIDTH change before a taper is planted on it. `lane_discontinuities` and `lane_half_width` MUST use
+/// the same distance — they probe the same boundary from two places. Spans are metres-scale, so 1 mm is
+/// inside the two neighbouring spans without reaching a third.
+const LANE_EDGE_PROBE_M: f32 = 1e-3;
+
 /// The LaneSpan covering arc-length `s` (half-open `[start, end)`), or `None` where uncovered. The shared
 /// covering lookup for BOTH the step width and the per-sample divider style (`assign_lane_types`) — same
 /// coverage rule, so width and style always agree on which span owns a sample, by construction.
@@ -342,9 +350,9 @@ fn step_width(s: f32, spans: &[LaneSpan]) -> f32 {
     covering_span(s, spans).map_or(LANE_WIDTH, |span| span.lane_count as f32 * LANE_WIDTH / 2.0)
 }
 
-/// The interior arc-lengths where `step_width` JUMPS — each gets a centered `LANE_TAPER_M` taper. Sampled
-/// 1 mm either side (spans are metres-scale). Boundaries at 0 / track end are excluded (the road simply
-/// starts/ends at that width — no transition). Sorted, deduped.
+/// Arc-lengths where `step_width` JUMPS — each gets a centered `LANE_TAPER_M` taper. Sampled
+/// `LANE_EDGE_PROBE_M` either side (spans are metres-scale). Boundaries at 0 / track end are excluded
+/// (the road simply starts/ends at that width — no transition). Sorted, deduped.
 fn lane_discontinuities(spans: &[LaneSpan], track_length: f32) -> Vec<f32> {
     let mut pts: Vec<f32> = spans
         .iter()
@@ -353,7 +361,7 @@ fn lane_discontinuities(spans: &[LaneSpan], track_length: f32) -> Vec<f32> {
         .collect();
     pts.sort_by(f32::total_cmp);
     pts.dedup();
-    let eps = 1e-3;
+    let eps = LANE_EDGE_PROBE_M;
     pts.into_iter()
         .filter(|&p| (step_width(p - eps, spans) - step_width(p + eps, spans)).abs() > 1e-6)
         .collect()
@@ -367,7 +375,7 @@ fn lane_half_width(s: f32, spans: &[LaneSpan], discontinuities: &[f32]) -> f32 {
     let half_t = LANE_TAPER_M / 2.0;
     for &d in discontinuities {
         if (s - d).abs() < half_t {
-            let eps = 1e-3;
+            let eps = LANE_EDGE_PROBE_M;
             let w0 = step_width(d - eps, spans);
             let w1 = step_width(d + eps, spans);
             let t = ((s - (d - half_t)) / LANE_TAPER_M).clamp(0.0, 1.0);
@@ -452,10 +460,10 @@ pub fn split_segments_at(segments: &[TrackSegment], breakpoints: &[f32]) -> Vec<
     out
 }
 
-/// Validate the lane spans (L1–L4, table order — FIRST failure returns, atomic) and sort by `start`. A PURE
+/// Validate the lane spans (L1–L6 — the FIRST failure returns, atomic) and sort by `start`. A PURE
 /// fn of `(spans, track_length)` — the `cargo test` seam for the lane error model. `track_length` is the
 /// HORIZONTAL `Σ seg.length` (known before integration; the split is length-preserving). L4 reads the
-/// width-profile geometry (`lane_discontinuities`), so this validator lives here, not in `contract.rs`.
+/// width-profile geometry (`lane_discontinuities`), so this validator lives here, not in `route/schema.rs`.
 pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<LaneSpan>, LaneError> {
     for s in &spans {
         // L1 — laneCount ∈ 1..=8 (0 = no road; > 8 = absurd).
@@ -484,8 +492,8 @@ pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<Lan
         }
         // L6 (v1.1) — every divider_color component finite & in [0,1]. Colour applies to EVERY pattern
         // (SolidYellow / DoubleYellow ARE {Solid/Double, yellow}), so it is never ignored. Reuses the exact
-        // text-label `[0,1]` check (contract::color_bad).
-        if crate::contract::color_bad(&s.divider_color) {
+        // text-label `[0,1]` check (`base::color::color_bad`).
+        if color_bad(&s.divider_color) {
             return Err(LaneError::Color);
         }
     }

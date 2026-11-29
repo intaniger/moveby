@@ -7,11 +7,13 @@ import { MovebyError } from "./errors";
 // consts.rs's VERTS_PER_QUAD_INDEXED (hand-synced, the DASH-const twin idiom).
 export const VERTS_PER_QUAD_INDEXED = 4;
 
-// Uint16 index cap: 65,535 is the largest index value a Uint16Array can hold, capping one buffer
-// at 65535/4 = 16,383 quads (Foundations §8). Past it, Uint16Array silently WRAPS (truncates mod
-// 65536) rather than erroring — corrupted geometry, not a crash. Shared by every pass whose quad
-// count is NOT window-bounded (scenery, text) — road/field stay window-bounded and never call this.
-const UINT16_INDEX_QUAD_CAP = 65535 / VERTS_PER_QUAD_INDEXED; // 16383 (floor)
+// Uint16 index cap: 65,535 is the largest index value a Uint16Array can hold. Past it, Uint16Array
+// silently WRAPS (truncates mod 65536) rather than erroring — corrupted geometry, not a crash. The
+// guard's quad cap is that value divided by the 4 corners of a quad, ROUNDED DOWN: the fraction is the
+// honest arithmetic (16383.75 quads fit), and a guard that reads `> 16383.75` rejects 16384 — one quad
+// more than this conservative line. Shared by every pass whose quad count is NOT bounded (scenery, text
+// at construction; road, field per draw — see their callers).
+export const UINT16_INDEX_QUAD_CAP = Math.floor(65535 / VERTS_PER_QUAD_INDEXED); // 16383
 
 /// Build the static `[0,1,2,0,2,3]`-per-quad index pattern for `maxQuads` quads — pure static
 /// arithmetic, generated once in TS at each pass's construction (no `#[wasm_bindgen]` surface for
@@ -27,15 +29,36 @@ export function buildQuadIndices(maxQuads: number): Uint16Array {
 }
 
 /// Fail loud at construction if `maxQuads` would overflow the Uint16 index cap — a config that
-/// would corrupt rendering never gets the chance to (scenery/text only; road/field's quad counts
-/// are VIEW_DISTANCE-window-bounded and never approach the cap, so they don't call this). The caller
-/// gives its layer's code and message.
+/// would corrupt rendering never gets the chance to. The caller gives its layer's code and message.
 export function assertQuadCapacity(pass: string, maxQuads: number, code: string, message: string): void {
   if (maxQuads > UINT16_INDEX_QUAD_CAP) {
     throw new MovebyError(
       code,
       `${message} (${pass} pass: ${maxQuads} quads exceeds the Uint16 index cap (${UINT16_INDEX_QUAD_CAP}))`,
     );
+  }
+}
+
+/// The pixel size of an image, in its own pixels: an `<img>` reports its natural size (its CSS size can
+/// differ, and a broken or not-yet-loaded image is 0 × 0), a video its media size, a VideoFrame its
+/// display size.
+function pixelSize(bitmap: TexImageSource): { width: number; height: number } {
+  if ("naturalWidth" in bitmap) return { width: bitmap.naturalWidth, height: bitmap.naturalHeight };
+  if ("videoWidth" in bitmap) return { width: bitmap.videoWidth, height: bitmap.videoHeight };
+  if ("displayWidth" in bitmap) return { width: bitmap.displayWidth, height: bitmap.displayHeight };
+  return { width: bitmap.width, height: bitmap.height };
+}
+
+const isPowerOfTwo = (n: number) => n > 0 && (n & (n - 1)) === 0;
+
+/// Fail loud when an image cannot be mipmapped in WebGL 1: any size that is not a power of two (and
+/// not loaded) makes the texture INCOMPLETE — every sample returns black, and GL raises only an error
+/// flag nobody reads. Both mipmapped uploads (the field's REPEAT tile, the text glyph atlas) call this;
+/// the grid atlases sample NEAREST with no mips and stay NPOT-legal without it.
+export function assertMipmapable(code: string, message: string, what: string, bitmap: TexImageSource): void {
+  const { width, height } = pixelSize(bitmap);
+  if (!isPowerOfTwo(width) || !isPowerOfTwo(height)) {
+    throw new MovebyError(code, `${message} (${what}: ${width} × ${height})`);
   }
 }
 

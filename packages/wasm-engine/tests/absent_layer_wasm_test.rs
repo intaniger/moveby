@@ -50,6 +50,8 @@ fn bad_scenery() -> SceneryConfig {
         atlas: BAD_GRID,
         sprites: Vec::new(),
         objects: Vec::new(),
+        assets: vec![],
+        placed: vec![],
     }
 }
 
@@ -63,6 +65,7 @@ fn bad_text() -> TextConfig {
             glyphs: Vec::new(),
         },
         labels: Vec::new(),
+        placed: vec![],
     }
 }
 

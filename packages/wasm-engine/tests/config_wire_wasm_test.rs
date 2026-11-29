@@ -379,6 +379,34 @@ fn truncated_blob_throws_stable_code() {
 }
 
 #[wasm_bindgen_test]
+fn a_blob_whose_route_polyline_is_malformed_throws_track_empty() {
+    // The 2026-11-29 review (F3): the ROUTE section carries the polyline string, and the blob is
+    // untrusted — so the string can hold an over-long varint (a 14th continued chunk, which used to
+    // shift by 65 and panic in a debug build). The decode must arrive as a SHORT STABLE code at the
+    // seam, never a panic: fewer than 2 decodable points ⇒ `TRACK_EMPTY`, the same code an empty route
+    // already raises (errors.ts: "fewer than 2 points, or its text is cut short").
+    let cfg = EngineConfig {
+        polyline: "_".repeat(14) + "p?",
+        elevation: None,
+        fields: Vec::new(),
+        fields_atlas: None,
+        lane_spans: Vec::new(),
+        scenery: None,
+        text: None,
+    };
+    let bytes = encode_config(&cfg).expect("a config of a malformed polyline still encodes (the wire is structural)");
+    let err: JsValue = Engine::from_config_bytes(&bytes)
+        .err()
+        .expect("fewer than 2 decodable points must throw")
+        .into();
+    let message = js_sys::Reflect::get(&err, &JsValue::from_str("message"))
+        .ok()
+        .and_then(|m| m.as_string())
+        .unwrap_or_default();
+    assert_eq!(message, "TRACK_EMPTY", "the malformed route reaches the seam as TRACK_EMPTY");
+}
+
+#[wasm_bindgen_test]
 fn hostile_origin_byte_throws_scenery_origin_across_seam() {
     // config-wire-rotation-origin (v4): `config_wire::decode` does NOT range-check a decoded origin (the
     // native `wire_hostile_origin_byte_passes_through_decode_unvalidated` proves that in isolation) — this

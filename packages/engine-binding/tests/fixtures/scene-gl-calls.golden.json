@@ -235,9 +235,9 @@
   "activeTexture(33984)",
   "bindTexture(3553, texture<text-atlas>)",
   "bindBuffer(34963, buffer<34963:Uint16Array(180)#dc9f8571>)",
-  "uniform3f(program<text.vert+text.frag>.u_color, 1, 1, 1)",
+  "uniform4f(program<text.vert+text.frag>.u_color, 1, 1, 1, 1)",
   "drawElements(4, 6, 5123, 0)",
-  "uniform3f(program<text.vert+text.frag>.u_color, 1, 0, 0)",
+  "uniform4f(program<text.vert+text.frag>.u_color, 1, 0, 0, 0.5)",
   "drawElements(4, 6, 5123, 12)",
   "depthMask(true)",
   "disable(3042)"

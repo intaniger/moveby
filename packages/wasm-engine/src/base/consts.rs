@@ -1,9 +1,14 @@
-use crate::track::{SegmentKind, TrackSegment};
 
 // ── Simulation ────────────────────────────────────────────────────────────────
 
 /// Arc-length step between consecutive TrackPoints (m) — also the per-frame road tessellation density.
 pub const SEGMENT_LENGTH: f32 = 0.5;
+
+/// The frame's value block's leading camera-offset slots (lib-world-objects, Decision 7): 2 `f32`
+/// (`x`, `y` — the route-relative offsets of `lib-route-camera`, decisions 25–27) ahead of each
+/// layer's slice. ONE home for the number: the engine's slicing (`install_layers`, the refill macro,
+/// `check_value_block`) and `scene-grammar`'s lowering all read it.
+pub const VALUES_CAMERA_SLOTS: usize = 2;
 
 /// Curvature κ below which a segment is treated as straight (avoids `integrate_arc`'s 1/k blow-up near
 /// k = 0). Shared by `integrate_arc` and the importer (`xz_to_segments`) so the two can't diverge.
@@ -16,7 +21,7 @@ pub const RAMP_EPSILON: f32 = 1e-6;
 
 /// Held-constant lane width (m). Road width = laneCount × LANE_WIDTH; the per-sample road half-width is
 /// laneCount × LANE_WIDTH / 2 (`TrackPoint::half_width`). Replaces the former global TRACK_HALF_WIDTH
-/// (= 4.0): the default laneCount = 2 ⇒ half-width 4.0, reproducing today's 8 m road byte-for-byte.
+/// (= 4.0): the default laneCount = 2 ⇒ half-width 3.25, the 6.5 m road the sample table carries.
 /// Authored as lane spans (`EngineConfig::lane_spans`), resolved per-sample. adjustable-lanes.md / engine-lanes.v1.
 pub const LANE_WIDTH: f32 = 3.25;
 
@@ -27,8 +32,9 @@ pub const LANE_TAPER_M: f32 = 30.0;
 
 /// How far ahead the road is drawn (m) — the view-distance knob. Bounds the per-frame quad budget:
 /// every quad spans one VIEW_DISTANCE-wide window of the sample table. The capacity is NOT the uniform
-/// ⌈VIEW_DISTANCE / SEGMENT_LENGTH⌉ estimate (that underflows `from_polyline`'s one-segment-per-GPS-edge
-/// path) — it is the densest such window (`max_window_floats`, lib.rs).
+/// ⌈VIEW_DISTANCE / SEGMENT_LENGTH⌉ estimate (that underflows the polyline path of `Engine::from_parts`,
+/// one segment per GPS edge) — it is the densest such window
+/// (`max_window_floats`, layers/road.rs).
 pub const VIEW_DISTANCE: f32 = 160.0;
 
 /// Roadside-field ground-texture tile size (m) — the texture repeats every FIELD_TILE_M along BOTH the
@@ -43,7 +49,7 @@ pub const FIELD_TILE_M: f32 = 8.0;
 pub const DASH_ON_LENGTH: f32 = 3.0;
 pub const DASH_GAP_LENGTH: f32 = 9.0;
 
-/// One full dash cycle = one dash + one gap. The dash anchor (lib.rs) steps in whole multiples
+/// One full dash cycle = one dash + one gap. The dash anchor (layers/road.rs) steps in whole multiples
 /// of this so subtracting it never slides the pattern's phase.
 pub const DASH_FULL_PERIOD: f32 = DASH_ON_LENGTH + DASH_GAP_LENGTH; // 12.0
 
@@ -77,13 +83,14 @@ pub const NEAR_PLANE: f32 = 0.25;
 
 /// Maximum forward depth cz (m) an OBJECT (scenery card / text glyph) may have and still be drawn —
 /// the camera-relative twin of CULL_MIN_CZ, closing the far side `Camera::project` leaves open (it
-/// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs:104). The ROAD needs
-/// no such check: its own vertices are never built past VIEW_DISTANCE (M4, `visible_window` in
-/// engine.rs), so cz is already bounded by construction. Scenery/text are instead pre-filtered on their
+/// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs, `Camera::project`).
+/// The ROAD needs no such check: its own vertices are never built past VIEW_DISTANCE (M4,
+/// `visible_window` in core.rs), so cz is already bounded by construction. Scenery/text are instead
+/// pre-filtered on their
 /// AUTHORED `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend,
 /// or when `s`/`lateral` animation renders an object outside the window that admitted its anchor
 /// (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
-/// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in geometry.rs) sit at — named
+/// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in layers/field/mesh.rs) sit at — named
 /// once here so a 4th re-spelling doesn't creep in; those three now reference it instead of re-deriving
 /// `NEAR_PLANE + VIEW_DISTANCE` inline.
 pub const CULL_MAX_CZ: f32 = NEAR_PLANE + VIEW_DISTANCE;
@@ -133,58 +140,6 @@ pub fn depth_ndc(scale: f32) -> f32 {
     (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - SCALE_FAR)).clamp(-1.0, 1.0)
 }
 
-/// The hand-authored demo track driven by `Engine::demo()`. (The deployed page builds from a polyline
-/// instead — see `Engine::from_parts` / the `new(config)` constructor.) Kept as data, not inline in the constructor.
-pub const MOCK_SEGMENTS: [TrackSegment; 8] = [
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Straight,
-        slope: 0.0,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 30.0,
-        kind: SegmentKind::Arc { curvature: 0.05 },
-        slope: 0.2,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Straight,
-        slope: 0.06,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 30.0,
-        kind: SegmentKind::Arc { curvature: -0.05 },
-        slope: 0.2,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 100.0,
-        kind: SegmentKind::Straight,
-        slope: 0.08, // climb's slope EASES +8% → 0 by the crest (s=260), not a constant +8%…
-        slope_rate: -0.0008, // r = (0 − 0.08)/100 ⇒ slope reaches 0 exactly at the crest (rounded approach)
-    },
-    TrackSegment {
-        length: 50.0,
-        kind: SegmentKind::Arc { curvature: -0.01 },
-        slope: 0.0, // descent STARTS at the crest's 0 slope (C¹ — no roof-peak crease) and…
-        slope_rate: -0.0016, // …eases 0 → −8% over 50 m: the down-slope of a smooth dome
-    },
-    TrackSegment {
-        length: 100.0,
-        kind: SegmentKind::Arc { curvature: -0.02 },
-        slope: 0.0,
-        slope_rate: 0.0,
-    },
-    TrackSegment {
-        length: 1000.0,
-        kind: SegmentKind::Straight,
-        slope: -0.02, // long gentle runout descent
-        slope_rate: 0.0,
-    },
-];
 
 // ── Vertex layout ─────────────────────────────────────────────────────────────
 //
@@ -239,8 +194,10 @@ pub const FIELD_FLOATS_PER_VERTEX: usize = 5;
 pub const SCENERY_FLOATS_PER_VERTEX: usize = 5;
 
 /// Text (glyph-billboard) vertex stride: [ndc_x, ndc_y, scale, uScaled, vScaled] (engine-text.v1 §4) —
-/// the scenery layout verbatim: `scale` at index 2 is the depth source AND the fragment's ÷ divisor. The
-/// per-label `u_color` tint + the coverage-blend live in the text FRAGMENT shader, not the stride. Named
+/// the one pass still projected in Rust (the scenery stride moved to world-space corners under
+/// project-in-shader; text's layout is unchanged). `scale` at index 2 is the depth source AND the
+/// fragment's ÷ divisor. The per-label `u_color` tint + the coverage-blend live in the text FRAGMENT
+/// shader, not the stride. Named
 /// distinctly (equal today) so a future change to one stride can't silently shift the others.
 pub const TEXT_FLOATS_PER_VERTEX: usize = 5;
 

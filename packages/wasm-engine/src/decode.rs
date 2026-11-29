@@ -1,4 +1,5 @@
-//! Construction boundary — decode the live JS config object into the `contract.rs` structs. The codec
+//! Construction boundary — decode the live JS config object into the construction structs
+//! (`EngineConfig` in contract.rs; each member's types beside its owner). The codec
 //! leaf parallel to `polyline.rs`: js-sys only, the hand-rolled inverse of the (removed) serde derives,
 //! so the shipped `.wasm` carries no serde deserializer (−30% release brotli; engineconfig-decoder.md). Not
 //! native-testable (it reads a `JsValue`) — gated by `tests/decode_wasm_test.rs` under `wasm-pack test`.
@@ -9,14 +10,19 @@
 //! (the WASM-seam rule); the JS binding may prefix it. The config is build-time-baked + machine-generated,
 //! so a structural error is an adapter bug, not untrusted runtime input ([[feedback-build-time-input-not-untrusted]]).
 
-use crate::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
-use crate::contract::{
-    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
-    KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, Preset, PropertyAnimation, RoadLabel,
-    SceneryAnimation, SceneryConfig, SceneryObject, SceneryOscillation, SceneryShape, ShapeBinding,
-    ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextShape, Waveform,
+use crate::base::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
+use crate::anim::schema::{
+    Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation, SceneryAnimation,
+    SceneryOscillation, SceneryShape, ShapeBinding, ShapeParam, ShapeVar, TextAnimation,
+    TextShape, Waveform, DEFAULT_RESPONSE_DISTANCE, DEFAULT_RESPONSE_DURATION,
 };
-use crate::expr;
+use crate::base::atlas::AtlasGrid;
+use crate::base::expr;
+use crate::contract::EngineConfig;
+use crate::layers::field::schema::{FieldSpan, Side};
+use crate::layers::scenery::schema::{SceneryConfig, SceneryObject, Sprite};
+use crate::layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig};
+use crate::route::schema::{DividerPattern, LaneSpan};
 use js_sys::{Array, Reflect};
 use wasm_bindgen::{JsCast, JsError, JsValue};
 
@@ -289,7 +295,7 @@ fn decode_each<T>(
     (0..arr.length()).map(|i| decode(&arr.get(i))).collect()
 }
 
-// ── per-struct decoders (the inverse of the contract.rs shape; camelCase JS keys) ────────────────────
+// ── per-struct decoders (the inverse of the construction shape; camelCase JS keys) ──────────────────
 
 impl AtlasGrid {
     fn decode(v: &JsValue) -> Result<Self, JsError> {
@@ -344,10 +350,14 @@ impl PropertyAnimation {
         let (preset, response_distance, response_duration) = match cfg {
             Some(c) => (
                 opt_preset(c, "preset")?,
-                opt_f32(c, "responseDistance", 15.0)?,
-                opt_f32(c, "responseDuration", 1.0)?,
+                opt_f32(c, "responseDistance", DEFAULT_RESPONSE_DISTANCE)?,
+                opt_f32(c, "responseDuration", DEFAULT_RESPONSE_DURATION)?,
             ),
-            None => (Preset::Gentle, 15.0, 1.0),
+            None => (
+                Preset::Gentle,
+                DEFAULT_RESPONSE_DISTANCE,
+                DEFAULT_RESPONSE_DURATION,
+            ),
         };
         let driver = opt_driver(v, "driver")?;
         let from = req_f32(v, "from")?;
@@ -543,6 +553,10 @@ impl SceneryConfig {
             atlas: AtlasGrid::decode(&req_object(v, "atlas")?)?,
             sprites: decode_each(&opt_array(v, "sprites")?, Sprite::decode)?,
             objects: decode_each(&opt_array(v, "objects")?, SceneryObject::decode)?,
+            // lib-world-objects: the placed path's static data arrives via the track's SCENERY
+            // section v2 (`config_wire`), not the studio JS-object path — empty here.
+            assets: Vec::new(),
+            placed: Vec::new(),
         })
     }
 }
@@ -674,6 +688,9 @@ impl TextConfig {
         Ok(TextConfig {
             font: FontConfig::decode(&req_object(v, "font")?)?,
             labels: decode_each(&req_array(v, "labels")?, RoadLabel::decode)?,
+            // lib-world-objects: placed labels arrive via the track's TEXT section v2
+            // (`config_wire`), not the studio JS-object path — empty here.
+            placed: Vec::new(),
         })
     }
 }

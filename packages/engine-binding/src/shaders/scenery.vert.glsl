@@ -1,7 +1,7 @@
-// project-in-shader (scenery slice — the road/field/text rewrite from the same RFC was rolled back;
-// see project-in-shader.md § Status): projection now runs HERE. Rust still resolves the cz-dependent
-// DECISIONS (the back-to-front sort key, the far/"past" culls — engine.rs emit_scenery_into) and hands
-// this shader a fully-resolved WORLD-SPACE billboard corner (built on the ROAD frame — camera-
+// project-in-shader (scenery; road and field project the same way, text is still projected in Rust):
+// projection now runs HERE. Rust still resolves the cz-dependent
+// DECISIONS (the back-to-front sort key, the far/"past" culls — `SceneryLayer::emit`, layers/scenery.rs)
+// and hands this shader a fully-resolved WORLD-SPACE billboard corner (built on the ROAD frame — camera-
 // independent); only the FINAL per-vertex projection (dot(q, forward) etc — Camera::project's exact
 // math) moves CPU → GPU.
 
@@ -55,7 +55,7 @@ void main() {
   // the old 1e-4 CULL_MIN_CZ — that's tuned for the pure behind-camera case and is far too permissive
   // for a billboard whose corner can dip to cz ∈ (0, NEAR_PLANE) without ever going negative, where
   // `scale = CAMERA_DEPTH / cz` still blows up). This is DEFENSE-IN-DEPTH, not the authoritative gate:
-  // Rust's `emit_scenery_into` already checks all 4 corners together before emitting the card at all
+  // Rust's `SceneryLayer::emit` already checks all 4 corners together before emitting the card at all
   // (a GLSL vertex invocation only sees ITS OWN vertex, not its quad's siblings, so it structurally
   // cannot express "drop the whole card" — only Rust can). This flags the one corner that's still
   // unsafe, degrading it to a per-vertex vanish rather than a wedge, in case that guarantee is ever

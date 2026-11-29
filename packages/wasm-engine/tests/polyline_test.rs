@@ -229,6 +229,40 @@ mod tests {
     }
 
     #[test]
+    fn decode_ends_at_an_over_long_varint_and_at_a_coordinate_overflow() {
+        // The 2026-11-29 review (F3): the string also arrives inside an UNTRUSTED track file (the ROUTE
+        // section), so an over-long varint must not shift by 65 — that panicked in a debug build
+        // (`polyline.rs`, the shift) and mis-decoded in a release one (latitudes of −9.2e13°). It now
+        // ends the decode exactly where a truncated varint always has, and a delta that overflows the
+        // accumulated i64 coordinate ends it the same way (`checked_add`).
+        //
+        // A 14-chunk varint: 14 '_' (0x5F → b = 32, continuation set), then 'p' (b = 47, also
+        // continued), then '?' (b = 0, terminator). Before the fix, the 14th chunk shifted by 65.
+        let good = "_p~iF~ps|U"; // one clean point, (38.5, −120.2)
+        let over_long = "_".repeat(14) + "p?";
+        assert_eq!(
+            decode(&(good.to_owned() + &over_long)),
+            decode(good),
+            "an over-long varint ends the decode — the clean point is kept, the garbage is dropped"
+        );
+        // Three deltas of −2^62: lat goes 0 → −2^62 → −2^63, and the third add overflows i64
+        // (panicked "attempt to add with overflow" in a debug build before the fix).
+        let big = format!("{}G?", "_".repeat(12)); // 12 continued zeros, then chunk 8, then lng 0
+        assert_eq!(
+            decode(&big.repeat(3)),
+            decode(&big.repeat(2)),
+            "a coordinate overflow ends the decode — the first two (huge) points are kept"
+        );
+        // The elevation channel rides the same reader: it truncates, never panics, and its shortened
+        // length is what makes a mismatched channel reject downstream (ELEV_MISMATCH).
+        assert_eq!(
+            decode_elevation(&over_long),
+            decode_elevation(""),
+            "an over-long elevation varint yields nothing"
+        );
+    }
+
+    #[test]
     fn encoded_to_segments_empty_input_yields_no_segments() {
         // The seam from_polyline's is_empty() guard relies on: empty / <2-point input decodes
         // to no segments, so integrate_track builds an empty table → the guard fires.

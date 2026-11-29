@@ -66,6 +66,8 @@ fn fixture() -> EngineConfig {
                 cell_span: [1, 1],
             }],
             objects: vec![object(20.0, 4.0), object(60.0, -3.0)],
+            assets: vec![],
+            placed: vec![],
         }),
         text: None,
     }

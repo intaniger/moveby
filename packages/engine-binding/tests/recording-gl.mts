@@ -47,9 +47,10 @@ const PLAIN_CALLS = [
   'generateMipmap', 'texParameteri', 'activeTexture', 'bufferSubData',
 ] as const
 
-/// A stand-in image whose name labels the texture it is uploaded into.
+/// A stand-in image whose name labels the texture it is uploaded into. 256 × 256: a LOADED,
+/// power-of-two image — what every real page passes (the mipmapped uploads reject anything else).
 export function image(name: string): TexImageSource {
-  return { imageName: name } as unknown as TexImageSource
+  return { imageName: name, width: 256, height: 256 } as unknown as TexImageSource
 }
 
 function digest(text: string): string {

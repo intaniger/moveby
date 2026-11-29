@@ -129,6 +129,8 @@ fn one_object_scenery(s: f32, lateral: f32, scale: f32) -> SceneryConfig {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     }
 }
 
@@ -226,7 +228,7 @@ fn billboard_is_culled_when_behind_the_player() {
 /// computed here directly against `Camera`/`TrackPoint`, not through the code under test.
 fn static_object_cz(object_s: f32, lateral: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(object_s);
     let base = Vec3 {
         x: lp.center.x + lp.right_x() * lateral,
@@ -512,7 +514,7 @@ fn a_card_just_beyond_near_plane_still_renders() {
 /// here ⇒ right_w = N(object_s) exactly).
 fn static_object_min_corner_cz(object_s: f32, lateral: f32, scale: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(object_s);
     let half_w = 6.0 * scale * 0.5;
     let foot = Vec3 {
@@ -611,6 +613,8 @@ fn cards_emit_back_to_front_by_view_depth() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -797,6 +801,8 @@ fn rotation_90_aligns_the_card_axis_with_the_tangent() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0; // s=380 is visible + in front here (the cz-sort test's bend geometry)
@@ -903,12 +909,14 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -963,6 +971,8 @@ fn rotation_origin_default_is_byte_identical() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
@@ -1044,6 +1054,8 @@ fn origin_with_zero_rotation_is_byte_identical() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut a = Engine::demo_with_scenery(make([0.5, 0.0])).expect("a valid config must build");
     a.core.position = 249.0;
@@ -1090,6 +1102,8 @@ fn roll_about_center_holds_the_geometric_center_fixed() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -1231,12 +1245,14 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -1332,6 +1348,8 @@ fn valid_scenery() -> SceneryConfig {
                 shape: None,
             }, // overhead
         ],
+        assets: vec![],
+        placed: vec![],
     }
 }
 
@@ -1389,11 +1407,36 @@ fn validate_scenery_rejects_each_domain_error() {
     // O1 — atlas dims: a zero dimension, or px not a whole number of cells (256 % 7 ≠ 0).
     reject(&|c| c.atlas.cols = 0, SceneryError::AtlasDims);
     reject(&|c| c.atlas.cols = 7, SceneryError::AtlasDims);
+    // O1 — the cell count: a grid with more cells than a `u16` sprite id can name (65,536), and one
+    // whose cols·rows does not even fit u32 (3e9 × 2 — that multiply PANICKED in a debug build and
+    // wrapped in a release one before the check; both make the sprite bound or the sprite_index table
+    // unsound).
+    reject(
+        &|c| c.atlas = AtlasGrid { cols: 257, rows: 257, px_width: 257, px_height: 257 },
+        SceneryError::AtlasDims,
+    );
+    reject(
+        &|c| {
+            c.atlas = AtlasGrid {
+                cols: 3_000_000_000,
+                rows: 2,
+                px_width: 3_000_000_000,
+                px_height: 2,
+            }
+        },
+        SceneryError::AtlasDims,
+    );
     // O2 — a sprite: index out of the 8×8 grid · a duplicate index · a non-positive world size.
     reject(&|c| c.sprites[0].sprite = 64, SceneryError::Sprite);
     reject(&|c| c.sprites[1].sprite = 60, SceneryError::Sprite);
     reject(
         &|c| c.sprites[0].world_size = [0.0, 9.0],
+        SceneryError::Sprite,
+    );
+    // O2 — a ±∞ world size too: the NaN-only idiom passes it, and it would emit inf corners the culls
+    // do not drop (the O6 rule's own reason; the O8 comment names this idiom as the hole).
+    reject(
+        &|c| c.sprites[0].world_size = [f32::INFINITY, 9.0],
         SceneryError::Sprite,
     );
     // O7 (v1.2) — a cellSpan block overflowing the grid, or a zero span component (reuses SCENERY_SPRITE):
@@ -1402,12 +1445,19 @@ fn validate_scenery_rejects_each_domain_error() {
     reject(&|c| c.sprites[0].cell_span = [1, 0], SceneryError::Sprite);
     // O3 — an object's sprite (7) is a valid grid cell but is NOT declared in sprites[] {60, 5}.
     reject(&|c| c.objects[0].sprite = 7, SceneryError::ObjectSprite);
-    // O4 — s past the track end · a NaN lateral.
+    // O4 — s past the track end · a NaN lateral · a ±∞ lateral or elevation (a NaN-only check passes
+    // them, and they reach the emit as inf/NaN corners).
     reject(&|c| c.objects[0].s = 6000.0, SceneryError::ObjectS);
     reject(&|c| c.objects[0].lateral = f32::NAN, SceneryError::ObjectS);
+    reject(&|c| c.objects[0].lateral = f32::INFINITY, SceneryError::ObjectS);
+    reject(
+        &|c| c.objects[0].elevation_m = f32::NEG_INFINITY,
+        SceneryError::ObjectS,
+    );
     // O5 — a negative scale. 0 is legal (an explicitly hidden object, 2026-08-05) — see
-    // `validate_scenery_accepts_a_zero_scale_object` below.
+    // `validate_scenery_accepts_a_zero_scale_object` below. ±∞ rejects too (the same idiom hazard).
     reject(&|c| c.objects[0].scale = -0.1, SceneryError::Scale);
+    reject(&|c| c.objects[0].scale = f32::INFINITY, SceneryError::Scale);
     // O6 — a non-finite rotation (NaN or ±∞) ⇒ NaN sincos ⇒ garbage corners.
     reject(
         &|c| c.objects[0].rotation_deg = f32::NAN,
@@ -1578,6 +1628,18 @@ fn validate_scenery_rejects_each_domain_error() {
 }
 
 #[test]
+fn validate_scenery_accepts_a_full_u16_atlas() {
+    // O1's new cell-count bound must not tighten the grid it exists to protect: 256 × 256 = 65,536 cells,
+    // exactly what a `u16` sprite id can name, must still build.
+    let mut c = valid_scenery();
+    c.atlas = AtlasGrid { cols: 256, rows: 256, px_width: 256, px_height: 256 };
+    assert!(
+        validate_scenery(c, 5000.0).is_ok(),
+        "a 256×256 grid (65,536 cells = MAX_ATLAS_CELLS) is valid"
+    );
+}
+
+#[test]
 fn validate_scenery_accepts_a_zero_scale_object() {
     // O5 (2026-08-05, Tiger's call): scale == 0 authors an explicitly hidden object — validation must
     // accept it (only NaN / negative reject), and the emit loop must skip drawing it entirely rather
@@ -1642,8 +1704,7 @@ fn oscillation_composes_additively_with_the_spring() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(sa).expect("a valid composed scenery must build");
-    ea.set_velocity(0.0);
-    ea.update(time); // advance self.time to `time`; velocity 0 ⇒ position unchanged
+    ea.update(time); // advance self.time to `time`; update never moves the playhead
     ea.core.position = position;
 
     // reference: a CONSTANT card at the composed value
@@ -1682,50 +1743,21 @@ fn engine_with_time_rotation(object_s: f32, at: f32) -> Engine {
 }
 
 #[test]
-fn time_advances_unpaused_independent_of_velocity_and_freezes_on_pause() {
+fn update_advances_the_clock_and_position_holds() {
     let mut e = Engine::demo();
-    e.set_velocity(0.0);
     e.update(0.5);
+    assert_eq!(e.core.time, 0.5, "a tick advances the clock");
+    e.update(0.5);
+    assert_eq!(e.core.time, 1.0, "the clock keeps advancing");
     assert_eq!(
-        e.core.time, 0.5,
-        "time advances at velocity 0 — a standstill still ticks the clock"
-    );
-    e.set_velocity(10.0);
-    e.update(0.5);
-    assert_eq!(e.core.time, 1.0, "time keeps advancing while moving");
-    e.set_paused(true);
-    e.update(0.5);
-    assert_eq!(
-        e.core.time, 1.0,
-        "pause freezes the clock (the early-return skips the += dt)"
-    );
-}
-
-#[test]
-fn a_paused_update_arms_no_time_animation() {
-    // The object stands 10 m ahead and arms 15 m before it, so the playhead at 0 is already inside the
-    // trigger. A paused tick must still do nothing: it moves no clock AND it runs no arming step.
-    let mut e = engine_with_time_rotation(10.0, -15.0);
-    e.set_paused(true);
-    e.update(0.5);
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        None,
-        "paused: unarmed"
-    );
-    e.set_paused(false);
-    e.update(0.5);
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(0.5),
-        "the first tick that plays arms it, at its own clock"
+        e.core.position, 0.0,
+        "position has no integrator (lib-route-camera): seek owns the playhead"
     );
 }
 
 #[test]
 fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.set_velocity(0.0); // drive `time` (and arming) without moving `position`
     e.core.position = 80.0;
     e.update(2.0); // time → 2.0; d = 80 − 100 = −20 < −10 ⇒ NOT armed
     assert_eq!(
@@ -1745,7 +1777,6 @@ fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
 #[test]
 fn seek_reconciles_the_time_trigger_store() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.set_velocity(0.0);
     e.core.position = 95.0;
     e.update(3.0); // time → 3.0; d = −5 ≥ −10 ⇒ armed at τ = 3.0
     assert_eq!(
@@ -1764,7 +1795,7 @@ fn seek_reconciles_the_time_trigger_store() {
         Some(3.0),
         "seek across the trigger arms at now"
     );
-    e.update(5.0); // time → 8.0, position held (velocity 0); already armed in-region ⇒ τ NOT re-stamped
+    e.update(5.0); // time → 8.0 (the playhead holds — update has no integrator); already armed in-region ⇒ τ NOT re-stamped
     assert_eq!(
         e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(3.0),
@@ -1903,12 +1934,12 @@ fn time_rotation_progresses_while_stopped_and_matches_eval() {
     let object_s = 30.0;
     let spring = two_state_time(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 2.0); // arm 15 m before the object
     let mut e = engine_with_anim(object_s, only_rotation(spring));
-    e.set_velocity(0.0);
     e.core.position = object_s - 5.0; // d = −5 ≥ −15 ⇒ armed; object 5 m ahead ⇒ visible
     e.update(1.0); // time → 1.0, arm at τ = 1.0; elapsed 0 ⇒ rotation = from
     let at_arm = e.scenery_buffer();
     assert_eq!(at_arm.len(), 4 * STRIDE, "the card must be visible");
-    // STOPPED (velocity 0) — advancing the wall clock must still progress the rotation:
+    // The playhead holds (update has no integrator) — advancing the wall clock must still progress
+    // the rotation:
     e.update(1.0); // time → 2.0, position held; elapsed = 1.0
     let later = e.scenery_buffer();
     assert_ne!(
@@ -1992,9 +2023,10 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut e = Engine::demo_with_scenery(scenery).expect("a valid two-object scenery must build");
-    e.set_velocity(0.0);
     e.core.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
     e.update(1.0); // time → 1.0; arm object[1] at τ = 1.0 (arm loop walks ALL objects ⇒ absolute index)
     assert_eq!(
@@ -2007,7 +2039,7 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
         Some(1.0),
         "object[1] armed at τ = 1.0 (absolute index 1)"
     );
-    e.update(1.0); // time → 2.0; object[1] elapsed = 1.0 ⇒ its rotation progresses while stopped
+    e.update(1.0); // time → 2.0; object[1] elapsed = 1.0 ⇒ its rotation progresses while the playhead holds
     let two_obj = e.scenery_buffer();
     assert_eq!(
         two_obj.len(),
@@ -2250,6 +2282,8 @@ fn two_objects_join_to_their_own_sprite_size_and_uv_cell() {
                 shape: None,
             }, // far
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 0.0;
@@ -2343,12 +2377,14 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
                 shape: None,
             },
         ],
+        assets: vec![],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_scenery(scenery).expect("a valid config must build");
     engine.core.position = 249.0;
 
     // Document the divergence INDEPENDENTLY: cz = (base − eye)·forward, the buffer's own depth metric.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_lo_s, cz_hi_s) = (cz(380.0), cz(408.0));
     assert!(
@@ -2695,6 +2731,8 @@ fn validate_scenery_accepts_a_fitting_cellspan_block() {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     };
     assert!(
         validate_scenery(scenery, 5000.0).is_ok(),

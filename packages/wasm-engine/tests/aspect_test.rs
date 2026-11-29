@@ -61,7 +61,7 @@ fn camera_at_default_aspect_is_the_no_op_one() {
     let engine = Engine::demo();
     let tp = engine.sample(0.0);
     assert_eq!(
-        Camera::at(&tp).aspect,
+        Camera::at(&tp, 0.0, CAMERA_HEIGHT).aspect,
         1.0,
         "Camera::at must default to the no-op aspect 1.0 (the existing suite's baseline)"
     );
@@ -96,6 +96,8 @@ fn one_card(s: f32, lateral: f32) -> SceneryConfig {
             oscillate: None,
             shape: None,
         }],
+        assets: vec![],
+        placed: vec![],
     }
 }
 

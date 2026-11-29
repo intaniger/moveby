@@ -1,9 +1,12 @@
-//! wasm-engine — Architecture B pseudo-3D road renderer (project in Rust, pass-through vertex shader).
+//! wasm-engine — a 3D road renderer with a retro presentation. Rust emits the geometry as flat vertex
+//! buffers; raw WebGL draws it (no graphics library). Road, field and scenery carry world-space corners
+//! and project in the vertex shader; text is still projected in Rust (a pass-through vertex shader).
 //! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
 //! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
-//! file per layer, the pure geometry leaves in geometry.rs, the construction contract +
-//! validators in contract.rs, the
-//! test-only API in test_ext.rs.
+//! file per layer, the pure geometry leaves beside their owners (route/sample, base/atlas,
+//! layers/{road,field/mesh,text/layout}), each owner's schema + rules beside it
+//! (route/schema, layers/{field,scenery,text}/schema, anim/schema, base/{atlas,color}), the
+//! shared animation types in anim/, and the test-only API in test_ext.rs.
 
 // ── Notation ──────────────────────────────────────────────────────────────────
 //
@@ -19,7 +22,8 @@
 //   ḡ_j       smoothed per-vertex slope tangent (length-weighted secant of its two neighbours)
 //   C(s)      centreline world position · T = tangent (sin θ, cos θ) · N = right normal (cos θ, −sin θ)
 //
-// Camera / projection (Architecture B = project in Rust; the vertex shader is a pass-through):
+// Camera / projection (text projects in Rust, a pass-through vertex stage; road, field and scenery run
+// the same math in GLSL — project-in-shader):
 //   cx,cy,cz  a point in camera space: right (ray·right), up (ray.y), forward DEPTH (ray·forward)
 //   scale     perspective scale = CAMERA_DEPTH / cz (large = near)
 //   w         homogeneous clip coord, kept = 1 here, so emitted verts are already NDC
@@ -41,12 +45,13 @@
 // Process shorthands:
 //   DRY Don't-Repeat-Yourself · CQS Command-Query Separation · DCE Dead-Code Elimination
 //   E0502     Rust borrow-check error (conflicting borrows)
-//   E1–E4 / O1–O5   field / scenery validation errors (see FieldError / SceneryError)
+//   E1–E6 / O1–O11  field / scenery validation rules (E3 is a retired row; see FieldError / SceneryError)
 //   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
 
+mod anim;
+mod base;
 pub mod camera;
 pub mod config_wire;
-pub mod consts;
 pub mod contract;
 mod core;
 // The JS-object config decoder (js-sys `Reflect` walk) — the AUTHORING-only extraction path. Gated to the
@@ -57,43 +62,48 @@ mod core;
 #[cfg(feature = "studio")]
 mod decode;
 mod engine;
-pub mod expr;
-mod field_layer;
-pub mod geometry;
+mod layers;
 mod macros;
-pub mod polyline;
-mod road_layer;
-mod scenery_layer;
-mod spring;
+mod route;
 pub mod test_ext;
-mod text_layer;
-pub mod track;
-mod varint;
-pub mod vec;
 
 // Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
 // the split), and `Side` is the #[wasm_bindgen] JS enum.
-pub use config_wire::{WIRE_VERSION, WireError, decode as decode_config, encode as encode_config};
+pub use base::wire::WireError;
+pub use config_wire::{WIRE_VERSION, decode as decode_config, encode as encode_config};
+pub use base::{consts, expr, vec}; // OQ6 (a): the five moved modules keep their tests/ paths
+pub use route::{polyline, track};
 pub use consts::{
     FIELD_FLOATS_PER_VERTEX, FLOATS_PER_VERTEX, SCENERY_FLOATS_PER_VERTEX, TEXT_FLOATS_PER_VERTEX,
     VERTS_PER_QUAD_INDEXED,
 };
-pub use contract::{
-    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldError, FieldSpan, FontConfig,
-    GlyphRecord, KEYFRAMES_MAX, Keyframe, LaneError, LaneSpan, Oscillation, Preset,
-    PropertyAnimation, RoadLabel, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, SceneryAnimation,
-    SceneryConfig, SceneryError, SceneryObject, SceneryOscillation, SceneryShape, ShapeBinding,
-    ShapeParam, ShapeVar, Side, Sprite, TextAnimation, TextConfig, TextError, TextShape, Waveform,
-    resolve_and_validate_fields, validate_field_atlas_cells, validate_scenery, validate_text,
+pub use anim::schema::{
+    Driver, Oscillation, Preset, PropertyAnimation, SceneryAnimation, SceneryOscillation,
+    SceneryShape, ShapeBinding, ShapeParam, ShapeVar, TextAnimation, TextShape, Waveform,
+    KEYFRAMES_MAX, Keyframe, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
 };
+pub use base::atlas::AtlasGrid;
+pub use contract::EngineConfig;
+pub use layers::field::schema::{
+    FieldError, FieldSpan, Side, resolve_and_validate_fields, validate_field_atlas_cells,
+};
+pub use layers::scenery::schema::{
+    PlacedObject, SceneryAsset, SceneryConfig, SceneryError, SceneryObject, Sprite,
+    validate_scenery,
+};
+pub use layers::text::schema::{
+    FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TextConfig, TextError, validate_text,
+};
+pub use route::schema::{DividerPattern, LaneError, LaneSpan};
 // `encode_config_bytes` is the studio-only JS→X2 export (config_wire.rs) — re-exported only when its own
 // `#[wasm_bindgen]` root compiles, so the lean flavor's `pub use` surface matches its actual JS surface.
 #[cfg(feature = "studio")]
 pub use config_wire::encode_config_bytes;
 pub use engine::Engine;
-pub use geometry::{
-    GlyphQuad, clip_lambda, cursor_advance, dash_anchor, field_tile_anchor, grid_cell_uv, layout,
-    sample_between, span_strip_range,
-};
-pub use spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
+pub use base::atlas::grid_cell_uv;
+pub use layers::field::mesh::{clip_lambda, field_tile_anchor, span_strip_range};
+pub use layers::road::dash_anchor;
+pub use layers::text::layout::{GlyphQuad, layout};
+pub use route::sample::{cursor_advance, sample_between};
+pub use anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 pub use test_ext::EngineTestExt;

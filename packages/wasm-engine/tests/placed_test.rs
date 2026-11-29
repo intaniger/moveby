@@ -1,0 +1,475 @@
+//! Cargo-tests the placed-card path (lib-world-objects Phase 2) behind the pure `scenery_buffer()`
+//! seam: the conversion that proves equality (road-frame card ↔ placed record, including the pivot
+//! term), the clockwise yaw sign (decision 34), the `SCENE_VALUE` rules (decisions 36 + 60, applied
+//! all-or-nothing), drawing past the track's end (Q30 (a)), and the one merged back-to-front sort
+//! (Decision 4). The riskiest geometry is verified here, not in GL (Core Principle 1).
+
+use wasm_engine::camera::Camera;
+use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT};
+use wasm_engine::test_ext::world_from_road;
+use wasm_engine::vec::Vec3;
+use wasm_engine::{
+    AtlasGrid, Engine, EngineTestExt, PlacedObject, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
+    SceneryConfig, SceneryObject, Sprite,
+};
+
+const STRIDE: usize = SCENERY_FLOATS_PER_VERTEX;
+
+/// The mock atlas the fixtures share (the `scenery_test` twin): a 2×2 / 64² sheet ⇒ 32-texel cells.
+const MOCK_ATLAS: AtlasGrid = AtlasGrid {
+    cols: 2,
+    rows: 2,
+    px_width: 64,
+    px_height: 64,
+};
+
+/// One road-frame object with no animation (the conversion's input), its sprite beside it.
+fn static_object(s: f32, lateral: f32, origin: [f32; 2]) -> (SceneryObject, Sprite) {
+    (
+        SceneryObject {
+            s,
+            lateral,
+            sprite: 1,
+            elevation_m: 0.0,
+            scale: 1.0,
+            rotation_deg: 0.0,
+            pitch_deg: 0.0,
+            roll_deg: 0.0,
+            rotation_origin: origin,
+            animate: None,
+            oscillate: None,
+            shape: None,
+        },
+        Sprite {
+            sprite: 1,
+            world_size: [6.0, 3.0],
+            cell_span: [1, 1],
+        },
+    )
+}
+
+/// A placed-only engine over the MOCK track: one asset (cell 1), one placed card bound to it, the
+/// card's static row = `card`'s origin. The caller writes the block per frame.
+fn placed_engine(origin: [f32; 2]) -> Engine {
+    Engine::demo_with_scenery(SceneryConfig {
+        atlas: MOCK_ATLAS,
+        sprites: vec![],
+        objects: vec![],
+        assets: vec![SceneryAsset {
+            cell: 1,
+            cell_span: [1, 1],
+        }],
+        placed: vec![PlacedObject {
+            asset: 0,
+            rotation_origin: origin,
+        }],
+    })
+    .expect("the placed MOCK engine builds")
+}
+
+/// The block for one asset + one placed card:
+/// `[camera 0, 0][width, height][x, y, z, yaw, pitch, roll, scale]` (Decision 7's order).
+fn one_card_block(size: [f32; 2], record: [f32; 7]) -> Vec<f32> {
+    vec![
+        0.0, 0.0, size[0], size[1], record[0], record[1], record[2], record[3], record[4],
+        record[5], record[6],
+    ]
+}
+
+/// The road-frame twin's engine: one road object + its sprite, nothing else.
+fn road_engine(object: &SceneryObject, sprite: &Sprite) -> Engine {
+    Engine::demo_with_scenery(SceneryConfig {
+        atlas: MOCK_ATLAS,
+        sprites: vec![*sprite],
+        objects: vec![object.clone()],
+        assets: vec![],
+        placed: vec![],
+    })
+    .expect("the road MOCK engine builds")
+}
+
+fn corner(quads: &[f32], k: usize) -> Vec3 {
+    let base = k * STRIDE;
+    Vec3 {
+        x: quads[base],
+        y: quads[base + 1],
+        z: quads[base + 2],
+    }
+}
+
+fn uv_of(quads: &[f32], k: usize) -> (f32, f32) {
+    (quads[k * STRIDE + 3], quads[k * STRIDE + 4])
+}
+
+/// `Camera::project`'s exact math (camera.rs), re-derived in the test — the tests/ seam re-derives
+/// NDC via the same three dot products; aspect = 1.0 (the test baseline).
+fn ndc(cam: &Camera, world: Vec3) -> (f32, f32) {
+    let ray = world.sub(cam.pos);
+    let right = Vec3 {
+        x: cam.forward.z,
+        y: 0.0,
+        z: -cam.forward.x,
+    };
+    let scale = CAMERA_DEPTH / ray.dot(cam.forward);
+    (scale * ray.dot(right), scale * ray.y)
+}
+
+/// The largest NDC gap between two one-quad buffers, corner by corner (x and y).
+fn max_ndc_gap(a: &[f32], b: &[f32], cam: &Camera) -> f32 {
+    let mut gap = 0.0_f32;
+    for k in 0..4 {
+        let (anx, any) = ndc(cam, corner(a, k));
+        let (bnx, bny) = ndc(cam, corner(b, k));
+        gap = gap.max((anx - bnx).abs()).max((any - bny).abs());
+    }
+    gap
+}
+
+/// The conversion proves equality: for every static object of the real `track.bin`, the converted
+/// placed record draws the SAME 4 corners as the road-frame card (within 1e-4 NDC), at 20 frames.
+#[test]
+fn placed_object_matches_road_object() {
+    let cfg = wasm_engine::decode_config(include_bytes!("fixtures/track.bin")).expect("track.bin decodes");
+    let config = cfg.scenery.clone().expect("track.bin declares scenery");
+    let build = |scenery: SceneryConfig| {
+        Engine::from_parts(
+            &cfg.polyline,
+            cfg.elevation.as_deref(),
+            Vec::new(),
+            None,
+            Vec::new(),
+            Some(scenery),
+            None,
+        )
+        .expect("the single-card engine builds")
+    };
+    let track_length = build(SceneryConfig {
+        atlas: config.atlas,
+        sprites: vec![],
+        objects: vec![],
+        assets: vec![],
+        placed: vec![],
+    })
+    .track_length();
+    let static_objects: Vec<&SceneryObject> = config
+        .objects
+        .iter()
+        .filter(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none())
+        .collect();
+    assert!(
+        !static_objects.is_empty(),
+        "the fixture must carry static objects for the sweep to compare anything"
+    );
+
+    let mut compared_frames = 0;
+    for object in &static_objects {
+        if object.scale == 0.0 {
+            continue; // hidden on both paths — nothing to compare
+        }
+        let sprite = config
+            .sprites
+            .iter()
+            .find(|s| s.sprite == object.sprite)
+            .expect("O3: the object's sprite is declared");
+        // The road twin: the object ALONE, so the quad (when admitted) is attributable.
+        let mut road = build(SceneryConfig {
+            atlas: config.atlas,
+            sprites: vec![*sprite],
+            objects: vec![(*object).clone()],
+            assets: vec![],
+            placed: vec![],
+        });
+        // The placed twin: the object's sprite becomes its asset, with `world_size` as fixed
+        // width/height; the static row keeps the object's origin.
+        let mut placed = build(SceneryConfig {
+            atlas: config.atlas,
+            sprites: vec![],
+            objects: vec![],
+            assets: vec![SceneryAsset {
+                cell: sprite.sprite,
+                cell_span: sprite.cell_span,
+            }],
+            placed: vec![PlacedObject {
+                asset: 0,
+                rotation_origin: object.rotation_origin,
+            }],
+        });
+        let lp = road.sample(object.s);
+        let record = world_from_road(object, sprite.world_size, &lp);
+        placed
+            .set_value_block(&one_card_block(sprite.world_size, record))
+            .expect("the converted record passes the value check");
+
+        for k in 0..20 {
+            let position = (k as f32 + 0.5) * track_length / 20.0;
+            road.seek(position);
+            placed.seek(position);
+            let road_quads = road.scenery_buffer();
+            let placed_quads = placed.scenery_buffer();
+            // Admission is per-path by design: a road card the window or the "past" cull dropped has
+            // no placed twin to compare (the placed path has neither `s`-based cull). The claim is:
+            // WHERE BOTH draw, the cards agree.
+            if road_quads.len() != 4 * STRIDE || placed_quads.len() != 4 * STRIDE {
+                continue;
+            }
+            let cam = Camera::at(&road.sample(position), 0.0, CAMERA_HEIGHT);
+            let gap = max_ndc_gap(&road_quads, &placed_quads, &cam);
+            assert!(
+                gap < 1e-4,
+                "object at s = {} (origin {:?}): the converted card moved {gap:.3e} NDC at position {position}",
+                object.s,
+                object.rotation_origin,
+            );
+            for corner_index in 0..4 {
+                assert_eq!(
+                    uv_of(&road_quads, corner_index),
+                    uv_of(&placed_quads, corner_index),
+                    "the asset's UV must be the sprite's"
+                );
+            }
+            compared_frames += 1;
+        }
+    }
+    assert!(
+        compared_frames > 0,
+        "the sweep must compare at least one admitted (object, position) pair"
+    );
+}
+
+/// The pivot term keeps the card's PIVOT in place: with `originX` at an edge and a heading ≠ 0 (the
+/// κ = +0.05 arc turns ~86°), the converted card lands exactly on the road-frame card — and the
+/// UNCORRECTED record (the term dropped) moves it by metres, which is what the term exists to stop.
+#[test]
+fn placed_pivot_keeps_the_road_card_in_place() {
+    let (object, sprite) = static_object(60.0, 2.0, [1.0, 0.0]); // pivot at the card's right edge
+    let mut road = road_engine(&object, &sprite);
+    let lp = road.sample(object.s);
+    let record = world_from_road(&object, sprite.world_size, &lp);
+    let mut placed = placed_engine([1.0, 0.0]);
+    placed
+        .set_value_block(&one_card_block(sprite.world_size, record))
+        .expect("the corrected record passes the value check");
+
+    road.seek(45.0); // the player 15 m back down the arc: the card ahead, both paths admit it
+    placed.seek(45.0);
+    let road_quads = road.scenery_buffer();
+    let placed_quads = placed.scenery_buffer();
+    assert_eq!(road_quads.len(), 4 * STRIDE, "the road card is admitted");
+    assert_eq!(placed_quads.len(), 4 * STRIDE, "so is the converted card");
+    let cam = Camera::at(&road.sample(45.0), 0.0, CAMERA_HEIGHT);
+    let gap = max_ndc_gap(&road_quads, &placed_quads, &cam);
+    assert!(
+        gap < 1e-4,
+        "the converted card moved {gap:.3e} NDC — the pivot term failed to hold the pivot"
+    );
+
+    // The mutation-killed half: the SAME record with the pivot term dropped (the draft RFC's
+    // formula) must move the card in WORLD metres — measured here corner by corner, since a 1.5 m
+    // sideways shift at depth can read small in NDC but is never under half a metre in world.
+    let px = (object.rotation_origin[0] - 0.5) * sprite.world_size[0] * object.scale;
+    let (normal_x, normal_z) = (lp.right_x(), lp.right_z());
+    let mut uncorrected = record;
+    uncorrected[0] -= px * (normal_x - 1.0);
+    uncorrected[2] -= px * normal_z;
+    placed
+        .set_value_block(&one_card_block(sprite.world_size, uncorrected))
+        .expect("the uncorrected record is still well-formed");
+    let moved = placed.scenery_buffer();
+    assert_eq!(moved.len(), 4 * STRIDE, "the moved card still draws");
+    let mut moved_m = 0.0_f32;
+    for k in 0..4 {
+        let r = corner(&road_quads, k);
+        let m = corner(&moved, k);
+        moved_m = moved_m
+            .max((r.x - m.x).abs())
+            .max((r.y - m.y).abs())
+            .max((r.z - m.z).abs());
+    }
+    assert!(
+        moved_m > 0.5,
+        "dropping the pivot term must move the card — the corners moved only {moved_m:.3} m"
+    );
+}
+
+/// Decision 34: a placed card at yaw +90° faces +X — its corners' plane is ⟂ X and its normal
+/// points down +X. The control at yaw 0 faces +Z (decision 20's rest orientation). The card stands
+/// 30 m ahead of the player at seek 0 — inside the camera-depth window (a card at cz > 160 m is
+/// legitimately culled, Decision 5).
+#[test]
+fn placed_yaw_turns_the_card() {
+    let mut engine = placed_engine([0.5, 0.0]); // the default pivot ⇒ no Δ, the plain card
+    let record = [0.0, 0.0, 30.0, 90.0, 0.0, 0.0, 1.0]; // 30 m down +Z of the seek-0 camera
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], record))
+        .expect("the record passes the value check");
+    engine.seek(0.0);
+    let quads = engine.scenery_buffer();
+    assert_eq!(quads.len(), 4 * STRIDE, "the card draws wherever it stands");
+
+    // The card plane: all four corners share x ≈ 0 (⟂ X), and the winding (bl→br × bl→tl)
+    // points down +X — the facing decision 34 names.
+    for k in 0..4 {
+        let c = corner(&quads, k);
+        assert!(
+            c.x.abs() < 1e-4,
+            "a +90° card lies in a plane ⟂ X; corner {k} drifted to x = {}",
+            c.x
+        );
+    }
+    let (bl, br, tl) = (corner(&quads, 0), corner(&quads, 1), corner(&quads, 2));
+    let across = br.sub(bl);
+    let up = tl.sub(bl);
+    let normal = Vec3 {
+        x: across.y * up.z - across.z * up.y,
+        y: across.z * up.x - across.x * up.z,
+        z: across.x * up.y - across.y * up.x,
+    };
+    assert!(normal.x > 0.0, "the +90° card's normal faces +X");
+
+    // The control: yaw 0 faces +Z (the card spans X, its plane ⟂ Z, normal down +Z).
+    let mut engine = placed_engine([0.5, 0.0]);
+    let record = [0.0, 0.0, 30.0, 0.0, 0.0, 0.0, 1.0];
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], record))
+        .expect("the record passes the value check");
+    engine.seek(0.0);
+    let quads = engine.scenery_buffer();
+    assert_eq!(quads.len(), 4 * STRIDE);
+    for k in 0..4 {
+        let c = corner(&quads, k);
+        assert!(
+            (c.z - 30.0).abs() < 1e-4,
+            "a yaw-0 card lies in a plane ⟂ Z; corner {k} drifted to z = {}",
+            c.z
+        );
+    }
+}
+
+/// Decisions 36 + 60: a value that is not finite, an asset size below 0, a `scale` below 0, and a
+/// block of the wrong length each fail loud with `SCENE_VALUE`'s index — and a rejected block writes
+/// NOTHING, so the next draw never mixes two frames' values. A size of 0 and a `scale` of 0 are
+/// legal and hide the card.
+#[test]
+fn a_bad_value_fails_loud() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut engine = placed_engine([0.5, 0.0]);
+    let len = engine.value_block_len();
+    assert_eq!(len, 2 + 2 + 7, "2 camera slots + 1 asset × 2 + 1 record × 7");
+
+    // A good block draws one card; this is the frame a rejected block must leave untouched.
+    let lp = engine.sample(object.s);
+    let record = world_from_road(&object, sprite.world_size, &lp);
+    let good = one_card_block(sprite.world_size, record);
+    engine.set_value_block(&good).expect("the good block passes");
+    engine.seek(45.0);
+    assert_eq!(engine.scenery_buffer().len(), 4 * STRIDE);
+
+    // NaN x (the record's first value) — the index is the BLOCK index: 2 camera + 2 asset + 0.
+    let mut nan_x = good.clone();
+    nan_x[4] = f32::NAN;
+    assert_eq!(engine.set_value_block(&nan_x), Err(4));
+    // An asset size below 0 — block index 2 (the width slot).
+    let mut negative_size = good.clone();
+    negative_size[2] = -1.0;
+    assert_eq!(engine.set_value_block(&negative_size), Err(2));
+    // A `scale` below 0 — block index 2 + 2 + 6 = 10.
+    let mut negative_scale = good.clone();
+    negative_scale[10] = -0.5;
+    assert_eq!(engine.set_value_block(&negative_scale), Err(10));
+    // A wrong length — the index is the EXPECTED length, and nothing is written.
+    assert_eq!(engine.set_value_block(&good[..len - 1]), Err(len));
+    assert_eq!(engine.set_value_block(&[0.0; 12]), Err(len));
+
+    // Every rejection above left the good frame untouched: the draw is still exactly the good card —
+    // a fresh engine over the SAME good block emits the identical buffer.
+    let mut fresh = placed_engine([0.5, 0.0]);
+    fresh.set_value_block(&good).expect("the good block passes");
+    fresh.seek(45.0);
+    assert_eq!(engine.scenery_buffer(), fresh.scenery_buffer());
+}
+
+/// Q30 (a): the player past the track's end — the road-frame part draws nothing (no `s` window) and
+/// the placed card ahead STILL draws from its values.
+#[test]
+fn placed_object_draws_past_the_track_end() {
+    let mut engine = placed_engine([0.5, 0.0]);
+    let end = engine.track_length();
+    let lp_end = engine.sample(end);
+    // A finish arch 30 m beyond the route's last sample, along its tangent.
+    let record = [
+        lp_end.center.x + lp_end.tangent_x() * 30.0,
+        lp_end.center.y,
+        lp_end.center.z + lp_end.tangent_z() * 30.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    ];
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], record))
+        .expect("the record passes the value check");
+    engine.seek(end); // w_hi = min(w_lo + VIEW_DISTANCE, track_end) ≤ w_lo ⇒ no road window
+    let quads = engine.scenery_buffer();
+    assert_eq!(
+        quads.len(),
+        4 * STRIDE,
+        "the placed card must draw past the track's end"
+    );
+}
+
+
+/// Decision 4: road-frame and placed cards sort together, farthest first — the buffer's first quad
+/// is the one with the larger camera depth, whichever kind it is.
+#[test]
+fn placed_and_road_objects_sort_together() {
+    let (object, sprite) = static_object(40.0, 2.0, [0.5, 0.0]);
+    let mut engine = Engine::demo_with_scenery(SceneryConfig {
+        atlas: MOCK_ATLAS,
+        sprites: vec![sprite],
+        objects: vec![object.clone()],
+        assets: vec![SceneryAsset {
+            cell: 1,
+            cell_span: [1, 1],
+        }],
+        placed: vec![PlacedObject {
+            asset: 0,
+            rotation_origin: [0.5, 0.0],
+        }],
+    })
+    .expect("the mixed MOCK engine builds");
+
+    // The placed card stands at the road card's spot, 5 m closer to the player (along the tangent;
+    // seg 0 is the MOCK track's straight, heading 0 ⇒ +Z forward).
+    let lp = engine.sample(object.s);
+    let record = [
+        lp.center.x + lp.right_x() * object.lateral - lp.tangent_x() * 5.0,
+        lp.center.y,
+        lp.center.z + lp.right_z() * object.lateral - lp.tangent_z() * 5.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    ];
+    engine
+        .set_value_block(&one_card_block(sprite.world_size, record))
+        .expect("the record passes the value check");
+    engine.seek(20.0);
+    let quads = engine.scenery_buffer();
+    assert_eq!(quads.len(), 8 * STRIDE, "both cards draw");
+
+    // On the straight, seg 0's heading is 0: each card's right axis is (1, 0, 0), exactly ⟂ the
+    // camera's forward — so a quad's FIRST corner has the card foot's own camera depth. The placed
+    // card was placed 5 m closer (cz ≈ 15) than the road card (cz ≈ 20), and the buffer must read
+    // far → near: road card = corners 0–3, placed card = corners 4–7.
+    let cam = Camera::at(&engine.sample(20.0), 0.0, CAMERA_HEIGHT);
+    let road_cz = cam.depth(corner(&quads, 0));
+    let placed_cz = cam.depth(corner(&quads, 4));
+    assert!(
+        (road_cz - 20.0).abs() < 1.0,
+        "the road-frame card (cz ≈ 20) must come first in the buffer (got {road_cz})"
+    );
+    assert!(
+        (placed_cz - 15.0).abs() < 1.0,
+        "the placed card (cz ≈ 15) must come second in the buffer (got {placed_cz})"
+    );
+}

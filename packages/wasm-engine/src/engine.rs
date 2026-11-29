@@ -1,28 +1,32 @@
 //! `struct Engine`, the one `#[wasm_bindgen]` façade, and its WHOLE inherent `impl` (two blocks: the JS
 //! surface + a plain block for the Rust-only construction path). It holds one `Core` and one struct per
-//! layer, each with its whole `impl` in its own file: core.rs, road_layer.rs, field_layer.rs,
-//! scenery_layer.rs, text_layer.rs. A layer reads the core and never another layer. The pure geometry
-//! leaves live in geometry.rs, the construction schema + validators in contract.rs, the test-only API in
+//! layer, each with its whole `impl` in its own file: core.rs, layers/road.rs, layers/field.rs,
+//! layers/scenery.rs, layers/text.rs. A layer reads the core and never another layer. The pure geometry
+//! leaves live beside their owners (route/sample, base/atlas, layers/field/mesh, layers/text/layout),
+//! each owner's schema + rules beside it, the shared animation types in anim/, and the test-only API in
 //! test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
-use crate::consts::SEGMENT_LENGTH;
-use crate::contract::{
-    AtlasGrid, FieldSpan, LaneSpan, SceneryConfig, TextConfig, resolve_and_validate_fields,
-    validate_field_atlas_cells,
+use crate::base::consts::{SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::{
+    FieldSpan, resolve_and_validate_fields, validate_field_atlas_cells,
 };
+use crate::layers::scenery::schema::SceneryConfig;
+use crate::layers::text::schema::TextConfig;
+use crate::route::schema::LaneSpan;
 // `EngineConfig` is named only in the studio-only `Engine::new` (JS-object constructor); gate the import
 // so the lean flavor has no unused-import warning (engine-build-flavors RFC).
 #[cfg(feature = "studio")]
 use crate::contract::EngineConfig;
 use crate::core::Core;
-use crate::field_layer::FieldLayer;
+use crate::layers::field::FieldLayer;
 use crate::macros::zero_copy_pass;
-use crate::polyline;
-use crate::road_layer::RoadLayer;
-use crate::scenery_layer::SceneryLayer;
-use crate::text_layer::TextLayer;
-use crate::track::{
+use crate::route::polyline;
+use crate::layers::road::RoadLayer;
+use crate::layers::scenery::SceneryLayer;
+use crate::layers::text::TextLayer;
+use crate::route::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
     split_segments_at, validate_lanes,
 };
@@ -34,19 +38,26 @@ pub struct Engine {
     /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive and read it.
     #[wasm_bindgen(skip)]
     pub core: Core,
-    /// The road ribbon: always there, because every track has a route (road_layer.rs).
+    /// The road ribbon: always there, because every track has a route (layers/road.rs).
     #[wasm_bindgen(skip)]
     pub road: RoadLayer,
-    /// The textured ground (field_layer.rs). `None` when the track has no field spans.
+    /// The textured ground (layers/field.rs). `None` when the track has no field spans.
     #[wasm_bindgen(skip)]
     pub field: Option<FieldLayer>,
-    /// The roadside billboards and their animation state (scenery_layer.rs). `None` when the track
+    /// The roadside billboards and their animation state (layers/scenery.rs). `None` when the track
     /// declares no scenery.
     #[wasm_bindgen(skip)]
     pub scenery: Option<SceneryLayer>,
-    /// The road-anchored labels (text_layer.rs). `None` when the track declares no text.
+    /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
     #[wasm_bindgen(skip)]
     pub text: Option<TextLayer>,
+    /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
+    /// 2·A][placed object records 7·O][label records 6·L]`, in the track's order. Sized ONCE by
+    /// `install_layers` from the declared layers (a copy never allocates), written all-or-nothing by
+    /// `set_value_block` (the Rust-only entry; the JS entry is `scene-wasm-handoff`'s), read by each
+    /// layer's emit through its slice. `#[wasm_bindgen(skip)]`: off the JS surface.
+    #[wasm_bindgen(skip)]
+    pub values: Vec<f32>,
 }
 
 zero_copy_pass!(
@@ -67,8 +78,9 @@ zero_copy_pass!(
     vbuf,
     [],
     max_floats,
+    values_before [],
     emit,
-    "SceneryLayer::new sized the store for every declared object, and the cull only DROPS objects"
+    "SceneryLayer::new sized the store for every declared object (road-frame and placed), and the cull only DROPS objects"
 );
 zero_copy_pass!(
     optional field,
@@ -89,8 +101,9 @@ zero_copy_pass!(
     vbuf,
     [ranges],
     max_floats,
+    values_before [scenery],
     emit,
-    "TextLayer::new sized the store for every declared label's glyph quads; the per-frame cull only DROPS labels/glyphs"
+    "TextLayer::new sized the store for every declared label's glyph quads (road-frame and placed); the per-frame cull only DROPS labels/glyphs"
 );
 
 #[wasm_bindgen]
@@ -111,6 +124,7 @@ impl Engine {
             field,
             scenery: None, // set by the caller: this layer is validated against the core before it exists here
             text: None,    // set by the caller, like the scenery
+            values: Vec::new(), // sized by `install_layers` when the layers are set
         }
     }
 
@@ -120,6 +134,16 @@ impl Engine {
     /// poison the projection with NaN/∞.
     pub fn set_aspect(&mut self, aspect: f32) {
         self.core.set_aspect(aspect);
+    }
+
+    /// Set the camera's ride offsets — `x` metres along the road's right vector, `y` metres above the
+    /// route's surface (decisions 25–27, lib-route-camera). The camera's heading stays the road's
+    /// tangent; only the eye's seat moves. The library calls this each frame with the scene's camera
+    /// block; a host that never calls it gets the centreline camera. Fail-soft on a non-finite value
+    /// (either one): keep the prior offsets — a NaN here would put a NaN in the eye and garble every
+    /// later frame (the `set_aspect` contract).
+    pub fn set_camera_offset(&mut self, x: f32, y: f32) {
+        self.core.set_camera_offset(x, y);
     }
 
     /// The `#[wasm_bindgen(constructor)]` — `new wasm.Engine(config)` from JS. Decodes the JS config
@@ -195,12 +219,11 @@ impl Engine {
         self.core.track_length()
     }
 
-    /// Advance the simulation by `dt` seconds.
-    /// Call once per animation frame before `vertex_buffer`.
+    /// Advance the clock by `dt` seconds — the `time`-driver animation clock (and the arming it feeds).
+    /// Call once per animation frame, before the `fill_*_and_view` calls. Position has no integrator
+    /// (lib-route-camera): `seek` owns the playhead. A `dt` that is negative or not finite does
+    /// nothing: the clock holds.
     pub fn update(&mut self, dt: f32) {
-        if self.core.is_paused() {
-            return; // transport paused — hold position AND time (seek still scrubs position)
-        }
         self.core.advance(dt);
         if let Some(scenery) = &mut self.scenery {
             scenery.arm(&self.core); // level-triggered arming of time-driven springs (Design §7c)
@@ -217,28 +240,13 @@ impl Engine {
     }
 
     /// Jump the vehicle to `meters` along the track, clamped to `[0, track_length]` — the timeline-scrub
-    /// seam. A pure position setter (CQS command); the next `update` resumes the auto-drive from here.
+    /// seam. The ONE way the playhead moves (lib-route-camera removed the integrator): a pure position
+    /// setter (CQS command). A NaN target is ignored: the playhead keeps its position.
     pub fn seek(&mut self, meters: f32) {
         self.core.seek(meters);
         if let Some(scenery) = &mut self.scenery {
             scenery.reconcile(&self.core); // re-derive the arm store for the new position (Design §7d)
         }
-    }
-
-    /// Transport: pause / resume the auto-drive. Paused holds position; `seek` still scrubs.
-    pub fn set_paused(&mut self, paused: bool) {
-        self.core.set_paused(paused);
-    }
-
-    /// Transport: set the forward speed (m/s) — the velocity slider. Clamped non-negative (no reverse;
-    /// NaN → 0 via `f32::max`).
-    pub fn set_velocity(&mut self, mps: f32) {
-        self.core.set_velocity(mps);
-    }
-
-    /// The current forward speed (m/s) — the slider's initial value.
-    pub fn velocity(&self) -> f32 {
-        self.core.velocity()
     }
 
     /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, SCALE_FAR]`.
@@ -281,7 +289,7 @@ impl Engine {
     /// Per-frame dash anchor for the road vertex shader's `u_dashAnchor` — the largest whole number of
     /// FULL dash periods at or below the PLAYER's road-SURFACE distance (not horizontal `position`: the
     /// dash ruler is `surface_length`, the slant distance, so a climbing road's stripes don't
-    /// foreshorten). Thin wrapper on the existing free `dash_anchor` (geometry.rs) — not re-derived.
+    /// foreshorten). Thin wrapper on the existing free `dash_anchor` (layers/road.rs) — not re-derived.
     pub fn dash_anchor(&self) -> f32 {
         self.road.dash_anchor(&self.core)
     }
@@ -345,8 +353,13 @@ impl Engine {
             .map_or_else(Vec::new, FieldLayer::atlas_draw_ranges)
     }
 
-    /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b]`
-    /// 5-tuple per emitted label (road-anchored, depth-tested; `r,g,b` = the label's `u_color`). The renderer
+    /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b, a]`
+    /// 6-tuple per emitted label (road-anchored, depth-tested; `r,g,b,a` = the label's `u_color` —
+    /// road labels carry a = 1.0, a placed label's `alpha` arrives in its record, lib-world-objects
+    /// Decision 2). The renderer sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
+    /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
+    /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
+    /// `update → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
     /// sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
     /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
     /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
@@ -382,7 +395,7 @@ impl Engine {
         // Lanes are the ONE validator that runs BEFORE integration — the (b) segment-split rewrites the
         // segment list `integrate_track` consumes, so it validates against the up-front HORIZONTAL length
         // Σ seg.length (= the post-integration track_length; the split is length-preserving), not the
-        // integrated one the field/scenery validators use. validate (L1–L4) → split at span/taper boundaries.
+        // integrated one the field/scenery validators use. validate (L1–L6) → split at span/taper boundaries.
         let seg_total_length: f32 = segments.iter().map(|s| s.length).sum();
         let lane_spans =
             validate_lanes(lane_spans, seg_total_length).map_err(|e| JsError::new(e.code()))?;
@@ -403,8 +416,7 @@ impl Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total_length);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        // velocity (dev-toggle): 30 m/s here; 16.666667 ≈ 60 km/h is the deployed-route value.
-        let core = Core::new(samples, 10.0);
+        let core = Core::new(samples);
         // The checks run atomically and IN THIS ORDER, which decides the code a config with two faults
         // reports: field spans (E1–E4), the scenery config (O-codes), text (T-codes), and the field atlas
         // (E5/E6) last. Each typed error maps to its short stable JS code (apps/studio translates it, like
@@ -425,9 +437,95 @@ impl Engine {
             .map_err(|e| JsError::new(e.code()))?;
         let mut engine = Engine::from_core(core, field_spans, fields_atlas); // the road and the field
         engine.road.declares_lanes = !lane_spans.is_empty();
-        engine.scenery = scenery;
-        engine.text = text;
+        engine.install_layers(scenery, text);
         Ok(engine)
+    }
+
+    /// Set the scenery and text layers and size the frame's value block (lib-world-objects,
+    /// Decision 7) — the SINGLE site for the `layers ↔ values` invariant: the block is sized ONCE
+    /// from the declared layers (2 camera slots + each layer's slice), so a copy never allocates
+    /// (rule 2 of `07-one-frame.md`). Every construction path lands here.
+    pub(crate) fn install_layers(&mut self, scenery: Option<SceneryLayer>, text: Option<TextLayer>) {
+        let mut len = VALUES_CAMERA_SLOTS;
+        if let Some(layer) = &scenery {
+            len += layer.value_len();
+        }
+        if let Some(layer) = &text {
+            len += layer.value_len();
+        }
+        self.values = vec![0.0; len];
+        self.scenery = scenery;
+        self.text = text;
+    }
+
+    /// The scenery layer's slice of the frame's value block — what `SceneryLayer::emit` reads.
+    /// Private plumbing for the refill macro and `test_ext`; the offsets' only other home is
+    /// `install_layers` (Decision 7: one order — camera, scenery, text). Empty when the layer is
+    /// absent (an absent layer emits nothing and reads nothing).
+    pub(crate) fn scenery_values(&self) -> &[f32] {
+        match &self.scenery {
+            None => &[],
+            Some(layer) => {
+                let len = layer.value_len();
+                &self.values[VALUES_CAMERA_SLOTS..VALUES_CAMERA_SLOTS + len]
+            }
+        }
+    }
+
+    /// The text layer's slice — the `scenery_values` twin; it starts AFTER scenery's slice. Empty
+    /// when the layer is absent (or it declares no placed labels — then the slice is 0 long).
+    pub(crate) fn text_values(&self) -> &[f32] {
+        match &self.text {
+            None => &[],
+            Some(layer) => {
+                let start = VALUES_CAMERA_SLOTS
+                    + self.scenery.as_ref().map_or(0, SceneryLayer::value_len);
+                let len = layer.value_len();
+                &self.values[start..start + len]
+            }
+        }
+    }
+
+    /// The frame's value block's expected length (lib-world-objects, Decision 7): 2 camera slots +
+    /// each declared layer's slice.
+    pub fn value_block_len(&self) -> usize {
+        self.values.len()
+    }
+
+    /// The Rust-only entry to the frame's value block (lib-world-objects, Decision 6/8; the JS entry
+    /// is `scene-wasm-handoff`'s). ALL-OR-NOTHING: a wrong length or any bad value writes nothing, so
+    /// a rejected frame leaves the previous frame's block untouched — the next draw never mixes two
+    /// frames' values. Returns `SCENE_VALUE`'s index: the first bad value's index in the block, or —
+    /// for a wrong length — the EXPECTED length (there is no offending value; the fault is the size).
+    pub fn set_value_block(&mut self, values: &[f32]) -> Result<(), usize> {
+        if values.len() != self.values.len() {
+            return Err(self.values.len());
+        }
+        self.check_value_block(values)?;
+        self.values.copy_from_slice(values);
+        Ok(())
+    }
+
+    /// Validate a would-be block against this track's layout (lib-world-objects, Decision 8):
+    /// the camera offsets finite (their consumer is `lib-route-camera`; the rule is decision 36's —
+    /// a scene value must be finite), then each declared layer's slice. Returns the first bad
+    /// value's index in the block. Pure — reads nothing but the input and the layer configs.
+    pub(crate) fn check_value_block(&self, values: &[f32]) -> Result<(), usize> {
+        debug_assert_eq!(values.len(), self.values.len());
+        for (i, value) in values.iter().take(VALUES_CAMERA_SLOTS).enumerate() {
+            if !value.is_finite() {
+                return Err(i);
+            }
+        }
+        let mut base = VALUES_CAMERA_SLOTS;
+        if let Some(layer) = &self.scenery {
+            layer.check_values(&values[base..base + layer.value_len()], base)?;
+            base += layer.value_len();
+        }
+        if let Some(layer) = &self.text {
+            layer.check_values(&values[base..base + layer.value_len()], base)?;
+        }
+        Ok(())
     }
 
     /// Look up the interpolated TrackPoint at arc-length `s`. In a plain (non-`wasm_bindgen`)

@@ -7,14 +7,14 @@ import type { Engine } from "@repo/wasm-engine";
 
 // ── GLSL shader sources ───────────────────────────────────────────────────────
 //
-// The three programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source`
-// rule + bun `text` loader — see next.config.js / bunfig.toml). attribute = per-vertex input · uniform =
-// per-draw-call constant · varying = vertex→fragment interpolated value. All three share the SAME
-// depthNdc (one Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
+// The GLSL lives in ./shaders/*.glsl, raw-imported as strings (bun's `text` loader — bunfig.toml; the
+// app runtime loads them the same way). attribute = per-vertex input · uniform = per-draw-call
+// constant · varying = vertex→fragment interpolated value. All of them share the SAME depthNdc (one
+// Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
 import VERTEX_SHADER_SRC from "../shaders/road.vert.glsl";
 import FRAGMENT_SHADER_SRC from "../shaders/road.frag.glsl";
 
-import { buildQuadIndices, createProgram, disableAttributes, VERTS_PER_QUAD_INDEXED } from "../utils";
+import { buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity, VERTS_PER_QUAD_INDEXED } from "../utils";
 
 // Buffer layout (12 floats/vertex): per-corner WORLD-SPACE [cornerX, cornerY, cornerZ, lateral, half, s]
 //                                                   0        1        2        3       4     5
@@ -32,7 +32,7 @@ const FLOAT = 4; // bytes per f32
 const FLOATS_PER_VERTEX = 12; // MUST match Rust consts.rs (hand-synced stride, the DASH-const twin idiom)
 const STRIDE = FLOATS_PER_VERTEX * FLOAT; // 48 bytes per vertex
 
-/// The road's codes: the lane spans.
+/// The road's codes: the lane spans, and the road quads of one frame.
 export const ROAD_ERRORS = {
   LANE_COUNT: "A lane span's lane count must be from 1 to 8.",
   LANE_BOUNDS: "A lane span has a bad range: 0 ≤ start < end ≤ track length.",
@@ -40,6 +40,7 @@ export const ROAD_ERRORS = {
   LANE_TAPER: "Two changes of road width are closer than the 30 m taper.",
   LANE_DASH: "A dashed divider needs dashOn and dashGap above 0.",
   LANE_COLOR: "A divider colour needs each part from 0 to 1.",
+  ROAD_CAPACITY: "The track has more road quads in one frame than one draw can index.",
 } as const;
 
 export class RoadPass {
@@ -128,10 +129,13 @@ export class RoadPass {
     gl.bufferData(gl.ARRAY_BUFFER, engine.max_draw_bytes(), gl.DYNAMIC_DRAW);
 
     // quad-index-buffer Phase 2: the index buffer, sized to this engine's worst-case quad count and
-    // uploaded once (STATIC_DRAW) — road's quad count is VIEW_DISTANCE-window-bounded (never near the
-    // Uint16 cap), so no fail-loud capacity guard is needed here (unlike scenery/text, Phase 6/8).
+    // uploaded once (STATIC_DRAW). The road's worst case IS its densest VIEW_DISTANCE window
+    // (`max_window_quads`), so this guard is exact: it fires only when one window of this track holds
+    // more quads than one draw can index — a lane-span density no authored track has, but a file can
+    // carry (every span boundary plants a vertex), and a wrapped index draws garbage, not an error.
     const maxQuads =
       engine.max_draw_bytes() / 4 / FLOATS_PER_VERTEX / VERTS_PER_QUAD_INDEXED;
+    assertQuadCapacity("road", maxQuads, "ROAD_CAPACITY", ROAD_ERRORS.ROAD_CAPACITY);
     this.indexBuffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
     gl.bufferData(

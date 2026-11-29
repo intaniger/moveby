@@ -2,12 +2,12 @@
 //! reused vertex store. Every track has a route, so this layer is always there. It reads the core and no
 //! other layer (lib-core-and-layers).
 
-use crate::consts::CULL_MIN_CZ;
+use crate::base::consts::{CULL_MIN_CZ, DASH_FULL_PERIOD, FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED};
 use crate::core::Core;
-use crate::geometry::{cursor_advance, dash_anchor, max_window_floats, sample_between};
+use crate::route::sample::{cursor_advance, max_window_quads, sample_between};
 use crate::macros::push_quad4;
-use crate::track::TrackPoint;
-use crate::vec::Vec3;
+use crate::route::track::TrackPoint;
+use crate::base::vec::Vec3;
 
 pub struct RoadLayer {
     /// Reused per-frame vertex scratch for the zero-copy upload (`fill_and_view`): sized once to
@@ -134,7 +134,7 @@ impl RoadLayer {
             let (dash_on, dash_gap) = (bottom.dash_on, bottom.dash_gap);
 
             // Emit one vertex: [cornerX, cornerY, cornerZ, lateral, half, s, pattern, dashOn, dashGap,
-            // r, g, b] (top-of-file layout). 0–5 PER-CORNER; 6–11 the PER-QUAD style above (same on all 4).
+            // r, g, b]. 0–5 PER-CORNER; 6–11 the PER-QUAD style above (same on all 4).
             // ABSOLUTE WORLD-SPACE now (project-in-shader) — no projection, no dash-anchor subtraction:
             // the vertex shader forms sScaled/lateralScaled/scale itself from these raw inputs + its own
             // camera uniforms, the identical math this fn used to do (project-in-shader.md § Decision).
@@ -186,3 +186,19 @@ impl RoadLayer {
         }
     }
 }
+
+/// Largest whole number of FULL dash periods at or below `pos` (m). The fragment derives the dash phase
+/// from `s − dash_anchor`, and subtracting the anchor must NOT change `mod(s, DASH_FULL_PERIOD)` — so the
+/// anchor must be an exact multiple of the full period. `floor(pos / P) · P` is that multiple.
+pub fn dash_anchor(pos: f32) -> f32 {
+    (pos / DASH_FULL_PERIOD).floor() * DASH_FULL_PERIOD
+}
+
+/// True worst-case float count for one frame's ROAD vertex stream — `max_window_quads` × the road
+/// stride. Sizing `vbuf` AND the GL store to this keeps the zero-copy view's buffer from ever
+/// reallocating and the upload from ever overflowing the store. quad-index-buffer RFC: road emits via
+/// `push_quad4!` (4 unique corners/quad), so this sizes off `VERTS_PER_QUAD_INDEXED`.
+pub(crate) fn max_window_floats(samples: &[TrackPoint]) -> usize {
+    max_window_quads(samples) * VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX
+}
+

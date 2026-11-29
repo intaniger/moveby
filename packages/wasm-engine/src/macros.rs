@@ -77,12 +77,54 @@ macro_rules! zero_copy_pass {
             }
         }
     };
+    // The lib-world-objects variant: the pass reads its slice of the frame's ONE value block
+    // (`Engine::values`, Decision 7 — the engine owns the block, each layer reads its slice at
+    // emit time). `[$($before),*]` names the layers whose slices precede this one (scenery for
+    // text; none for scenery), so the offset is computed in the refill body — the ONE order:
+    // camera slots, then each named layer's slice.
+    (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, values_before [$($before:ident),*], $emit:ident, $why:literal) => {
+        #[wasm_bindgen]
+        impl Engine {
+            pub fn $getter(&self) -> usize {
+                self.$layer.as_ref().map_or(0, |layer| layer.$max * 4)
+            }
+            pub fn $fill(&mut self) -> js_sys::Float32Array {
+                self.$refill();
+                let Some(layer) = &self.$layer else {
+                    return unsafe { js_sys::Float32Array::view(&[]) }; // an absent layer draws nothing
+                };
+                debug_assert!(
+                    layer.$vbuf.len() <= layer.$max,
+                    "zero-copy emit exceeded its store ({} > {}): {}",
+                    layer.$vbuf.len(),
+                    layer.$max,
+                    $why
+                );
+                unsafe { js_sys::Float32Array::view(&layer.$vbuf) }
+            }
+            pub(crate) fn $refill(&mut self) {
+                let Some(layer) = &mut self.$layer else {
+                    return;
+                };
+                let mut buf = std::mem::take(&mut layer.$vbuf);
+                $(let mut $ranges = std::mem::take(&mut layer.$ranges);)*
+                buf.clear();
+                $($ranges.clear();)*
+                let offset = crate::base::consts::VALUES_CAMERA_SLOTS
+                    $( + self.$before.as_ref().map_or(0, |l| l.value_len()) )*;
+                let values = &self.values[offset..offset + layer.value_len()];
+                layer.$emit(&self.core, values, &mut buf $(, &mut $ranges)*);
+                layer.$vbuf = buf;
+                $(layer.$ranges = $ranges;)*
+            }
+        }
+    };
 }
 pub(crate) use zero_copy_pass;
 
 /// Push a quad's 4 UNIQUE corners once each, no duplication, in the winding BL,BR,TR,TL — the shared
 /// single source of the 2-triangle winding for road/field/scenery/text, drawn via `ELEMENT_ARRAY_BUFFER`
-/// + the static index pattern `[0,1,2,0,2,3]` (built once in TS, `buildQuadIndices`). Each caller
+/// and the static index pattern `[0,1,2,0,2,3]` (built once in TS, `buildQuadIndices`). Each caller
 /// builds its own 4 vertex records (distinct strides, §C.1) and hands them here; only the winding order
 /// centralizes. A macro (not a fn) so it inlines at every call site with no fn boundary. quad-index-buffer
 /// RFC: the strangler-migration replacement for the retired `push_quad!` (6-record, BL,BR,TR,BL,TR,TL —

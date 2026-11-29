@@ -1,6 +1,6 @@
 precision mediump float;
 
-uniform sampler2D u_atlas; // the SHARED scenery atlas — JS-owned, NEAREST/CLAMP/no-mips (the sprite sheet)
+uniform sampler2D u_atlas; // the field's OWN atlas — JS-owned, NEAREST/CLAMP/no-mips (v1.2 field-owned atlas)
 uniform vec4 u_cellRect;   // [u0, v0, u1, v1] — this ground cell's ½-texel-inset sub-rect (per-draw uniform)
 
 varying float v_scale;     // CAMERA_DEPTH / cz — the ÷ divisor

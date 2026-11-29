@@ -3,12 +3,13 @@
 //! The road-anchored emit + the cz-sort back-to-front order ride on these and are pinned below.
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE};
+use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    Driver, Engine, EngineTestExt, FontConfig, GlyphRecord, KEYFRAMES_MAX, Keyframe, Preset,
-    PropertyAnimation, RoadLabel, ShapeBinding, ShapeParam, ShapeVar, TEXT_FLOATS_PER_VERTEX,
-    TextAnimation, TextConfig, TextError, TextShape, eval_chain, layout, s_reach, validate_text,
+    Driver, Engine, EngineTestExt, FontConfig, GlyphRecord, KEYFRAMES_MAX, Keyframe, PlacedLabel,
+    Preset, PropertyAnimation, RoadLabel, ShapeBinding, ShapeParam, ShapeVar,
+    TEXT_FLOATS_PER_VERTEX, TextAnimation, TextConfig, TextError, TextShape, eval_chain, layout,
+    s_reach, validate_text,
 };
 
 // Text's 5-float stride: [ndc_x, ndc_y, scale, uScaled, vScaled].
@@ -211,6 +212,7 @@ fn valid_text() -> TextConfig {
     TextConfig {
         font: mock_font(),
         labels: vec![road("Ag!", 100.0), road("A A", 200.0)],
+        placed: vec![],
     }
 }
 
@@ -233,15 +235,20 @@ fn validate_text_rejects_each_domain_error() {
         mutate(&mut c);
         assert_eq!(validate_text(c, len), Err(want));
     };
-    // T1 — font dims: a non-positive lineHeight · a negative base.
+    // T1 — font dims: a non-positive lineHeight · a negative base · a non-finite one (a NaN-only check
+    // passes +∞, and an infinite lineHeight lays every quad out at a degenerate metre-per-px).
     reject(&|c| c.font.line_height = 0.0, TextError::FontDims);
     reject(&|c| c.font.base = -1.0, TextError::FontDims);
-    // T2 — a glyph rect: an empty UV (u0 ≥ u1) · a negative size.
+    reject(&|c| c.font.line_height = f32::INFINITY, TextError::FontDims);
+    // T2 — a glyph rect: an empty UV (u0 ≥ u1) · a negative size · a non-finite metric (a NaN offset
+    // or advance lays out NaN corners that reach the buffer — reproduced in the 2026-11-29 review).
     reject(
         &|c| c.font.glyphs[0].u1 = c.font.glyphs[0].u0,
         TextError::Glyph,
     );
     reject(&|c| c.font.glyphs[0].width = -1.0, TextError::Glyph);
+    reject(&|c| c.font.glyphs[0].xoffset = f32::NAN, TextError::Glyph);
+    reject(&|c| c.font.glyphs[0].xadvance = f32::INFINITY, TextError::Glyph);
     // T3 — a duplicate glyph id.
     reject(
         &|c| c.font.glyphs[1].id = c.font.glyphs[0].id,
@@ -249,6 +256,7 @@ fn validate_text_rejects_each_domain_error() {
     );
     // T4 — a negative heightM · a label color outside [0,1]. heightM == 0 is legal (an explicitly hidden
     // label, 2026-08-05, the scenery O5 precedent) — see `validate_text_accepts_a_zero_height_label` below.
+    // +∞ rejects too (the O5 idiom hazard).
     reject(
         &|c| set_road_height(&mut c.labels[0], -0.1),
         TextError::Label,
@@ -257,10 +265,22 @@ fn validate_text_rejects_each_domain_error() {
         &|c| set_color(&mut c.labels[1], [2.0, 0.0, 0.0]),
         TextError::Label,
     );
-    // T5 — a road s past the track end · a NaN lateral.
+    reject(
+        &|c| set_road_height(&mut c.labels[0], f32::INFINITY),
+        TextError::Label,
+    );
+    // T5 — a road s past the track end · a NaN lateral · a ±∞ lateral or elevation.
     reject(&|c| set_road_s(&mut c.labels[0], 6000.0), TextError::RoadS);
     reject(
         &|c| set_road_lateral(&mut c.labels[0], f32::NAN),
+        TextError::RoadS,
+    );
+    reject(
+        &|c| set_road_lateral(&mut c.labels[0], f32::INFINITY),
+        TextError::RoadS,
+    );
+    reject(
+        &|c| c.labels[0].elevation_m = f32::NEG_INFINITY,
         TextError::RoadS,
     );
     // T6 — a label text with a codepoint ('B' = 66) NOT in the font {32,33,65,90,103}.
@@ -314,6 +334,7 @@ fn one_road_label(s: f32, text: &str, height_m: f32) -> TextConfig {
             animate: None,
             shape: None,
         }],
+        placed: vec![],
     }
 }
 
@@ -340,7 +361,7 @@ fn road_label_emit_pins_glyph_corners_to_camera_project() {
 
     // PIN [ndc_x, ndc_y, scale] to an INDEPENDENT Camera::project of the KNOWN world corners — proves the
     // road frame (base + N(s)·dx + up·dy) and the projection are correct.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let corner = |x: f32, y: f32| Vec3 { x, y, z: 30.0 };
     let emitted = |i: usize| {
         (
@@ -414,9 +435,10 @@ fn road_label_draw_range_carries_color_and_fill_is_byte_identical() {
         "zero-copy refill must be byte-identical to the pure emit (one shared emit_text_into)"
     );
 
-    // The per-label draw range: [start, count, r, g, b] (road-anchored, 5-tuple).
+    // The per-label draw range: [start, count, r, g, b, a] (road-anchored, 6-tuple — lib-world-objects
+    // Decision 2; a road label's alpha is 1.0, so its blend is unchanged).
     let ranges = engine.text_draw_ranges();
-    assert_eq!(ranges.len(), 5, "one emitted label ⇒ one 5-tuple range");
+    assert_eq!(ranges.len(), 6, "one emitted label ⇒ one 6-tuple range");
     assert_eq!(ranges[0], 0.0, "start vertex 0");
     // quad-index-buffer Phase 7: push_quad4! emits 4 unique corners per glyph quad, not 6 — and this
     // count is exactly what Phase 8's JS `quadRangeToIndexRange` divides by VERTS_PER_QUAD_INDEXED.
@@ -427,6 +449,7 @@ fn road_label_draw_range_carries_color_and_fill_is_byte_identical() {
             && (ranges[4] - 0.6).abs() < 1e-6,
         "the range carries the label's u_color"
     );
+    assert_eq!(ranges[5], 1.0, "a road label's alpha is 1.0");
 
     let store_floats = engine.max_text_draw_bytes() / 4;
     assert!(
@@ -469,6 +492,7 @@ fn road_labels_emit_back_to_front_by_view_depth() {
                 shape: None,
             },
         ],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_text(cfg).expect("valid text builds");
     engine.core.position = 0.0;
@@ -499,7 +523,7 @@ fn road_label_is_culled_when_behind_the_player() {
 /// text and scenery share the same `TrackPoint` sample table, so the same MOCK-track bend applies.)
 fn static_label_cz(label_s: f32, lateral: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(label_s);
     let base = Vec3 {
         x: lp.center.x + lp.right_x() * lateral,
@@ -797,7 +821,7 @@ fn a_label_just_beyond_near_plane_still_renders() {
 /// (forward.y = 0 ⇒ the `dy`/U term never contributes to cz, matching `emit_label`'s own math).
 fn static_label_min_corner_cz(label_s: f32, height_m: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(label_s);
     let base = Vec3 {
         x: lp.center.x,
@@ -886,12 +910,13 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
     let cfg = TextConfig {
         font: mock_font(),
         labels: vec![label(380.0), label(408.0)],
+        placed: vec![],
     };
     let mut engine = Engine::demo_with_text(cfg).expect("valid text builds");
     engine.core.position = 249.0; // the bend where s=380 is FARTHER than s=408
 
     // Divergence precondition, INDEPENDENTLY: cz = (base − eye)·forward (lateral 0 ⇒ base = center).
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_380, cz_408) = (cz(380.0), cz(408.0));
     assert!(
@@ -1040,6 +1065,7 @@ fn animated_label(s: f32, animate: TextAnimation) -> TextConfig {
             animate: Some(animate),
             shape: None,
         }],
+        placed: vec![],
     }
 }
 
@@ -1155,6 +1181,7 @@ fn shaped_label(s: f32, shape: TextShape) -> TextConfig {
             animate: None,
             shape: Some(shape),
         }],
+        placed: vec![],
     }
 }
 
@@ -1249,4 +1276,129 @@ fn validate_text_rejects_a_time_driven_shape_track() {
     let mut c = valid_text();
     c.labels[0].shape = Some(shape);
     assert_eq!(validate_text(c, 5000.0), Err(TextError::Shape));
+}
+
+// ── lib-world-objects Phase 3: the placed-label path ─────────────────────────────────────────────
+
+/// Decision 2 + the conversion twin: a placed label written from the road label's converted record
+/// (`x = C(s)+N(s)·lateral`, `y = C(s).y+elev`, `yaw = θ(s)`, `height = heightM`, `alpha = 1`) draws
+/// the SAME glyph buffer as the road-frame label — text projects in Rust, so the two buffers compare
+/// directly (the ONE `emit_label` tail, the label's own right vector from the record's yaw).
+#[test]
+fn placed_label_matches_road_label() {
+    let font = mock_font();
+    let (text, color, height_m) = ("Ag!".to_string(), [0.2, 0.4, 0.6], 2.0_f32);
+    let mut road = Engine::demo_with_text(TextConfig {
+        font: font.clone(),
+        labels: vec![RoadLabel {
+            s: 40.0,
+            lateral: 2.0,
+            elevation_m: 0.5,
+            height_m,
+            color,
+            text: text.clone(),
+            animate: None,
+            shape: None,
+        }],
+        placed: vec![],
+    })
+    .expect("the road text engine builds");
+    let lp = road.sample(40.0);
+    let record = [
+        lp.center.x + lp.right_x() * 2.0,
+        lp.center.y + 0.5,
+        lp.center.z + lp.right_z() * 2.0,
+        lp.heading.to_degrees(),
+        height_m,
+        1.0,
+    ];
+    let mut placed = Engine::demo_with_text(TextConfig {
+        font,
+        labels: vec![],
+        placed: vec![PlacedLabel { color, text }],
+    })
+    .expect("the placed text engine builds");
+    placed
+        .set_value_block(&[
+            0.0, 0.0, record[0], record[1], record[2], record[3], record[4], record[5],
+        ])
+        .expect("the converted record passes the value check");
+
+    road.seek(20.0);
+    placed.seek(20.0);
+    let road_quads = road.text_buffer();
+    let placed_quads = placed.text_buffer();
+    assert!(!road_quads.is_empty(), "the road label draws");
+    assert_eq!(
+        road_quads.len(),
+        placed_quads.len(),
+        "the converted label draws the same glyph-quad count"
+    );
+    for (was, now) in road_quads.iter().zip(&placed_quads) {
+        assert!(
+            (was - now).abs() < 1e-4,
+            "the converted label moved a vertex by {:.3e}",
+            (was - now).abs()
+        );
+    }
+    // The ranges carry the label's colour AND alpha = 1 (the 6-tuple, Decision 2). They are the
+    // CACHED by-product of a `fill_text_*` — the pure `text_buffer` seam discards them, so read
+    // them after the native refill.
+    placed.fill_text_buffer();
+    let ranges = placed.text_draw_ranges();
+    assert_eq!(ranges.len(), 6, "one emitted label ⇒ one 6-tuple range");
+    assert_eq!(ranges[5], 1.0);
+}
+
+/// Decisions 36 + 60, on the placed-label slice: a NaN `x`, a `height` below 0, and an `alpha`
+/// outside 0..=1 each fail loud with their block index — and a rejected block writes nothing; a
+/// `height` of 0 is legal and hides the sign.
+#[test]
+fn a_bad_placed_label_value_fails_loud() {
+    let font = mock_font();
+    let mut engine = Engine::demo_with_text(TextConfig {
+        font,
+        labels: vec![],
+        placed: vec![PlacedLabel {
+            color: [0.2, 0.4, 0.6],
+            text: "Ag!".to_string(),
+        }],
+    })
+    .expect("the placed text engine builds");
+    let len = engine.value_block_len();
+    assert_eq!(len, 2 + 6, "2 camera slots + 1 placed label × 6");
+    let good = [0.0, 0.0, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0];
+    engine.set_value_block(&good).expect("the good block passes");
+    engine.seek(0.0);
+    assert_eq!(engine.text_buffer().len(), 12 * T_STRIDE, "\"Ag!\" lays out 3 glyph quads");
+
+    let mut nan_x = good;
+    nan_x[2] = f32::NAN;
+    assert_eq!(engine.set_value_block(&nan_x), Err(2));
+    let mut negative_height = good;
+    negative_height[6] = -1.0;
+    assert_eq!(engine.set_value_block(&negative_height), Err(6));
+    let mut alpha_out = good;
+    alpha_out[7] = 2.0;
+    assert_eq!(engine.set_value_block(&alpha_out), Err(7));
+
+    // Every rejection above left the good frame untouched.
+    let mut fresh = Engine::demo_with_text(TextConfig {
+        font: mock_font(),
+        labels: vec![],
+        placed: vec![PlacedLabel {
+            color: [0.2, 0.4, 0.6],
+            text: "Ag!".to_string(),
+        }],
+    })
+    .expect("the fresh engine builds");
+    fresh.set_value_block(&good).expect("the good block passes");
+    fresh.seek(0.0);
+    assert_eq!(engine.text_buffer(), fresh.text_buffer());
+
+    // A `height` of 0 is legal and hides the sign (decision 36).
+    let mut hidden = good;
+    hidden[6] = 0.0;
+    engine.set_value_block(&hidden).expect("height 0 is legal");
+    assert!(engine.text_buffer().is_empty(), "height 0 hides the sign");
 }

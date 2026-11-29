@@ -39,8 +39,10 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 | lib-core-and-layers | **implemented** | 2 | 4 of 4 | projection, scenery, text, vram-buffer, caller — `engine.rs` → new `core.rs` + `road_layer.rs` + `field_layer.rs` + `scenery_layer.rs` + `text_layer.rs`; `macros.rs` (`$layer` arg); `tests/` field paths. Byte-identical, no bless. | lib-baseline-gate · moveby-bootstrap | **None** (decision 31) — built 2026-11-28, four phases test-gated, before rows 0 and 1 are `approved` (§4); questions D5–D8 owed (§5). Review (T8) waits for Tiger |
 | lib-tagged-track | **implemented** | 3 | 3 of 3 | decode, caller — `config_wire.rs` (v5 `[tag][ver][len][payload]` sections, ascending), `WIRE_SECTION`/`WIRE_ROUTE`; migrates the test fixture copies (the resume's two files stay v4 in interactive-resume, decision 54); 2 messages for the binding's table. Same frames, no bless. | lib-core-and-layers | **None** — built 2026-11-28, three phases test-gated, before row 2 is `approved` (§4); questions D9–D11 owed (§5). Review (T8) waits for Tiger. **One format question for Tiger:** a file cut between two sections loads with fewer layers |
 | lib-layer-composer | **implemented** | 4 | 4 of 4 | caller, vram-buffer, texture — new `engine-binding/src/scene.ts` (`createScene` + 6 factories incl. `backdrop()` (decision 32), fixed slots, listed ⇔ declared; the frame keeps the depth clear), `Engine.layers()` getter, passes disable their attribs, `scenary.ts`→`scenery.ts`, `MovebyError` + per-layer messages (incl. `SCENE_VALUE`); GL-spy golden (the two app callers switch in interactive-resume's consumer RFCs, decision 54) | lib-core-and-layers · lib-tagged-track | **None** (decisions 32, 33) — T3, T4 ✓ by Tiger's order; built 2026-11-28, four phases test-gated, before rows 2 and 3 are `approved` (§4); questions D12–D15 owed (§5). Review (T8) waits for Tiger |
-| lib-world-objects | proposed | 5 | — (K=3) | scenery, text, projection — a value-driven **placed object/label** path beside the road-frame path (world basis, `cz`-only cull, one shared `cz` sort, shared `emit_card` tail), SCENERY/TEXT section v2; Rust `set_values` only (JS entry = F1, later); yaw clockwise (decision 34); the `SCENE_VALUE` check (decision 36). Road-frame path byte-identical, no bless. | lib-core-and-layers | **None** (decisions 34–36) — ready for T3 |
-| lib-route-camera | **accepted** | 6 | — (K=2) | projection, caller — two camera offsets in `Core` (`camera_x` = 0, `camera_y` = `CAMERA_HEIGHT` by default) + `set_camera_offset(x, y)`; eye = `C(s) + N(s)·x + (0, y, 0)` at `s = position`, forward = `T(s)` (decisions 25–27); integrator removed (velocity/paused). The apps change when they switch (decision 54). Defaults = today's camera: **no bless**. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; waits for row 2. **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
+| lib-split-by-owner | **in-review** | next (OQ4 = b) | 5 of 5 | **every engine sector, move only, no bless** — `packages/wasm-engine/src/`: `geometry.rs`, `contract.rs`, `config_wire.rs` split by owner (chosen: `layers/`, `anim/`, `route/`, `base/`); `engine-binding/tests/errors.test.mts` (recursive read) | lib-core-and-layers · lib-tagged-track · lib-layer-composer (none is `approved`; OQ4 = b overrides, §4) | **None** — Tiger answered all six on 2026-11-28 (OQ1 c · OQ2 a · OQ3 Route · OQ4 b · OQ5 a · OQ6 a), folded into the RFC. T3 + T4 by Tiger's executive order 2026-11-28 (§4); standing T5 deferral — each phase's Q goes into D. **T8 by Tiger's order 2026-11-29** ("review the whole codebase within the current branch… fix by your own") with **t_skip** — his own review waived (an explicit override of the Tier-3 no-waiver rule, recorded here by his word). Track C filed + settle applied: `.claude/reviews/whole-codebase-063e3a5-…-20261129.md`. T9 still needs D = ∅ (D16–D20) + Tiger's word. While in flight it parks rows 5, 6, 9 and 10 (§4) |
+| lib-split-by-owner | **implemented** | — | 5 of 5 | **every engine sector, move only, no bless** — `packages/wasm-engine/src/`: `geometry.rs`, `contract.rs`, `config_wire.rs` split by owner (chosen: `layers/`, `anim/`, `route/`, `base/`); `engine-binding/tests/errors.test.mts` (recursive read) | lib-core-and-layers · lib-tagged-track · lib-layer-composer (none is `approved`; OQ4 = b overrides, §4) | **None** — Tiger answered all six on 2026-11-28 (OQ1 c · OQ2 a · OQ3 Route · OQ4 b · OQ5 a · OQ6 a), folded into the RFC. T3 + T4 by Tiger's executive order 2026-11-28 (§4); standing T5 deferral — each phase's Q goes into D. Built through Phase 5; merged to `main` (fast-forward, §3); pushed; D16–D20 owed (§5). Review (T8) waits for Tiger |
+| lib-world-objects | **implemented** | — | 3 of 3 — T8 awaits Tiger | scenery, text, projection, caller, vram-buffer — a value-driven **placed object/label** path beside the road-frame path (world basis, `cz`-only cull, one shared `cz` sort, shared `emit_card` tail), SCENERY/TEXT section v2; the frame's one value block + `check_values` (decisions 58–59; the JS entry is row 9's); yaw clockwise (decision 34); the `SCENE_VALUE` rules (decisions 36, 60). Road-frame path byte-identical, no bless. (caller: `decode.rs` builds the new config literals) | lib-core-and-layers · lib-tagged-track · lib-layer-composer · lib-split-by-owner (implemented; the lock, §4) | **None** (decisions 34–36, 58–61) — Q27–Q30 answered 2026-11-29; the review's pivot defect fixed in the RFC. **T3 + T4 by Tiger's executive order 2026-11-29 (§4)**; standing T5 deferral — each phase's Q goes into D (D21–D23, §5) |
+| lib-route-camera | **implemented** | 6 | 2 of 2 — T8 awaits Tiger | projection, caller — two camera offsets in `Core` (`camera_x` = 0, `camera_y` = `CAMERA_HEIGHT` by default) + `set_camera_offset(x, y)`; eye = `C(s) + N(s)·x + (0, y, 0)` at `s = position`, forward = `T(s)` (decisions 25–27); integrator removed (velocity/paused). The apps change when they switch (decision 54). Defaults = today's camera: **no bless**. Both phases: 351×2 green, goldens unblessed, clippy 0, bun 37, tsc green, `.d.ts` proven both flavors. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; **T4 by Tiger's executive order 2026-11-29** (§4), standing T5 deferral — D24, D25 booked (§5). **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
 | scene-grammar | proposed | 7 | — (K=4) | **no engine sector:** `packages/moveby-scene` (decision 54): Langium `Moveby` grammar importing ride's rules, checks (`SCENE_CAMERA/KIND/ASSET/PROPERTY/NAME/POSITION`), lowering to plain ride, `track.d.ts` + STATE section + SCENERY/TEXT v2 placed entries | ext: ride grammar (read only) · lib-world-objects (record shape) | **None** (decisions 38–41, 54) — ready for T3 |
 | scene-handoff-spike | **accepted** | 8 | — (K=2) | **no engine sector:** `.claude/research/scene-handoff-spike/` (hand-written `.wat` modules + page + harness) + `.claude/research/scene-handoff-spike-<date>.md`. Measures per-property calls vs one batch vs shared memory, and imported vs in-module `sin`. | — | **None** — T3 ✓ 2026-11-28. F1 was chosen before it ran (decision 42): keep, narrow or drop is Tiger's call |
 | scene-wasm-handoff | proposed | 9 | — (K=4) | scenery, text, caller — compile lowered ride → `scene.wasm` (one export per lowered fn); `loadTrack(trackBytes, sceneBytes)` + `SCENE_EXPORT`; `createScene<SceneState>` + `scene.draw(state)` + `STATE_FIELD`; `seek(state.position)` + `set_camera_offset`; F1 = (2): `fill` + one copy (decision 42); `SCENE_VALUE` | lib-world-objects · lib-route-camera · lib-layer-composer · scene-grammar · scene-handoff-spike · ext: ride-many-exports | **None** (decision 57) — ready for T3 |
@@ -91,11 +93,34 @@ T4. Each phase advances on its test gate. Its comprehension question goes into `
 phase advances on its test gate, and its comprehension question goes into the debt `D` (§5, D1–D15).
 `approved` needs `D = ∅`. Review (T8) waits for Tiger.
 
-**Rows 3 and 4 are on branches, not on `main`.** `main` is still `7952fa5`. Nothing was merged or pushed.
-Review ranges:
-- row 3: `7952fa5..b37c438`, branch `rfc/lib-tagged-track`. It also holds `7a58dde` (the board entries) and
-  `8b4e38c` (a repair of a test that was already red, outside the row's Writes).
-- row 4: `b37c438..rfc/lib-layer-composer`, stacked on row 3.
+**Whole-codebase review (Tiger's order, 2026-11-29).** Tiger: "Review the whole codebase within the
+current branch. I (owner) waived my right to add my opinion. Please do a whole review and fix by your
+own." That is T8 for row 5 (its branch), scope widened to the whole codebase, with **t_skip** — his
+review waived by his own word, an explicit override of the Tier-3 no-waiver rule. Track C ran over
+every `.rs`/`.ts`/`.glsl` file on the branch; every finding was reproduced before it was written; the
+settle applied 11 fixes (6 fail-loud defects, 5 craft) with their killing tests. Rows 0–4's code was in
+scope and in the findings; whether this review is also **their** T8 is Tiger's call — their status stays
+`implemented`. Artifacts: `.claude/reviews/whole-codebase-063e3a5-claude-20261129.md` (the report) and
+`…-diff-plan-20261129.md` (the applied plan + the gate record). T9 still needs `D = ∅` (D1–D20) and
+Tiger's word. **Pushed, then merged to `main` by fast-forward (`0a860de..c7d7b05`) and pushed, by
+Tiger's order ("commit and push", then "rebase and merge to main without PR", 2026-11-29) — before
+`approved`, with D1–D20 still owed. The merge changes no status** (the rows 1, 0 and 2 precedent).
+
+**Merged (Tiger, 2026-11-29):** `rfc/lib-split-by-owner` is on `main`, by fast-forward
+`0a860de..c7d7b05`, without a PR. The range holds row 5's five build phases, the whole-codebase review
+(track C, `t_skip`) and its 11 fixes, the two parallel sessions' docs (the animation-language-gap
+inventory; the lib-world-objects diff plan — nothing applied), and the lib-world-objects answer fold.
+A merge changes no status: row 5 stays `in-review`, rows 0–4 stay `implemented`, and T8/T9 and the debt
+`D` (D1–D20) are still owed. The review's fixes touch rows 0–4's code too; they were gated against the
+whole tree (339/339 both flavors, goldens unblessed, clippy 0, bun 37, wasm 56, `.wasm` byte-identical)
+and re-run green on `main` after the merge. The branch and its remote stay for history.
+
+**Rows 3 and 4 are on `main`.** `main` = `origin/main` = `0a860de`, a docs-only commit on `878ceca`, and
+`878ceca` holds both rows. Review ranges:
+- row 3: `7952fa5..b37c438`. The range also holds `7a58dde` (the board entries) and `8b4e38c` (a repair of
+  a test that was already red, outside the row's Writes).
+- row 4: `b37c438..878ceca`. The range also holds `a7e1fd4` (a golden-bless test removed) and `878ceca`
+  (a docs fix).
 
 **Waiting for an answer:** row 8's purpose (Q26). Row 9 also waits for `ride-many-exports`, outside this
 repository.
@@ -126,6 +151,41 @@ be checked against them.
 - Row 4: a missing field image can show at the first frame, not at `createScene` (a getter would close it).
 - Row 4: Decision 2 says the last frame stays without `backdrop()`. With a default context it does not.
 
+**`lib-split-by-owner` (proposed 2026-11-28, Tiger asked for it).** It moves code that rows 2, 3 and 4 wrote. It also writes files that rows 5, 9 and 10 write. Row 6 overlaps in `use` lines only. **Override of Tiger, 2026-11-28 (its OQ4 = b):** run it now, before rows 2, 3 and 4 are `approved`. The six answers are folded into the RFC. While it is in flight it holds every engine sector: rows 5, 6, 9 and 10 wait until it is `approved`. PR #1 must merge before its Phase 5 step 4. The six answers are not yet in `10-decisions.md` or on the Decision Queue.
+
+**T3 + T4 by executive order, 2026-11-28.** Tiger's "TAKE OFF CLEARANCE … EVERY Phases CONTINUOUSLY
+WITHOUT T5 gates interruption" (citing `CLAUDE.md:167`) is the R8 order on an `OQ = ∅` row: T3 `approve`
++ T4 `begin` compressed, with a standing T5 deferral over all five phases — the same shape as rows 3 and 4.
+Each phase advances on its test gate alone; the AI still poses the ≤3-line question at the boundary and
+books it into `D` (below). `test ✓` is never deferred. The build runs on branch `rfc/lib-split-by-owner`
+off `main` `0a860de`; the row stops at `implemented` (T8 is Tiger's to ask for).
+
+**T3 + T4 by executive order, 2026-11-29 (row 5, `lib-world-objects`).** Tiger's "TAKE OFF CLEARANCE
+with an EXECUTIVE ORDER to start your works on `lib-world-objects.md` EVERY Phases CONTINUOUSLY
+WITHOUT T5 gates interruption" is the R8 order on an `OQ = ∅` row: T3 `approve` + T4 `begin`
+compressed, with a standing T5 deferral over all three phases — the same shape as rows 3, 4 and the
+split. Each phase advances on its test gate alone; the AI still poses the ≤3-line question at the
+boundary and books it into `D` (D21–D23, §5). `test ✓` is never deferred. The build runs on `main`
+(the split merged here, §3); the row stops at `implemented` (T8 is Tiger's to ask for).
+
+**Base repair (Tiger's pick, 2026-11-29, before row 6 begins).** World-objects phase 3 (`429a326`) moved
+the label alpha into the ranges 6-tuple (`uniform3f` → `uniform4f`) but left the binding-side tests at
+v1: `bun test` stood red at the base, 32/37 — three GL-spy goldens, the attribute-draw test, the text
+store test; the stride-6 loop read the v1 5-float fixture, so the second label's `start` leaked in as
+alpha 4 and the second draw vanished. Repaired test-only at `8261e00`: the fake engine's `TEXT_RANGES`
+to the v2 6-tuple, the text test's uniform pin to `uniform4fCalls`, one `GL_GOLDEN_BLESS` (the golden's
+diff is exactly the two uniform lines). 37/37 green; no engine file touched; outside every row's Writes
+(precedent `8b4e38c`). **Row 6's base, recorded at `d9658e2`:** `cargo test` 349×2, clippy 0, test:wasm
+56, `tsc` green, `.d.ts`/`.wasm` digests taken. The ship build (`bun run build`) is blocked on the
+missing nightly toolchain; no gate of rows 6–13 needs it.
+
+**T3 + T4 by executive order, 2026-11-29 (row 6, `lib-route-camera`).** Tiger's "TAKE OFF CLEARANCE
+with an EXECUTIVE ORDER … EVERY Phases CONTINUOUSLY WITHOUT T5 gates interruption" is the R8 order on
+an `OQ = ∅` row already `accepted`: T4 `begin`, standing T5 deferral over both phases — the same shape
+as rows 3, 4, 5 and world-objects. Each phase advances on its test gate alone; the AI still poses the
+≤3-line question at the boundary and books it into `D`. `test ✓` is never deferred. The row stops at
+`implemented` (T8 is Tiger's to ask for).
+
 **Work with no row yet:**
 - `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it
   belongs here.
@@ -154,4 +214,14 @@ Questions that Tiger deferred. Each RFC holds the full text. `approved` needs th
 | D13 | lib-layer-composer | 2 | which code a list with two faults gets, and before or after the context |
 | D14 | lib-layer-composer | 3 | which test sees a disable that comes before its draw |
 | D15 | lib-layer-composer | 4 | when a missing field image shows, and with which code |
+| D21 | lib-world-objects | 1 | why the per-corner near-clip cull stays in Rust and not in the vertex shader |
+| D22 | lib-world-objects | 2 | which part of the card the pivot term `px·(N − X̂)` keeps in place, and when it vanishes |
+| D23 | lib-world-objects | 3 | why `alpha` rides the per-label ranges tuple and not a 6th vertex float |
+| D24 | lib-route-camera | 1 | at θ = 30° with `set_camera_offset(1.5, 2.0)`: which branch of `Camera::at` runs, and how far does the eye's z move |
+| D25 | lib-route-camera | 2 | after the integrator removal: what two things does `engine.update(dt)` still do each frame |
+| D16 | lib-split-by-owner | 1 | which `use` line died together with `MOCK_SEGMENTS`, and which wrong-way edge it closes |
+| D17 | lib-split-by-owner | 2 | which item the contract split widens, and which two callers force it |
+| D18 | lib-split-by-owner | 3 | which item the geometry split widens, and which two stores it sizes |
+| D19 | lib-split-by-owner | 4 | why the owner codecs call the reader's methods, and where the impl must stay |
+| D20 | lib-split-by-owner | 5 | which ROUTE codec stayed in the frame, and which cycle its placement avoids |
 

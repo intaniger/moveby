@@ -9,10 +9,10 @@ import { MovebyError } from "../errors";
 
 // ── GLSL shader sources ───────────────────────────────────────────────────────
 //
-// The three programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source`
-// rule + bun `text` loader — see next.config.js / bunfig.toml). attribute = per-vertex input · uniform =
-// per-draw-call constant · varying = vertex→fragment interpolated value. All three share the SAME
-// depthNdc (one Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
+// The GLSL lives in ./shaders/*.glsl, raw-imported as strings (bun's `text` loader — bunfig.toml; the
+// app runtime loads them the same way). attribute = per-vertex input · uniform = per-draw-call
+// constant · varying = vertex→fragment interpolated value. All of them share the SAME depthNdc (one
+// Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
 import FIELD_VERTEX_SHADER_SRC from "../shaders/field.vert.glsl";
 import FIELD_FRAGMENT_SHADER_SRC from "../shaders/field.frag.glsl";
 // v1.1 (scenery-atlas-cells) → v1.2 (field-owned atlas): the fract-tile fragment — SAME vertex shader,
@@ -20,15 +20,17 @@ import FIELD_FRAGMENT_SHADER_SRC from "../shaders/field.frag.glsl";
 import FIELD_ATLAS_FRAGMENT_SHADER_SRC from "../shaders/field-atlas.frag.glsl";
 
 import {
+  assertMipmapable,
   buildQuadIndices,
   createProgram,
   disableAttributes,
   quadRangeToIndexRange,
   uploadGridAtlas,
+  UINT16_INDEX_QUAD_CAP,
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
 
-// Field stride [cornerX, cornerY, cornerZ, u, v] — matches lib.rs FIELD_FLOATS_PER_VERTEX.
+// Field stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs FIELD_FLOATS_PER_VERTEX.
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 // Module-level: both draw()'s per-attribute STRIDE and the constructor's index-buffer sizing need it.
 const FIELD_FLOATS_PER_VERTEX = 5;
@@ -50,8 +52,10 @@ export const FIELD_ERRORS = {
   FIELD_ATLAS_CELL:
     "A field span uses an atlas cell, but the track has no field atlas, or the cell block does not fit its grid.",
   FIELD_ATLAS_DIMS:
-    "The field atlas grid is bad: cols and rows are at least 1, and each pixel size is a whole number of cells.",
+    "The field atlas grid is bad: cols and rows are at least 1, each pixel size is a whole number of cells, and the grid has at most 65,536 cells.",
   FIELD_IMAGE_MISSING: "The field layer has no image to draw from.",
+  FIELD_IMAGE_SIZE: "A field tile image must be loaded, with power-of-two sides such as 256 × 256.",
+  FIELD_CAPACITY: "The track has more field quads in one frame than one draw can index.",
 } as const;
 
 function noImage(detail: string): MovebyError {
@@ -176,9 +180,14 @@ export class FieldPass {
         gl.DYNAMIC_DRAW,
       );
 
-      // quad-index-buffer Phase 4: the index buffer, sized to field's worst-case quad count and
-      // uploaded once (STATIC_DRAW) — field's quad count is VIEW_DISTANCE-window-bounded (like
-      // road's), so no fail-loud capacity guard is needed here (unlike scenery/text).
+      // quad-index-buffer Phase 4: the index buffer, sized to the field's WORST-CASE quad count and
+      // uploaded once (STATIC_DRAW). The worst case is NOT window-bounded — `max_field_floats` has a
+      // `2·n_spans` term (a strip straddling a span boundary is shared by two abutting spans) — so the
+      // road's premise does not hold here. The buffer is still built for the worst case (the Rust
+      // store's twin), but the GUARD is per bucket at draw time (below): a construction-time cap check
+      // on this worst case would reject tracks whose frames never come near the cap (a worst case over
+      // the cap needs ~3,900 spans; a frame draws only the spans inside its window). A wrapped index
+      // draws garbage, not an error — so a frame that would wrap is an error, never a hole.
       const maxQuads =
         engine.max_field_draw_bytes() /
         4 /
@@ -195,10 +204,17 @@ export class FieldPass {
   }
 
   /// Register one ground texture for a `texture_id` (contract §7 — JS owns the pixels). One POT REPEAT
-  /// tile per id; the field pass binds registry[id] per bucket. The image MUST be power-of-two, or
-  /// WebGL 1 makes it texture-incomplete and samples solid BLACK with no error (REPEAT + mips need POT,
-  /// §4). `createScene` calls it once for each tile of `field({ textures })`.
+  /// tile per id; the field pass binds registry[id] per bucket. The image MUST be power-of-two — WebGL 1
+  /// makes any other size texture-incomplete and samples solid BLACK with no error (REPEAT + mips need
+  /// POT, §4) — so that obligation is checked here, not left to the page (assertMipmapable).
+  /// `createScene` calls it once for each tile of `field({ textures })`.
   setFieldTexture(id: number, bitmap: TexImageSource): void {
+    assertMipmapable(
+      "FIELD_IMAGE_SIZE",
+      FIELD_ERRORS.FIELD_IMAGE_SIZE,
+      `field({ textures }) tile for texture_id ${id}`,
+      bitmap,
+    );
     const gl = this.gl;
     if (!this.fieldProgram) return; // no field spans declared ⇒ nothing will ever bind this tile
     const tex = gl.createTexture();
@@ -242,7 +258,8 @@ export class FieldPass {
     const view = this.engine.fill_field_and_view();
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
 
-    // Field stride [ndc_x, ndc_y, scale, uScaled, vScaled] (FIELD_FLOATS_PER_VERTEX, module-level above).
+    // Field stride [cornerX, cornerY, cornerZ, u, v] (FIELD_FLOATS_PER_VERTEX, module-level above) —
+    // the WORLD-SPACE corner + RAW UV; the vertex shader projects and scales.
     const FLOAT = 4;
     const STRIDE = FIELD_FLOATS_PER_VERTEX * FLOAT;
     const bind = (loc: number, fieldIndex: number) => {
@@ -278,7 +295,17 @@ export class FieldPass {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.fieldIndexBuffer);
 
     // Buckets: flat [texture_id, start_vertex, count, …] triples, ascending id. Bind that id's tile on
-    // unit 0 (u_field reads it) and draw its contiguous range.
+    // unit 0 (u_field reads it) and draw its contiguous range. Each bucket is checked against the Uint16
+    // index cap before it draws (the drawRange helper — a frame that would wrap is an error, never a hole).
+    const drawRange = (startVertex: number, countVertex: number) => {
+      if (startVertex + countVertex > UINT16_INDEX_QUAD_CAP * VERTS_PER_QUAD_INDEXED) {
+        throw new MovebyError(
+          "FIELD_CAPACITY",
+          `${FIELD_ERRORS.FIELD_CAPACITY} (${startVertex + countVertex} vertices)`,
+        );
+      }
+      return quadRangeToIndexRange(startVertex, countVertex);
+    };
     const ranges = this.engine.field_draw_ranges();
     gl.activeTexture(gl.TEXTURE0);
     for (let i = 0; i + 2 < ranges.length; i += 3) {
@@ -288,7 +315,7 @@ export class FieldPass {
       const tex = this.fieldTextures.get(id);
       if (!tex) throw noImage(`no texture for texture_id ${id}`);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
+      const { count: indexCount, offset } = drawRange(start, count);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
     }
     disableAttributes(gl, this.fieldLoc); // the file program is done
@@ -333,7 +360,7 @@ export class FieldPass {
           atlasRanges[i + 2]!,
           atlasRanges[i + 3]!,
         );
-        const { count: indexCount, offset } = quadRangeToIndexRange(
+        const { count: indexCount, offset } = drawRange(
           atlasRanges[i + 4]!,
           atlasRanges[i + 5]!,
         );

@@ -1,18 +1,18 @@
 // ── Scenery pass (engine-scenery-objects.v1, roadside-objects ST0) ───────────────────────────
 // A third program + its own VBO + the sprite atlas. Compiled at construction (the ST0 spike always
 // emits one billboard); the pass RUNS only once an atlas is registered (setSceneryAtlas), so with no
-// atlas the road + field stay byte-identical (the deployed page wires no atlas yet — ST5 does). Drawn
-// LAST (after the sky overpaint) with BLEND on + depthMask(false), then both restored.
+// atlas the road + field stay byte-identical. Drawn after the sky overpaint and BEFORE the text, with
+// BLEND on + depthMask(false), then both restored.
 
 /// <reference path="../glsl.d.ts" />
 import type { Engine } from "@repo/wasm-engine";
 
 // ── GLSL shader sources ───────────────────────────────────────────────────────
 //
-// The three programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source`
-// rule + bun `text` loader — see next.config.js / bunfig.toml). attribute = per-vertex input · uniform =
-// per-draw-call constant · varying = vertex→fragment interpolated value. All three share the SAME
-// depthNdc (one Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
+// The GLSL lives in ./shaders/*.glsl, raw-imported as strings (bun's `text` loader — bunfig.toml; the
+// app runtime loads them the same way). attribute = per-vertex input · uniform = per-draw-call
+// constant · varying = vertex→fragment interpolated value. All of them share the SAME depthNdc (one
+// Rust depth_bounds source) ⇒ per-pixel depth-test with no drift.
 import SCENERY_VERTEX_SHADER_SRC from "../shaders/scenery.vert.glsl";
 import SCENERY_FRAGMENT_SHADER_SRC from "../shaders/scenery.frag.glsl";
 
@@ -25,7 +25,7 @@ import {
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
 
-// Scenery stride [cornerX, cornerY, cornerZ, u, v] — matches lib.rs SCENERY_FLOATS_PER_VERTEX.
+// Scenery stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs SCENERY_FLOATS_PER_VERTEX.
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 const SCENERY_FLOATS_PER_VERTEX = 5;
 
@@ -34,12 +34,16 @@ const SCENERY_FLOATS_PER_VERTEX = 5;
 /// `SCENE_VALUE` is raised when a scene module hands the engine a value it cannot draw (decision 36).
 export const SCENERY_ERRORS = {
   SCENERY_ATLAS:
-    "The scenery atlas grid is bad: cols and rows are at least 1, and each pixel size is a whole number of cells.",
+    "The scenery atlas grid is bad: cols and rows are at least 1, each pixel size is a whole number of cells, and the grid has at most 65,536 cells.",
   SCENERY_SPRITE:
-    "A sprite is bad: its cell is outside the grid or declared twice, its cell block does not fit, or its size is not positive.",
+    "A sprite is bad: its cell is outside the grid or declared twice, its cell block does not fit, or its size is not a positive finite number.",
+  SCENERY_ASSET:
+    "A scenery asset is bad: its cell is outside the grid, or its cell block does not fit the grid.",
+  SCENERY_PLACED:
+    "A placed object is bad: it names an asset the track does not declare, or its rotation origin is off the card.",
   SCENERY_OBJECT_SPRITE: "An object uses a sprite that the track does not declare.",
-  SCENERY_OBJECT_S: "An object is outside the track, or one of its positions is not a number.",
-  SCENERY_SCALE: "An object's scale must be 0 or more. 0 hides the object.",
+  SCENERY_OBJECT_S: "An object is outside the track, or one of its positions is not a finite number.",
+  SCENERY_SCALE: "An object's scale must be a finite number, 0 or more. 0 hides the object.",
   SCENERY_ROTATION: "An object's rotation must be a finite number.",
   SCENERY_ORIGIN: "An object's rotation origin must be on the card: each part from 0 to 1.",
   SCENERY_ANIM:
@@ -122,7 +126,7 @@ export class SceneryPass {
       );
       // u_nearPlane: same treatment — NEAR_PLANE is a Rust CONST, read ONCE. Feeds the shader's per-vertex
       // near-clip safety net (feedback_near_clip_cull_needs_per_corner.md) — the authoritative all-4-corners
-      // gate lives in Rust's emit_scenery_into; this is defense-in-depth for a single unsafe vertex.
+      // gate lives in Rust's `SceneryLayer::emit`; this is defense-in-depth for a single unsafe vertex.
       gl.uniform1f(
         gl.getUniformLocation(this.sceneryProgram, "u_nearPlane"),
         engine.near_plane(),
@@ -137,10 +141,11 @@ export class SceneryPass {
         gl.DYNAMIC_DRAW,
       );
 
-      // quad-index-buffer Phase 6: scenery's quad count is the CONFIGURED object count (unbounded —
-      // it does NOT shrink with VIEW_DISTANCE like road/field), so it's the first pass that needs the
-      // fail-loud Uint16-capacity guard (§ Architecture) — a config that would corrupt rendering never
-      // gets the chance to.
+      // quad-index-buffer Phase 6: scenery's quad count is the CONFIGURED object count (unbounded — it
+      // does not shrink with VIEW_DISTANCE the way the road's per-frame window does), so it needs the
+      // fail-loud Uint16-capacity guard — a config that would corrupt rendering never gets the chance to.
+      // (The field's worst case has the same unbounded term but is guarded per bucket at draw time, and
+      // the road's window bound is guarded exactly at construction.)
       const maxQuads =
         engine.max_scenery_draw_bytes() /
         4 /
@@ -184,7 +189,8 @@ export class SceneryPass {
     if (view.length === 0) return; // nothing in view this frame ⇒ nothing to upload or draw
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
 
-    // Same stride as the field: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
+    // The field twin's stride, but scenery's own: [cornerX, cornerY, cornerZ, u, v] — world-space
+    // corners + RAW UV, 5 floats × 4 bytes.
     const FLOAT = 4;
     const STRIDE = SCENERY_FLOATS_PER_VERTEX * FLOAT;
     const bind = (loc: number, fieldIndex: number) => {

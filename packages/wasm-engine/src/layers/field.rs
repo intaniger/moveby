@@ -3,14 +3,17 @@
 //! spans has no field layer. It reads the core and no other layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::consts::FIELD_FLOATS_PER_VERTEX;
-use crate::contract::{AtlasGrid, FieldSpan};
+use crate::base::consts::FIELD_FLOATS_PER_VERTEX;
+use crate::base::atlas::AtlasGrid;
+use crate::layers::field::schema::FieldSpan;
 use crate::core::Core;
-use crate::geometry::{
-    cursor_advance, emit_field_trapezoid, field_tile_anchor, grid_cell_uv, max_field_floats,
-    sample_between, span_strip_range,
-};
-use crate::track::TrackPoint;
+use crate::base::atlas::grid_cell_uv;
+use crate::route::sample::{cursor_advance, sample_between};
+use self::mesh::{emit_field_trapezoid, field_tile_anchor, max_field_floats, span_strip_range};
+use crate::route::track::TrackPoint;
+pub(crate) mod mesh;
+pub(crate) mod schema;
+pub(crate) mod wire;
 
 pub struct FieldLayer {
     /// The textured-ground field spans (engine-scenery-field.v1), validated + sorted by `start` at
@@ -36,7 +39,7 @@ pub struct FieldLayer {
     /// at construction. Sizes `vbuf` AND the GL field store (`max_field_draw_bytes`).
     pub(crate) max_floats: usize,
     /// v1.2 (field-owned atlas) — the grid an ATLAS-CELL field span's `sprite`/`cell_span` index into.
-    /// Independent of `scenery.atlas` (E5/E6, contract.rs) — set once at construction (`from_parts`),
+    /// Independent of `scenery.atlas` (E5/E6, layers/field/schema.rs) — set once at construction (`from_parts`),
     /// immutable thereafter. `None` ⇒ no atlas-cell field draws this frame (the file-tile path is
     /// unaffected). Private: not a JS type, read only by the per-frame field-atlas emit.
     atlas: Option<AtlasGrid>,

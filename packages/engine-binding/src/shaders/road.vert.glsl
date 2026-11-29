@@ -27,7 +27,7 @@ uniform vec3  u_camPos;      // camera eye, world-space (Camera::pos, camera.rs)
 uniform vec3  u_camForward;  // unit look direction (Camera::forward)
 uniform float u_aspect;      // canvasW / canvasH (Engine::set_aspect) — divides ndc_x ONLY, applied here
                              // exactly once (never folded into u_camPos/u_camForward)
-uniform float u_cameraDepth; // focal length = 1/tan(FOV/2), Rust consts::CAMERA_DEPTH — no GLSL literal
+uniform float u_cameraDepth; // focal, Rust consts::CAMERA_DEPTH (1/tan 75°) — no GLSL literal
 uniform float u_dashAnchor;  // per-frame dash anchor, Engine::dash_anchor()
 
 // Depth-map bounds — fed from Rust via Engine::depth_bounds() (single source with the Rust
