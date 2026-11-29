@@ -101,8 +101,18 @@ settle applied 11 fixes (6 fail-loud defects, 5 craft) with their killing tests.
 scope and in the findings; whether this review is also **their** T8 is Tiger's call — their status stays
 `implemented`. Artifacts: `.claude/reviews/whole-codebase-063e3a5-claude-20261129.md` (the report) and
 `…-diff-plan-20261129.md` (the applied plan + the gate record). T9 still needs `D = ∅` (D1–D20) and
-Tiger's word. **Pushed to `origin/rfc/lib-split-by-owner` by Tiger's order ("commit and push",
-2026-11-29); not merged, no PR.**
+Tiger's word. **Pushed, then merged to `main` by fast-forward (`0a860de..c7d7b05`) and pushed, by
+Tiger's order ("commit and push", then "rebase and merge to main without PR", 2026-11-29) — before
+`approved`, with D1–D20 still owed. The merge changes no status** (the rows 1, 0 and 2 precedent).
+
+**Merged (Tiger, 2026-11-29):** `rfc/lib-split-by-owner` is on `main`, by fast-forward
+`0a860de..c7d7b05`, without a PR. The range holds row 5's five build phases, the whole-codebase review
+(track C, `t_skip`) and its 11 fixes, the two parallel sessions' docs (the animation-language-gap
+inventory; the lib-world-objects diff plan — nothing applied), and the lib-world-objects answer fold.
+A merge changes no status: row 5 stays `in-review`, rows 0–4 stay `implemented`, and T8/T9 and the debt
+`D` (D1–D20) are still owed. The review's fixes touch rows 0–4's code too; they were gated against the
+whole tree (339/339 both flavors, goldens unblessed, clippy 0, bun 37, wasm 56, `.wasm` byte-identical)
+and re-run green on `main` after the merge. The branch and its remote stay for history.
 
 **Rows 3 and 4 are on `main`.** `main` = `origin/main` = `0a860de`, a docs-only commit on `878ceca`, and
 `878ceca` holds both rows. Review ranges:
