@@ -3,6 +3,7 @@
 //! the reused vertex store. A track with no scenery has no scenery layer. It reads the core and no other
 //! layer (lib-core-and-layers).
 
+use crate::camera::Camera;
 use crate::base::consts::{
     CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
 };
@@ -434,94 +435,25 @@ impl SceneryLayer {
             let height = sprite.world_size[1] * scale;
             let base_y = lp.center.y + elevation_m; // ride the graded surface (+ optional lift)
 
-            // 3-axis rotation (v1.4, guar. 10): YAW about world-up, PITCH about the card's right axis, ROLL
-            // about its facing normal. The card's local frame is ê_x = right = N(s), ê_y = world-up, ê_z =
-            // tangent = T(s) (the facing). `rotate` turns a local offset (vx along right, vy up, vz facing) by
-            // roll → pitch → yaw; we rotate the local card axes — (1,0,0) = right, (0,1,0) = up — then map them
-            // to world via the frame → right'/up'. A corner is foot + lx·right' + ly·up' (lx the half-width,
-            // ly the height), pivoting about the base foot-center. At pitch = roll = 0 this collapses to the
-            // v1.1 yaw formula BYTE-for-byte (rotate ⇒ right' = right·cy + tangent·sy, up' = world-up).
-            let (sy, cy) = rotation_deg.to_radians().sin_cos();
-            let (sp, cp) = pitch_deg.to_radians().sin_cos();
-            let (sr, cr) = roll_deg.to_radians().sin_cos();
-            let rotate = |vx: f32, vy: f32, vz: f32| {
-                let (x1, y1, z1) = (cr * vx - sr * vy, sr * vx + cr * vy, vz); // roll about ê_z (facing)
-                let (x2, y2, z2) = (x1, cp * y1 - sp * z1, sp * y1 + cp * z1); // pitch about ê_x (right)
-                (cy * x2 - sy * z2, y2, sy * x2 + cy * z2) // yaw about ê_y (up)
+            let foot = Vec3 {
+                x: lp.center.x + lp.right_x() * lateral, // base foot-center (the v1.4 pivot)
+                y: base_y,
+                z: lp.center.z + lp.right_z() * lateral,
             };
-            let (ax, ay, az) = rotate(1.0, 0.0, 0.0); // rotated card-RIGHT, in (ê_x, ê_y, ê_z) coords
-            let (bx, by, bz) = rotate(0.0, 1.0, 0.0); // rotated card-UP
-            // Map the rotated local axes to world via the frame (ê_x = right, ê_y = up, ê_z = tangent).
-            let (rx, rz, tx, tz) = (lp.right_x(), lp.right_z(), lp.tangent_x(), lp.tangent_z());
-            let right_w = Vec3 {
-                x: ax * rx + az * tx,
-                y: ay,
-                z: ax * rz + az * tz,
-            };
-            let up_w = Vec3 {
-                x: bx * rx + bz * tx,
-                y: by,
-                z: bx * rz + bz * tz,
-            };
-            let foot_x = lp.center.x + rx * lateral; // base foot-center (the v1.4 pivot)
-            let foot_z = lp.center.z + rz * lateral;
-            // Pivot the WHOLE 3-axis rotation about `rotationOrigin` (guar. 10). Rotating a rigid card about a
-            // pivot P only TRANSLATES each corner by Δ = how far P's chosen local point moved under R:
-            //   corner = corner_v14 + px·(N(s) − right_w) + py·(up − up_w)
-            // where corner_v14 = foot + lx·right_w + ly·up_w is the v1.4 (foot-pivot) corner and (px, py) is
-            // the origin in card-LOCAL metres. At zero rotation right_w = N(s) and up_w = up EXACTLY (the
-            // `rotate` closure returns (1,0,0)/(0,1,0) with no rounding) ⇒ Δ = 0 ⇒ byte-identical for ANY
-            // origin (the pivot moves only a ROTATED card); at the default [0.5,0], px = py = 0 ⇒ Δ = 0 ⇒ the
-            // v1.4 emit byte-for-byte. Adding Δ LAST keeps corner_v14 the untouched v1.4 sum (sum + 0.0 == sum).
-            let [origin_x, origin_y] = obj.rotation_origin; // [0,1]×[0,1], validated (O11)
-            let px = (origin_x - 0.5) * 2.0 * half_w; // originX 0.5 = center ⇒ px 0; 0/1 = ∓half_w (card edges)
-            let py = origin_y * height; // originY 0 = foot ⇒ py 0; 1 = top
-            // Δ = px·(right_unrot − right_w) + py·(up_unrot − up_w). right_unrot = N(s) = (rx, 0, rz);
-            // up_unrot = world-up = (0, 1, 0). Once per card (not per corner) — +6 mul / +6 add, negligible.
-            let dx = px * (rx - right_w.x) + py * (0.0 - up_w.x);
-            let dy = px * (0.0 - right_w.y) + py * (1.0 - up_w.y);
-            let dz = px * (rz - right_w.z) + py * (0.0 - up_w.z);
-            // A world corner at half-width offset `lx` (along right') and height `ly` (along up'), pivoted.
-            let corner = |lx: f32, ly: f32| Vec3 {
-                x: foot_x + lx * right_w.x + ly * up_w.x + dx,
-                y: base_y + lx * right_w.y + ly * up_w.y + dy,
-                z: foot_z + lx * right_w.z + ly * up_w.z + dz,
-            };
-            let off_l = -half_w; // left edge of the card (along right')
-            let off_r = half_w; // right edge
-
-            // project-in-shader: no per-corner PROJECTION here anymore — the vertex shader projects the
-            // raw world-space corners (its behind-camera safety net is the per-vertex branchless step(),
-            // the road/field twin). But the near-clip DECISION stays in Rust (the RFC's own architecture:
-            // Rust resolves the cz-dependent decisions — the sort key, the far/"past" culls above — GPU
-            // only does the final per-vertex projection). It has to: a GLSL vertex invocation sees ONE
-            // vertex, not its quad's siblings, so it structurally cannot express "drop the WHOLE card if
-            // ANY corner is unsafe" — only Rust, which builds all 4 corners together, can. Skipping this
-            // would let a wide/rotated card blow up `scale = CAMERA_DEPTH / cz` in the shader for just
-            // the one corner whose cz dipped inside NEAR_PLANE (the foot-only sort-pass filter above is
-            // sound but incomplete — see `feedback_near_clip_cull_needs_per_corner.md`), splaying the
-            // quad into a screen-spanning wedge instead of vanishing.
-            let bl = corner(off_l, 0.0);
-            let br = corner(off_r, 0.0);
-            let tl = corner(off_l, height);
-            let tr = corner(off_r, height);
-            if [bl, br, tl, tr].iter().any(|c| cam.depth(*c) < NEAR_PLANE) {
-                continue;
-            }
-
-            // record = [cornerX, cornerY, cornerZ, u, v] — WORLD-SPACE + RAW (unscaled) u/v; the shader
-            // projects the corner and multiplies u/v by its own computed `scale` (the field ÷scale idiom,
-            // OQ7 — same math, only relocated CPU → GPU). TOP corners carry v0 (atlas top), BOTTOM v1
-            // (atlas bottom) — the unflipped upload, unchanged.
-            let vert = |corner: Vec3, u: f32, v: f32| [corner.x, corner.y, corner.z, u, v];
-            // quad-index-buffer Phase 5: 4 unique corners (BL,BR,TR,TL) via push_quad4! — TOP corners
-            // carry v0 (atlas top), BOTTOM v1 (unflipped).
-            push_quad4!(
+            emit_card(
                 buf,
-                &vert(bl, u0, v1),
-                &vert(br, u1, v1),
-                &vert(tr, u1, v0),
-                &vert(tl, u0, v0),
+                &cam,
+                &Basis::road(lp),
+                foot,
+                &CardPose {
+                    yaw_deg: rotation_deg,
+                    pitch_deg,
+                    roll_deg,
+                    half_width: half_w,
+                    height,
+                    origin: obj.rotation_origin, // [0,1]×[0,1], validated (O11)
+                    uv: [u0, v0, u1, v1],
+                },
             );
         }
     }
@@ -612,4 +544,160 @@ impl SceneryLayer {
             None => base,
         }
     }
+}
+
+/// One card's rest basis: its right axis and its facing, in world x/z, BEFORE the card's own yaw.
+/// `Basis::road` derives both from one track sample — today's billboard frame, right = N(s) and
+/// facing = T(s). `lib-world-objects` Phase 2 adds the placed path's `Basis::WORLD` (decision 20:
+/// right = +X, facing = +Z at yaw 0).
+pub(crate) struct Basis {
+    right_x: f32,
+    right_z: f32,
+    facing_x: f32,
+    facing_z: f32,
+}
+
+impl Basis {
+    /// The road frame at one sample: right = N(s), facing = T(s) — the values `emit_card`'s basis
+    /// mapping reads.
+    fn road(lp: &TrackPoint) -> Basis {
+        Basis {
+            right_x: lp.right_x(),
+            right_z: lp.right_z(),
+            facing_x: lp.tangent_x(),
+            facing_z: lp.tangent_z(),
+        }
+    }
+}
+
+/// One card's per-frame pose: the resolved angles, its scaled size, its rotation origin, and the
+/// atlas block's UV rect `[u0, v0, u1, v1]` (top-left, bottom-right; v = 0 is the atlas TOP).
+pub(crate) struct CardPose {
+    yaw_deg: f32,
+    pitch_deg: f32,
+    roll_deg: f32,
+    half_width: f32,
+    height: f32,
+    origin: [f32; 2],
+    uv: [f32; 4],
+}
+
+/// The shared emit tail (`lib-world-objects` Phase 1): build one card's 4 corners and push its quad —
+/// the ONE tail the road-frame path calls today and the placed path joins in Phase 2. The body is the
+/// former inline block of `emit`, moved verbatim — rotation → basis mapping → pivot → corners →
+/// per-corner near-clip cull → `push_quad4!` — arithmetic order unchanged, so `lib-baseline-gate`
+/// stays green with no bless.
+///
+/// `basis` is the card's rest frame (`Basis::road(lp)` today); `foot` is the card's foot point
+/// (`lp.center + N(s)·lateral`, `y = sample.y + elevation`). The pivot term Δ measures how far the
+/// `rotation_origin` point moved FROM ITS REST place, so each basis keeps its own rest orientation —
+/// the road card rests facing T(s). Phase 2's placed card rests facing +Z (decision 20), which is why
+/// its conversion carries its own `px·(N(s) − X̂)` foot term.
+pub(crate) fn emit_card(
+    buf: &mut Vec<f32>,
+    cam: &Camera,
+    basis: &Basis,
+    foot: Vec3,
+    pose: &CardPose,
+) {
+    let CardPose {
+        yaw_deg,
+        pitch_deg,
+        roll_deg,
+        half_width: half_w,
+        height,
+        origin,
+        uv,
+    } = *pose;
+    // 3-axis rotation (v1.4, guar. 10): YAW about world-up, PITCH about the card's right axis, ROLL
+    // about its facing normal. The card's local frame is ê_x = right = right_unrot, ê_y = world-up,
+    // ê_z = facing = facing_unrot. `rotate` turns a local offset (vx along right, vy up, vz facing)
+    // by roll → pitch → yaw; we rotate the local card axes — (1,0,0) = right, (0,1,0) = up — then map
+    // them to world via the frame → right'/up'. A corner is foot + lx·right' + ly·up' (lx the
+    // half-width, ly the height), pivoting about the base foot-center. At pitch = roll = 0 this
+    // collapses to the v1.1 yaw formula BYTE-for-byte (rotate ⇒ right' = right·cy + facing·sy,
+    // up' = world-up).
+    let (sy, cy) = yaw_deg.to_radians().sin_cos();
+    let (sp, cp) = pitch_deg.to_radians().sin_cos();
+    let (sr, cr) = roll_deg.to_radians().sin_cos();
+    let rotate = |vx: f32, vy: f32, vz: f32| {
+        let (x1, y1, z1) = (cr * vx - sr * vy, sr * vx + cr * vy, vz); // roll about ê_z (facing)
+        let (x2, y2, z2) = (x1, cp * y1 - sp * z1, sp * y1 + cp * z1); // pitch about ê_x (right)
+        (cy * x2 - sy * z2, y2, sy * x2 + cy * z2) // yaw about ê_y (up)
+    };
+    let (ax, ay, az) = rotate(1.0, 0.0, 0.0); // rotated card-RIGHT, in (ê_x, ê_y, ê_z) coords
+    let (bx, by, bz) = rotate(0.0, 1.0, 0.0); // rotated card-UP
+    // Map the rotated local axes to world via the frame (ê_x = right, ê_y = up, ê_z = facing).
+    let (rx, rz, tx, tz) = (basis.right_x, basis.right_z, basis.facing_x, basis.facing_z);
+    let right_w = Vec3 {
+        x: ax * rx + az * tx,
+        y: ay,
+        z: ax * rz + az * tz,
+    };
+    let up_w = Vec3 {
+        x: bx * rx + bz * tx,
+        y: by,
+        z: bx * rz + bz * tz,
+    };
+    // Pivot the WHOLE 3-axis rotation about `rotationOrigin` (guar. 10). Rotating a rigid card about a
+    // pivot P only TRANSLATES each corner by Δ = how far P's chosen local point moved under R:
+    //   corner = corner_v14 + px·(right_unrot − right_w) + py·(up − up_w)
+    // where corner_v14 = foot + lx·right_w + ly·up_w is the v1.4 (foot-pivot) corner and (px, py) is
+    // the origin in card-LOCAL metres. At zero rotation right_w = right_unrot and up_w = up EXACTLY
+    // (the `rotate` closure returns (1,0,0)/(0,1,0) with no rounding) ⇒ Δ = 0 ⇒ byte-identical for
+    // ANY origin (the pivot moves only a ROTATED card); at the default [0.5,0], px = py = 0 ⇒ Δ = 0 ⇒
+    // the v1.4 emit byte-for-byte. Adding Δ LAST keeps corner_v14 the untouched v1.4 sum.
+    let [origin_x, origin_y] = origin; // [0,1]×[0,1], validated (O11)
+    let px = (origin_x - 0.5) * 2.0 * half_w; // originX 0.5 = center ⇒ px 0; 0/1 = ∓half_w (card edges)
+    let py = origin_y * height; // originY 0 = foot ⇒ py 0; 1 = top
+    // Δ = px·(right_unrot − right_w) + py·(up_unrot − up_w). right_unrot = (rx, 0, rz) — the basis's
+    // own right axis; up_unrot = world-up = (0, 1, 0). Once per card (not per corner) — +6 mul / +6
+    // add, negligible.
+    let dx = px * (rx - right_w.x) + py * (0.0 - up_w.x);
+    let dy = px * (0.0 - right_w.y) + py * (1.0 - up_w.y);
+    let dz = px * (rz - right_w.z) + py * (0.0 - up_w.z);
+    // A world corner at half-width offset `lx` (along right') and height `ly` (along up'), pivoted.
+    let corner = |lx: f32, ly: f32| Vec3 {
+        x: foot.x + lx * right_w.x + ly * up_w.x + dx,
+        y: foot.y + lx * right_w.y + ly * up_w.y + dy,
+        z: foot.z + lx * right_w.z + ly * up_w.z + dz,
+    };
+    let off_l = -half_w; // left edge of the card (along right')
+    let off_r = half_w; // right edge
+
+    // Per-corner near-clip cull. project-in-shader: no per-corner PROJECTION here anymore — the
+    // vertex shader projects the raw world-space corners (its behind-camera safety net is the
+    // per-vertex branchless step(), the road/field twin). But the near-clip DECISION stays in Rust
+    // (the RFC's own architecture: Rust resolves the cz-dependent decisions — the sort key, the
+    // far/"past" culls above — GPU only does the final per-vertex projection). It has to: a GLSL
+    // vertex invocation sees ONE vertex, not its quad's siblings, so it structurally cannot express
+    // "drop the WHOLE card if ANY corner is unsafe" — only Rust, which builds all 4 corners together,
+    // can. Skipping this would let a wide/rotated card blow up `scale = CAMERA_DEPTH / cz` in the
+    // shader for just the one corner whose cz dipped inside NEAR_PLANE (the foot-only sort-pass
+    // filter above is sound but incomplete — see
+    // `feedback_near_clip_cull_needs_per_corner.md`), splaying the quad into a screen-spanning wedge
+    // instead of vanishing.
+    let bl = corner(off_l, 0.0);
+    let br = corner(off_r, 0.0);
+    let tl = corner(off_l, height);
+    let tr = corner(off_r, height);
+    if [bl, br, tl, tr].iter().any(|c| cam.depth(*c) < NEAR_PLANE) {
+        return;
+    }
+
+    // record = [cornerX, cornerY, cornerZ, u, v] — WORLD-SPACE + RAW (unscaled) u/v; the shader
+    // projects the corner and multiplies u/v by its own computed `scale` (the field ÷scale idiom,
+    // OQ7 — same math, only relocated CPU → GPU). TOP corners carry v0 (atlas top), BOTTOM v1
+    // (atlas bottom) — the unflipped upload, unchanged.
+    let vert = |corner: Vec3, u: f32, v: f32| [corner.x, corner.y, corner.z, u, v];
+    // quad-index-buffer Phase 5: 4 unique corners (BL,BR,TR,TL) via push_quad4! — TOP corners
+    // carry v0 (atlas top), BOTTOM v1 (unflipped).
+    let [u0, v0, u1, v1] = uv;
+    push_quad4!(
+        buf,
+        &vert(bl, u0, v1),
+        &vert(br, u1, v1),
+        &vert(tr, u1, v0),
+        &vert(tl, u0, v0),
+    );
 }
