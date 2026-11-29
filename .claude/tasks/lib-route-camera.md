@@ -24,12 +24,12 @@ moveby (decision 54).
 
 ## Context
 
-**Today's camera** (`camera.rs:43-61`, through `camera_at`, `engine.rs:749`):
+**Today's camera** (`camera.rs:47-64`, through `camera_at`, `core.rs:134-135`):
 
 ```
   SIDE VIEW                                        TOP VIEW
      eye ● = C(position) + (0, CAMERA_HEIGHT, 0)      z ▲   forward = T(position) = (sin θ, 0, cos θ)
-         │   CAMERA_HEIGHT = 2.0 (base/consts.rs:58)         │  ↗
+         │   CAMERA_HEIGHT = 2.0 (base/consts.rs:65)         │  ↗
    ──────●──────── road (it rides the hills)            │ ● eye on the centreline
        C(position)                                      └──────► x
 ```
@@ -45,15 +45,15 @@ moveby (decision 54).
        └──────────► x                          forward = T(s): the road's heading, not the state's
 ```
 
-- **forward.y = 0 is load-bearing** (`camera.rs:51-53`). The camera stays level: the block has no
+- **forward.y = 0 is load-bearing** (`camera.rs:54-61`). The camera stays level: the block has no
   `pitch`. So the depth window analysis of Foundations §9 holds.
-- **The road's draw window** is along the route from `position` (`engine.rs:584-595`). It stays.
-- **The horizon** is the top of the road ribbon seen from the camera (`horizon_ndc_y`, `engine.rs:497`).
+- **The road's draw window** is along the route from `position` (`layers/road.rs:60-65`). It stays.
+- **The horizon** is the top of the road ribbon seen from the camera (`horizon_ndc_y`, `core.rs:188`).
   It reads the camera through `camera_at`, so a side offset enters by itself.
-- **The sky offset** is `−sin θ(position) · SKY_PARALLAX_STRENGTH` (`engine.rs:544`). The heading does not
+- **The sky offset** is `−sin θ(position) · SKY_PARALLAX_STRENGTH` (`core.rs:226`). The heading does not
   change with the offsets, so this stays.
 - **The integrator.** `update(dt)` adds `velocity · dt` to `position` unless paused
-  (`engine.rs:385-392`). Both apps bypass it each frame with `set_paused(false)`, `set_velocity(0)` and
+  (`engine.rs:215-223`, through `Core::advance`, `core.rs:89-95`). Both apps bypass it each frame with `set_paused(false)`, `set_velocity(0)` and
   `seek(s)` (`EngineCanvas.svelte:624-626`; `Preview.tsx:251-253`). The studio also calls
   `set_paused(st.isPaused)` for its transport (`Preview.tsx:268`). This is coupling f in
   [03-coupling.md](~/works/interactive-resume/docs/engine-library/03-coupling.md).
@@ -104,6 +104,8 @@ that card describes. §9: the camera stays level. §15: the road's cull window d
 1. Add `camera_x`, `camera_y` to `Core` with their defaults, and `set_camera_offset(x, y)` (both
    flavors).
 2. `Camera::at(point, x, y)` builds the eye as in Decision 3. `camera_at` passes the core's offsets.
+   The 14 direct test callers pass `0.0, CAMERA_HEIGHT`: `elevation_test.rs` (1), `scenery_test.rs`
+   (5), `text_test.rs` (4), `placed_test.rs` (3), `aspect_test.rs` (1).
 3. Tests:
    - `default_offsets_are_todays_camera`: for 1 000 values of `s`, `Camera::at(p, 0.0, CAMERA_HEIGHT)`
      equals today's camera bit for bit.
@@ -117,7 +119,9 @@ that card describes. §9: the camera stays level. §15: the road's cull window d
 
 ### Phase 2 — remove the integrator
 
-1. Remove `velocity`, `paused` and their methods. `update(dt)` keeps `time` and the arming.
+1. Remove `velocity`, `paused` and their methods. `update(dt)` keeps `time` and the arming. The
+   tests that drove `time` with `set_velocity(0)` drop those calls (`scenery_test.rs`, about 15
+   sites). The transport test in `lib_test.rs` dies with its subject.
 2. (Changed 2026-11-28, decision 54.) The apps keep interactive-resume's engine until they switch, so they
    do not change here. When they switch (`resume-on-moveby`, `studio-preview`), they call
    `scene.draw(state)`, and the studio's pause holds `time`.
@@ -195,9 +199,9 @@ pub fn at(point: &TrackPoint, x: f32, y: f32) -> Camera {
 | Topic | File / URL |
 |-------|-----------|
 | Decisions 25–28 | `docs/engine-library/10-decisions.md` |
-| The camera | `packages/wasm-engine/src/camera.rs:43-61`; `engine.rs:749` |
-| The window, the horizon, the sky | `engine.rs:497, 544, 584-595` |
-| The integrator and the apps' calls | `engine.rs:385-425`; `EngineCanvas.svelte:624-626`; `Preview.tsx:251-253, 268` |
-| The tangent and right vectors | `packages/wasm-engine/src/route/track.rs:85-97` |
+| The camera | `packages/wasm-engine/src/camera.rs:47-64`; `core.rs:134-135` |
+| The window, the horizon, the sky | `core.rs:188, 226`; `layers/road.rs:60-65` |
+| The integrator and the apps' calls | `engine.rs:212-258`; `core.rs:89-95`; `apps/resume/src/lib/engine/EngineCanvas.svelte:624-626`; `apps/studio/components/Preview.tsx:251-253, 268` |
+| The tangent and right vectors | `packages/wasm-engine/src/route/track.rs:87-100` |
 | A similar offset | `.claude/tasks/camera-turn-in.md`; `_index.md` C9; `_library-extraction.md` LC3 |
 | Foundations | `.claude/ENGINE_FOUNDATIONS.md` §1, §2, §4, §9, §15 |
