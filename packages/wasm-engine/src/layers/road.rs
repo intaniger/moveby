@@ -134,7 +134,7 @@ impl RoadLayer {
             let (dash_on, dash_gap) = (bottom.dash_on, bottom.dash_gap);
 
             // Emit one vertex: [cornerX, cornerY, cornerZ, lateral, half, s, pattern, dashOn, dashGap,
-            // r, g, b] (top-of-file layout). 0–5 PER-CORNER; 6–11 the PER-QUAD style above (same on all 4).
+            // r, g, b]. 0–5 PER-CORNER; 6–11 the PER-QUAD style above (same on all 4).
             // ABSOLUTE WORLD-SPACE now (project-in-shader) — no projection, no dash-anchor subtraction:
             // the vertex shader forms sScaled/lateralScaled/scale itself from these raw inputs + its own
             // camera uniforms, the identical math this fn used to do (project-in-shader.md § Decision).

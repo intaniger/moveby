@@ -173,10 +173,12 @@ impl SceneryLayer {
             })
             .fold(0.0_f32, f32::max);
         let max_s_displacement = spring_reach.max(shape_reach);
-        // emit-hotpath-bounds §② — the sprite-id → palette-index direct-address table (CLRS 11.1), built
+        // ── emit-hotpath-bounds §② — the sprite-id → palette-index direct-address table (CLRS 11.1), built
         // ONCE so the per-frame emit's sprite join is O(1), not an O(P) `find()` scan. O2 bounds every id <
         // cols·rows and forbids duplicates ⇒ the table is exact; `u32::MAX` marks a grid cell with no sprite.
-        let cell_count = (validated.atlas.cols * validated.atlas.rows) as usize;
+        // O1 caps the grid at `MAX_ATLAS_CELLS` (one u32 per cell), so this allocation is small by
+        // validation, not by luck.
+        let cell_count = validated.atlas.cell_count() as usize;
         let mut sprite_index = vec![u32::MAX; cell_count];
         for (i, sp) in validated.sprites.iter().enumerate() {
             sprite_index[sp.sprite as usize] = i as u32;
@@ -277,9 +279,10 @@ impl SceneryLayer {
     /// to the visible window (a binary-search slice — the road/field idiom), builds each card on the road
     /// frame (`base = C(s) + N(s)·lateral`, `base.y = sample(s).center.y + elevation`, size = `worldSize ·
     /// scale`), with its horizontal axis YAWED about world-up by `rotationDeg` (h = right·cos α + tangent·sin
-    /// α; α=0 ⇒ down-road facing, the byte-identical baseline), projects its 4 corners with the SAME
-    /// `Camera::project` the road uses (`w = 1`, Arch B), and writes the field's `·scale` perspective-UV
-    /// payload (the fragment divides it back).
+    /// α; α=0 ⇒ down-road facing, the byte-identical baseline), and emits the 4 WORLD-SPACE corners — the
+    /// vertex shader does the `dot(q, forward)` projection (project-in-shader; `Camera::project`'s exact
+    /// math, mirrored line-for-line in scenery.vert.glsl), carrying RAW (unscaled) u/v that the shader
+    /// multiplies by its own `scale` (the fragment divides back, the ÷scale idiom).
     ///
     /// Cards draw BACK-TO-FRONT (far→near) so the alpha blend (depthMask off) composites correctly. The
     /// sort key is `cz = (base − eye)·forward` — the buffer's OWN depth metric (`forward.y = 0` ⇒
@@ -313,8 +316,11 @@ impl SceneryLayer {
         let cam = core.camera_at(&core.sample(core.position));
 
         // Back-to-front order (contract guar. 6). One small per-frame Vec over the in-view slice (bounded
-        // by N_objects, small) — the same shape as the field emit's per-frame `ids` sort, and NOT the
-        // zero-copy `vbuf` (that stays alloc-free). Each entry carries its TrackPoint AND its
+        // by N_objects, small), grown from empty — NOT the zero-copy `vbuf` (that stays alloc-free). It is
+        // a known remaining per-frame allocation, the same shape the field emit had before
+        // emit-hotpath-bounds §③ removed its `ids` Vec; removing this one the same way is a perf change
+        // that waits for a profile (the 2026-11-29 review left it, note N1). Each entry carries its
+        // TrackPoint AND its
         // resolved `lateral` (the shape_t/lp precedent, extended — `resolve_prop` is pure and deterministic
         // at a fixed (position, time, triggers), so re-calling it in the build loop below would recompute
         // the IDENTICAL value; carrying it here removes that redundant per-object call) so the card build

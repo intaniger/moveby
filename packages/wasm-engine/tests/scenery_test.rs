@@ -1389,11 +1389,36 @@ fn validate_scenery_rejects_each_domain_error() {
     // O1 — atlas dims: a zero dimension, or px not a whole number of cells (256 % 7 ≠ 0).
     reject(&|c| c.atlas.cols = 0, SceneryError::AtlasDims);
     reject(&|c| c.atlas.cols = 7, SceneryError::AtlasDims);
+    // O1 — the cell count: a grid with more cells than a `u16` sprite id can name (65,536), and one
+    // whose cols·rows does not even fit u32 (3e9 × 2 — that multiply PANICKED in a debug build and
+    // wrapped in a release one before the check; both make the sprite bound or the sprite_index table
+    // unsound).
+    reject(
+        &|c| c.atlas = AtlasGrid { cols: 257, rows: 257, px_width: 257, px_height: 257 },
+        SceneryError::AtlasDims,
+    );
+    reject(
+        &|c| {
+            c.atlas = AtlasGrid {
+                cols: 3_000_000_000,
+                rows: 2,
+                px_width: 3_000_000_000,
+                px_height: 2,
+            }
+        },
+        SceneryError::AtlasDims,
+    );
     // O2 — a sprite: index out of the 8×8 grid · a duplicate index · a non-positive world size.
     reject(&|c| c.sprites[0].sprite = 64, SceneryError::Sprite);
     reject(&|c| c.sprites[1].sprite = 60, SceneryError::Sprite);
     reject(
         &|c| c.sprites[0].world_size = [0.0, 9.0],
+        SceneryError::Sprite,
+    );
+    // O2 — a ±∞ world size too: the NaN-only idiom passes it, and it would emit inf corners the culls
+    // do not drop (the O6 rule's own reason; the O8 comment names this idiom as the hole).
+    reject(
+        &|c| c.sprites[0].world_size = [f32::INFINITY, 9.0],
         SceneryError::Sprite,
     );
     // O7 (v1.2) — a cellSpan block overflowing the grid, or a zero span component (reuses SCENERY_SPRITE):
@@ -1402,12 +1427,19 @@ fn validate_scenery_rejects_each_domain_error() {
     reject(&|c| c.sprites[0].cell_span = [1, 0], SceneryError::Sprite);
     // O3 — an object's sprite (7) is a valid grid cell but is NOT declared in sprites[] {60, 5}.
     reject(&|c| c.objects[0].sprite = 7, SceneryError::ObjectSprite);
-    // O4 — s past the track end · a NaN lateral.
+    // O4 — s past the track end · a NaN lateral · a ±∞ lateral or elevation (a NaN-only check passes
+    // them, and they reach the emit as inf/NaN corners).
     reject(&|c| c.objects[0].s = 6000.0, SceneryError::ObjectS);
     reject(&|c| c.objects[0].lateral = f32::NAN, SceneryError::ObjectS);
+    reject(&|c| c.objects[0].lateral = f32::INFINITY, SceneryError::ObjectS);
+    reject(
+        &|c| c.objects[0].elevation_m = f32::NEG_INFINITY,
+        SceneryError::ObjectS,
+    );
     // O5 — a negative scale. 0 is legal (an explicitly hidden object, 2026-08-05) — see
-    // `validate_scenery_accepts_a_zero_scale_object` below.
+    // `validate_scenery_accepts_a_zero_scale_object` below. ±∞ rejects too (the same idiom hazard).
     reject(&|c| c.objects[0].scale = -0.1, SceneryError::Scale);
+    reject(&|c| c.objects[0].scale = f32::INFINITY, SceneryError::Scale);
     // O6 — a non-finite rotation (NaN or ±∞) ⇒ NaN sincos ⇒ garbage corners.
     reject(
         &|c| c.objects[0].rotation_deg = f32::NAN,
@@ -1574,6 +1606,18 @@ fn validate_scenery_rejects_each_domain_error() {
     reject(
         &|c| c.objects[0].rotation_origin = [0.5, 1.5],
         SceneryError::Origin,
+    );
+}
+
+#[test]
+fn validate_scenery_accepts_a_full_u16_atlas() {
+    // O1's new cell-count bound must not tighten the grid it exists to protect: 256 × 256 = 65,536 cells,
+    // exactly what a `u16` sprite id can name, must still build.
+    let mut c = valid_scenery();
+    c.atlas = AtlasGrid { cols: 256, rows: 256, px_width: 256, px_height: 256 };
+    assert!(
+        validate_scenery(c, 5000.0).is_ok(),
+        "a 256×256 grid (65,536 cells = MAX_ATLAS_CELLS) is valid"
     );
 }
 

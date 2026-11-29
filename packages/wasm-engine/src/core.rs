@@ -82,15 +82,25 @@ impl Core {
     }
 
     /// One tick of the playhead: the position by the velocity, the clock by `dt`. The pause check is the
-    /// caller's (`Engine::update`), because a paused tick also arms no time animation.
+    /// caller's (`Engine::update`), because a paused tick also arms no time animation. A `dt` that is
+    /// negative or not finite does nothing: the emits index the sample table from `position` and read
+    /// `time`, and a NaN in either garbles every later frame (the `set_aspect` fail-soft — a page bug,
+    /// not an attack, and the hold is recoverable by any later valid tick).
     pub(crate) fn advance(&mut self, dt: f32) {
+        if !dt.is_finite() || dt < 0.0 {
+            return; // hold the playhead and the clock
+        }
         self.position += self.velocity * dt;
         self.time += dt; // wall-clock — speed-INDEPENDENT, so a standstill (velocity 0) still advances it
     }
 
-    /// Move the playhead to `meters`, clamped to `[0, track_length]`. The clock does not move.
+    /// Move the playhead to `meters`, clamped to `[0, track_length]`. The clock does not move. A NaN
+    /// target keeps the prior position (the `advance` fail-soft; `clamp` does not remove a NaN).
     pub(crate) fn seek(&mut self, meters: f32) {
         let end = self.track_length();
+        if meters.is_nan() {
+            return;
+        }
         self.position = meters.clamp(0.0, end); // time is NOT advanced — scrubbing the distance playhead
     }
 
@@ -201,10 +211,10 @@ impl Core {
                 // no longer the discriminator (a bend corner's cz stays healthy while it swings off-side),
                 // so the earlier NEAR_PLANE floor is gone — this ONE screen-space gate covers both the
                 // off-side loop AND the near-clip spike (that corner's ndc_x is off-screen too).
-                if let Some((ndc_x, ndc_y, _)) = cam.project(corner) {
-                    if ndc_x.abs() <= 1.0 {
-                        max_y = max_y.max(ndc_y);
-                    }
+                if let Some((ndc_x, ndc_y, _)) = cam.project(corner)
+                    && ndc_x.abs() <= 1.0
+                {
+                    max_y = max_y.max(ndc_y);
                 }
             }
         }

@@ -200,7 +200,8 @@ impl Engine {
     }
 
     /// Advance the simulation by `dt` seconds.
-    /// Call once per animation frame before `vertex_buffer`.
+    /// Call once per animation frame, before the `fill_*_and_view` calls.
+    /// A `dt` that is negative or not finite does nothing: the playhead and the clock hold.
     pub fn update(&mut self, dt: f32) {
         if self.core.is_paused() {
             return; // transport paused — hold position AND time (seek still scrubs position)
@@ -222,6 +223,7 @@ impl Engine {
 
     /// Jump the vehicle to `meters` along the track, clamped to `[0, track_length]` — the timeline-scrub
     /// seam. A pure position setter (CQS command); the next `update` resumes the auto-drive from here.
+    /// A NaN target is ignored: the playhead keeps its position.
     pub fn seek(&mut self, meters: f32) {
         self.core.seek(meters);
         if let Some(scenery) = &mut self.scenery {
@@ -386,7 +388,7 @@ impl Engine {
         // Lanes are the ONE validator that runs BEFORE integration — the (b) segment-split rewrites the
         // segment list `integrate_track` consumes, so it validates against the up-front HORIZONTAL length
         // Σ seg.length (= the post-integration track_length; the split is length-preserving), not the
-        // integrated one the field/scenery validators use. validate (L1–L4) → split at span/taper boundaries.
+        // integrated one the field/scenery validators use. validate (L1–L6) → split at span/taper boundaries.
         let seg_total_length: f32 = segments.iter().map(|s| s.length).sum();
         let lane_spans =
             validate_lanes(lane_spans, seg_total_length).map_err(|e| JsError::new(e.code()))?;

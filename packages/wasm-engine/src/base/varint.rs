@@ -2,13 +2,13 @@
 //! unsigned and zig-zag signed varint, plus the `zigzag` DECODE step hoisted from `polyline.rs` so the
 //! two codecs share ONE copy of the sign-mapping (DRY at 2 sites — [[feedback-dry-worth-scales-with-site-count]]).
 //!
-//! CONTRAST with `polyline::read_varint` — a deliberate one. That reader packs 5 data bits into each
-//! printable-ASCII byte to live inside a JSON *string*, and its input is BUILD-TIME-BAKED +
-//! developer-verified (its own comment states a pathological string can still panic — defensive hygiene,
-//! not hardening). THESE readers decode a RAW byte stream that may be UNTRUSTED (a fetched config blob),
-//! so they are adversarial: `read_uvarint` caps at 5 bytes and returns `None` on truncation OR
-//! over-length instead of shifting past 32 bits, and never indexes past the buffer. The caller
-//! (`config_wire`) maps `None` to a fail-loud wire error (Core Principle 3 / PRINCIPLES §7).
+//! CONTRAST with `polyline::read_varint` — a real one, no longer a hardening gap: that reader packs
+//! 5 data bits into each printable-ASCII byte to live inside a JSON *string*, and it cannot return a
+//! typed error (its callers hand back a plain Vec), so a malformed varint ENDS THE DECODE there —
+//! the same fail-soft a truncated string always had — where THESE readers answer with `None` for the
+//! caller to map to a fail-loud wire error. Both are bounded the same way now: `read_uvarint` caps at
+//! 5 bytes, `polyline::read_varint` at 13 chunks, and neither ever indexes past the buffer or shifts
+//! past 64 bits (Core Principle 3 / PRINCIPLES §7).
 
 /// Zig-zag DECODE: map an unsigned varint value back to signed (even → +acc/2, odd → −(acc+1)/2).
 /// Hoisted verbatim from `polyline.rs`; the ENCODE twin is `zigzag_encode`.

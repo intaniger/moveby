@@ -26,8 +26,9 @@ pub const LANE_TAPER_M: f32 = 30.0;
 
 /// How far ahead the road is drawn (m) — the view-distance knob. Bounds the per-frame quad budget:
 /// every quad spans one VIEW_DISTANCE-wide window of the sample table. The capacity is NOT the uniform
-/// ⌈VIEW_DISTANCE / SEGMENT_LENGTH⌉ estimate (that underflows `from_polyline`'s one-segment-per-GPS-edge
-/// path) — it is the densest such window (`max_window_floats`, lib.rs).
+/// ⌈VIEW_DISTANCE / SEGMENT_LENGTH⌉ estimate (that underflows the polyline path of `Engine::from_parts`,
+/// one segment per GPS edge) — it is the densest such window
+/// (`max_window_floats`, layers/road.rs).
 pub const VIEW_DISTANCE: f32 = 160.0;
 
 /// Roadside-field ground-texture tile size (m) — the texture repeats every FIELD_TILE_M along BOTH the
@@ -42,7 +43,7 @@ pub const FIELD_TILE_M: f32 = 8.0;
 pub const DASH_ON_LENGTH: f32 = 3.0;
 pub const DASH_GAP_LENGTH: f32 = 9.0;
 
-/// One full dash cycle = one dash + one gap. The dash anchor (lib.rs) steps in whole multiples
+/// One full dash cycle = one dash + one gap. The dash anchor (layers/road.rs) steps in whole multiples
 /// of this so subtracting it never slides the pattern's phase.
 pub const DASH_FULL_PERIOD: f32 = DASH_ON_LENGTH + DASH_GAP_LENGTH; // 12.0
 
@@ -76,9 +77,10 @@ pub const NEAR_PLANE: f32 = 0.25;
 
 /// Maximum forward depth cz (m) an OBJECT (scenery card / text glyph) may have and still be drawn —
 /// the camera-relative twin of CULL_MIN_CZ, closing the far side `Camera::project` leaves open (it
-/// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs:104). The ROAD needs
-/// no such check: its own vertices are never built past VIEW_DISTANCE (M4, `visible_window` in
-/// engine.rs), so cz is already bounded by construction. Scenery/text are instead pre-filtered on their
+/// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs, `Camera::project`).
+/// The ROAD needs no such check: its own vertices are never built past VIEW_DISTANCE (M4,
+/// `visible_window` in core.rs), so cz is already bounded by construction. Scenery/text are instead
+/// pre-filtered on their
 /// AUTHORED `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend,
 /// or when `s`/`lateral` animation renders an object outside the window that admitted its anchor
 /// (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
@@ -186,8 +188,10 @@ pub const FIELD_FLOATS_PER_VERTEX: usize = 5;
 pub const SCENERY_FLOATS_PER_VERTEX: usize = 5;
 
 /// Text (glyph-billboard) vertex stride: [ndc_x, ndc_y, scale, uScaled, vScaled] (engine-text.v1 §4) —
-/// the scenery layout verbatim: `scale` at index 2 is the depth source AND the fragment's ÷ divisor. The
-/// per-label `u_color` tint + the coverage-blend live in the text FRAGMENT shader, not the stride. Named
+/// the one pass still projected in Rust (the scenery stride moved to world-space corners under
+/// project-in-shader; text's layout is unchanged). `scale` at index 2 is the depth source AND the
+/// fragment's ÷ divisor. The per-label `u_color` tint + the coverage-blend live in the text FRAGMENT
+/// shader, not the stride. Named
 /// distinctly (equal today) so a future change to one stride can't silently shift the others.
 pub const TEXT_FLOATS_PER_VERTEX: usize = 5;
 

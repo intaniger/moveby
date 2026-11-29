@@ -28,6 +28,39 @@ fn seek_clamps_to_track_bounds() {
     );
 }
 
+/// A NaN seek keeps the prior position. A NaN playhead garbles every later frame (the emits index the
+/// sample table from it — reproduced: the whole track is drawn, every frame, until a valid seek), and
+/// `clamp` does not remove a NaN, so the hold must be explicit. Same fail-soft family as `set_aspect`.
+#[test]
+fn seek_with_a_nan_target_keeps_the_position() {
+    let mut engine = Engine::demo();
+    engine.seek(100.0);
+    let healthy = engine.fill_vertex_buffer();
+    engine.seek(f32::NAN);
+    assert_eq!(engine.position(), 100.0, "a NaN target keeps the prior position");
+    assert_eq!(
+        engine.fill_vertex_buffer(),
+        healthy,
+        "the frame after a NaN seek is byte-identical to the healthy one"
+    );
+}
+
+/// A tick that is negative or not finite holds the playhead AND the clock (a NaN clock kills every
+/// time-driven animation for the life of the instance). A positive tick resumes normally.
+#[test]
+fn a_degenerate_tick_holds_the_playhead_and_the_clock() {
+    let mut engine = Engine::demo();
+    engine.seek(100.0);
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
+        engine.update(bad);
+    }
+    assert_eq!(engine.position(), 100.0, "degenerate ticks hold the position");
+    assert_eq!(engine.time(), 0.0, "degenerate ticks hold the clock");
+    engine.update(0.5); // 8 m/s × 0.5 s
+    assert_eq!(engine.position(), 104.0, "a positive tick resumes the drive");
+    assert_eq!(engine.time(), 0.5, "a positive tick resumes the clock");
+}
+
 /// Transport: `set_paused` holds position across `update`; `set_velocity` sets the drive speed (clamped ≥ 0).
 #[test]
 fn transport_pause_holds_and_set_velocity_drives() {
@@ -197,6 +230,22 @@ mod field_config {
         let out = resolve_and_validate_fields(vec![span(0.0, None, Side::Both)], 5000.0)
             .expect("a whole-track auto-width apron is valid");
         assert_eq!(out[0].end, Some(5000.0)); // None → track end
+    }
+
+    /// The 2026-11-29 review's F1, at the FIELD seam: a NaN seek must leave both frames byte-identical
+    /// to the healthy ones (the field emit walks the window with `position`, so a NaN there draws the
+    /// whole track from s = 0 — reproduced before the fix).
+    #[test]
+    fn a_nan_seek_leaves_both_frames_byte_identical() {
+        let mut engine = Engine::demo_with_fields(vec![span(0.0, None, Side::Both)])
+            .expect("the empty-end MOCK field demo always builds");
+        engine.seek(100.0);
+        let healthy_road = engine.fill_vertex_buffer();
+        let healthy_field = engine.fill_field_buffer();
+        engine.seek(f32::NAN);
+        assert_eq!(engine.position(), 100.0, "a NaN target keeps the prior position");
+        assert_eq!(engine.fill_vertex_buffer(), healthy_road);
+        assert_eq!(engine.fill_field_buffer(), healthy_field);
     }
 
     #[test]
@@ -1528,20 +1577,31 @@ mod field_atlas_cells {
         // E6 (v1.2, the `SceneryError::AtlasDims`/O1 twin, now against `fields_atlas` instead of
         // `scenery.atlas`): checked BEFORE any per-span cell math, so a degenerate declared grid never
         // reaches the `sprite % cols` division — bounds ARE the guard against a div-by-zero, not luck.
+        // The cell-count bound is the same O1 rule (one home: `AtlasGrid::dims_bad`) — a grid past
+        // `MAX_ATLAS_CELLS`, and one whose cols·rows would overflow u32, reject here too.
         let zero_cols = AtlasGrid { cols: 0, rows: 4, px_width: 256, px_height: 256 };
         let zero_rows = AtlasGrid { cols: 4, rows: 0, px_width: 256, px_height: 256 };
         let non_divisible = AtlasGrid { cols: 3, rows: 4, px_width: 256, px_height: 256 }; // 256 % 3 ≠ 0
-        for bad in [zero_cols, zero_rows, non_divisible] {
+        let too_many_cells = AtlasGrid { cols: 257, rows: 257, px_width: 257, px_height: 257 };
+        let overflow = AtlasGrid { cols: 3_000_000_000, rows: 2, px_width: 3_000_000_000, px_height: 2 };
+        for bad in [zero_cols, zero_rows, non_divisible, too_many_cells, overflow] {
             assert_eq!(
                 validate_field_atlas_cells(&[], Some(bad)),
                 Err(FieldError::AtlasDims),
-                "{bad:?} is a degenerate/non-divisible grid ⇒ E6, even with zero field spans to check"
+                "{bad:?} is a degenerate/non-divisible/oversized grid ⇒ E6, even with zero field spans to check"
             );
         }
         assert_eq!(
             validate_field_atlas_cells(&[], Some(ATLAS)),
             Ok(()),
             "a sane declared grid passes E6 even unused (no spans) — the validate_scenery O1 precedent"
+        );
+        // The bound does not tighten the grid it protects: exactly MAX_ATLAS_CELLS cells is valid.
+        let at_cap = AtlasGrid { cols: 256, rows: 256, px_width: 256, px_height: 256 };
+        assert_eq!(
+            validate_field_atlas_cells(&[], Some(at_cap)),
+            Ok(()),
+            "a 256×256 grid (65,536 cells = MAX_ATLAS_CELLS) passes E6"
         );
     }
 }

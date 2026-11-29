@@ -11,8 +11,10 @@ use crate::base::varint::{read_svarint, read_uvarint, write_svarint, write_uvari
 /// `ElevationMismatch` precedent). What `encode` cannot carry shares the `Unsupported` arm.
 #[derive(Debug, PartialEq)]
 pub enum WireError {
-    /// W1 — a truncated / over-length varint, a length or count running past the file or its section, or
-    /// invalid UTF-8.
+    /// W1 — a truncated / over-length varint, a length or count running past the file or its section,
+    /// an out-of-range enum byte or keyframe count (no finer variant exists — W1 is the malformed-value
+    /// bucket), or invalid UTF-8. Carries the byte index; for an invalid value it is the byte AFTER the
+    /// one that failed.
     Truncated(usize),
     /// W2 — bytes remain inside a section after its content.
     Trailing(usize),

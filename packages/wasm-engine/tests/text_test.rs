@@ -233,15 +233,20 @@ fn validate_text_rejects_each_domain_error() {
         mutate(&mut c);
         assert_eq!(validate_text(c, len), Err(want));
     };
-    // T1 — font dims: a non-positive lineHeight · a negative base.
+    // T1 — font dims: a non-positive lineHeight · a negative base · a non-finite one (a NaN-only check
+    // passes +∞, and an infinite lineHeight lays every quad out at a degenerate metre-per-px).
     reject(&|c| c.font.line_height = 0.0, TextError::FontDims);
     reject(&|c| c.font.base = -1.0, TextError::FontDims);
-    // T2 — a glyph rect: an empty UV (u0 ≥ u1) · a negative size.
+    reject(&|c| c.font.line_height = f32::INFINITY, TextError::FontDims);
+    // T2 — a glyph rect: an empty UV (u0 ≥ u1) · a negative size · a non-finite metric (a NaN offset
+    // or advance lays out NaN corners that reach the buffer — reproduced in the 2026-11-29 review).
     reject(
         &|c| c.font.glyphs[0].u1 = c.font.glyphs[0].u0,
         TextError::Glyph,
     );
     reject(&|c| c.font.glyphs[0].width = -1.0, TextError::Glyph);
+    reject(&|c| c.font.glyphs[0].xoffset = f32::NAN, TextError::Glyph);
+    reject(&|c| c.font.glyphs[0].xadvance = f32::INFINITY, TextError::Glyph);
     // T3 — a duplicate glyph id.
     reject(
         &|c| c.font.glyphs[1].id = c.font.glyphs[0].id,
@@ -249,6 +254,7 @@ fn validate_text_rejects_each_domain_error() {
     );
     // T4 — a negative heightM · a label color outside [0,1]. heightM == 0 is legal (an explicitly hidden
     // label, 2026-08-05, the scenery O5 precedent) — see `validate_text_accepts_a_zero_height_label` below.
+    // +∞ rejects too (the O5 idiom hazard).
     reject(
         &|c| set_road_height(&mut c.labels[0], -0.1),
         TextError::Label,
@@ -257,10 +263,22 @@ fn validate_text_rejects_each_domain_error() {
         &|c| set_color(&mut c.labels[1], [2.0, 0.0, 0.0]),
         TextError::Label,
     );
-    // T5 — a road s past the track end · a NaN lateral.
+    reject(
+        &|c| set_road_height(&mut c.labels[0], f32::INFINITY),
+        TextError::Label,
+    );
+    // T5 — a road s past the track end · a NaN lateral · a ±∞ lateral or elevation.
     reject(&|c| set_road_s(&mut c.labels[0], 6000.0), TextError::RoadS);
     reject(
         &|c| set_road_lateral(&mut c.labels[0], f32::NAN),
+        TextError::RoadS,
+    );
+    reject(
+        &|c| set_road_lateral(&mut c.labels[0], f32::INFINITY),
+        TextError::RoadS,
+    );
+    reject(
+        &|c| c.labels[0].elevation_m = f32::NEG_INFINITY,
         TextError::RoadS,
     );
     // T6 — a label text with a codepoint ('B' = 66) NOT in the font {32,33,65,90,103}.

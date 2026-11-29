@@ -47,9 +47,11 @@ void main() {
   vec2 ndc = project(corner, cz, scale);
 
   // Per-vertex behind-camera cull (branchless — feedback_shader_branching.md), the shader-side twin of
-  // road's. Field corners are NOT window-guaranteed clear of the camera plane the way road's are (a span
-  // can start at s=0, right at the player) — this is the one place this cull is more than a formality;
-  // it still degrades a wedge rather than tearing, same bound as road's Edge Cases.
+  // road's — DEFENSE-IN-DEPTH only: Rust's `emit_field_trapezoid` already drops the whole quad when any
+  // of its 4 corners is unsafe (a GLSL vertex invocation sees ONE vertex, never its quad's siblings).
+  // Field corners are NOT window-guaranteed clear of the camera plane the way road's are (a span
+  // can start at s=0, right at the player), which is why the Rust gate exists there; this step() flags
+  // the one corner that could still be unsafe, degrading it to a per-vertex vanish rather than a wedge.
   float visible = step(1e-4, cz);
   ndc = mix(vec2(2.0, 2.0), ndc, visible);
 

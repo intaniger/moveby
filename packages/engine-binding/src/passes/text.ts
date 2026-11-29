@@ -2,22 +2,25 @@
 // A textured glyph-billboard pass, parallel to scenery: its own program + VBO + the gl.ALPHA glyph atlas.
 // Built only when the engine declares text (max_text_draw_bytes > 0); otherwise null and never drawn, so
 // the road + field + scenery stay byte-identical (contract 6.1). Drawn LAST (after scenery): road-anchored
-// glyphs in the transparent group (depth-TESTED, blended, back-to-front with scenery). One drawElements PER
-// LABEL, so each gets its own `u_color`; the stride is the scenery layout verbatim.
+// glyphs, depth-TESTED, blended, back-to-front with scenery. One drawElements PER
+// LABEL, so each gets its own `u_color`; the stride is text's own (text is the one pass still projected
+// in Rust).
 
 /// <reference path="../glsl.d.ts" />
 import type { Engine } from "@repo/wasm-engine";
 
 // ── GLSL shader sources ───────────────────────────────────────────────────────
 //
-// The programs' GLSL lives in ./shaders/*.glsl, raw-imported as strings (webpack `asset/source` rule + bun
-// `text` loader). text.vert.glsl is a near-twin of scenery.vert.glsl (same depthNdc) — it diverges by ONE
-// `precision mediump float;` line because text's fragment shares the `u_scaleFar` uniform (the fade) and the
-// stages' precision must match (see text.vert.glsl); text.frag.glsl is NEW — gl.ALPHA coverage → blend.
+// The GLSL lives in ./shaders/*.glsl, raw-imported as strings (bun's `text` loader — bunfig.toml; the
+// app runtime loads them the same way). text.vert.glsl is a PASS-THROUGH (text is still projected in
+// Rust — scenery/road/field project in GLSL); text.frag.glsl reads the gl.ALPHA coverage and shares the
+// `u_scaleFar` uniform with the vertex stage, so the two stages' precision must match (see
+// text.vert.glsl).
 import TEXT_VERTEX_SHADER_SRC from "../shaders/text.vert.glsl";
 import TEXT_FRAGMENT_SHADER_SRC from "../shaders/text.frag.glsl";
 
 import {
+  assertMipmapable,
   assertQuadCapacity,
   buildQuadIndices,
   createProgram,
@@ -26,17 +29,17 @@ import {
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
 
-// Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches lib.rs TEXT_FLOATS_PER_VERTEX.
+// Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches base/consts.rs TEXT_FLOATS_PER_VERTEX.
 const TEXT_FLOATS_PER_VERTEX = 5;
 
 /// The text layer's codes: its font, its labels and its image.
 export const TEXT_ERRORS = {
-  TEXT_FONT: "The font is bad: scaleW, scaleH and lineHeight are above 0, and base is 0 or more.",
-  TEXT_GLYPH: "A glyph has a bad rectangle, or a negative size.",
+  TEXT_FONT: "The font is bad: scaleW, scaleH and lineHeight are finite and above 0, and base is finite and 0 or more.",
+  TEXT_GLYPH: "A glyph has a bad rectangle, a negative size, or an offset or advance that is not a finite number.",
   TEXT_GLYPH_DUP: "The font declares one glyph twice.",
   TEXT_LABEL:
-    "A label is bad: its height is 0 or more (0 hides it), and each part of its colour is from 0 to 1.",
-  TEXT_ROAD_S: "A label is outside the track, or one of its positions is not a number.",
+    "A label is bad: its height is a finite number, 0 or more (0 hides it), and each part of its colour is from 0 to 1.",
+  TEXT_ROAD_S: "A label is outside the track, or one of its positions is not a finite number.",
   TEXT_CODEPOINT: "A label has a character with no glyph in the font.",
   TEXT_ANIM: "A label's animation is bad: from, to and at are finite, and the response is above 0.",
   TEXT_SHAPE:
@@ -44,6 +47,7 @@ export const TEXT_ERRORS = {
   SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
   TEXT_CAPACITY: "The track has more glyph quads than one draw can index.",
   TEXT_IMAGE_MISSING: "The text layer has no image to draw from.",
+  TEXT_IMAGE_SIZE: "The text atlas image must be loaded, with power-of-two sides such as 256 × 256.",
 } as const;
 
 export class TextPass {
@@ -129,10 +133,17 @@ export class TextPass {
 
   /// Register the JS-owned glyph atlas for the text pass (contract §7). **gl.ALPHA** — only the alpha
   /// channel is kept (the glyph coverage mask, ¼ VRAM ≈ 64 KB; the shader reads `.a`, colour comes from
-  /// `u_color`) — + `generateMipmap` (256² POT ⇒ legal; a coverage mask mipmaps correctly, unlike MSDF) +
-  /// `CLAMP_TO_EDGE` + **NEAREST mag** (crunchy retro up close) / **LINEAR_MIPMAP_LINEAR min** (clean,
-  /// shimmer-free far). `createScene` calls it with `text({ atlas })`.
+  /// `u_color`) — + `generateMipmap`, which needs a LOADED, power-of-two image (WebGL 1 makes any other
+  /// size texture-incomplete → black coverage, no GL error anyone reads; checked here, not left to the
+  /// page) + `CLAMP_TO_EDGE` + **NEAREST mag** (crunchy retro up close) / **LINEAR_MIPMAP_LINEAR min**
+  /// (clean, shimmer-free far). `createScene` calls it with `text({ atlas })`.
   setTextAtlas(bitmap: TexImageSource): void {
+    assertMipmapable(
+      "TEXT_IMAGE_SIZE",
+      TEXT_ERRORS.TEXT_IMAGE_SIZE,
+      "text({ atlas })",
+      bitmap,
+    );
     const gl = this.gl;
     if (!this.textProgram) return; // no text program ⇒ nothing will ever bind this atlas
     const tex = gl.createTexture();
@@ -148,7 +159,7 @@ export class TextPass {
       gl.UNSIGNED_BYTE,
       bitmap,
     );
-    gl.generateMipmap(gl.TEXTURE_2D); // 256² POT → legal; a coverage mask mipmaps correctly (no MSDF averaging)
+    gl.generateMipmap(gl.TEXTURE_2D); // POT (checked in setTextAtlas) → legal; a coverage mask mipmaps correctly
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); // glyph rects → no REPEAT
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(
@@ -177,7 +188,7 @@ export class TextPass {
     if (view.length === 0) return; // nothing in view this frame ⇒ nothing to upload or draw
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
 
-    // Same stride as scenery: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
+    // Text's own stride: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
     const FLOAT = 4;
     const STRIDE = TEXT_FLOATS_PER_VERTEX * FLOAT;
     const bind = (loc: number, fieldIndex: number) => {

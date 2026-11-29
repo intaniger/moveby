@@ -52,7 +52,7 @@ pub struct LaneSpan {
     pub dash_gap: f32,
 }
 
-/// Why a `laneSpans` config was rejected (L1–L4, engine-lanes.v1 §5). A pure Rust error (not `JsError`) so
+/// Why a `laneSpans` config was rejected (L1–L6, engine-lanes.v1 §5). A pure Rust error (not `JsError`) so
 /// `track::validate_lanes` is a `cargo test` seam to the EXACT rule; `from_parts` maps it to a short STABLE
 /// JS code (no `.wasm` prose — apps/studio translates it, like FieldError).
 #[derive(Debug, PartialEq, Clone, Copy)]

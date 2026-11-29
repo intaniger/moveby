@@ -13,8 +13,9 @@ use crate::base::expr::{self, VarSpelling};
 // ── Text (engine-text.v1) ───────────────────────────────────────────────────────────────────────
 //
 // Bitmap glyph billboards: a label is a row of textured glyph quads from a pre-baked BMFont atlas, in
-// one of two anchor frames (road / camera) + an optional fall modifier. The font table + labels cross
-// the serde boundary here; layout (string → local quads) runs once at construction in
+// one of two anchor frames (road / camera) + an optional fall modifier. The font table + labels arrive
+// from the JS object (decode.rs) or from the track file (layers/text/wire.rs); layout (string → local
+// quads) runs once at construction in
 // TextLayer::new (layers/text.rs).
 
 /// One glyph's atlas record — the BMFont `chars[]` entry transformed JS-side into the thin engine shape
@@ -83,11 +84,11 @@ pub struct TextConfig {
 /// code (no `.wasm` prose — apps/studio translates it, like FieldError / SceneryError).
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TextError {
-    FontDims,    // T1: scaleW/scaleH/lineHeight ≤ 0, base < 0, or NaN
-    Glyph, // T2: a glyph rect — u/v outside [0,1], u0 ≥ u1 / v0 ≥ v1, width/height < 0, or NaN
+    FontDims,    // T1: scaleW/scaleH/lineHeight non-finite or ≤ 0, base non-finite or < 0
+    Glyph, // T2: a glyph rect — u/v outside [0,1], u0 ≥ u1 / v0 ≥ v1, a negative size, or a non-finite metric
     DuplicateId, // T3: a duplicate glyph id
-    Label, // T4: heightM < 0 / NaN, or color outside [0,1] / NaN (heightM == 0 is legal: "hidden")
-    RoadS, // T5: a label s out of [0, track_length] / NaN, or lateral / elevationM NaN
+    Label, // T4: heightM non-finite or < 0, or color outside [0,1] (heightM == 0 is legal: "hidden")
+    RoadS, // T5: a label s out of [0, track_length] / non-finite, or a lateral / elevation non-finite
     Codepoint, // T6: a label's text has a codepoint with no glyph in the font
     Anim,  // T7: an `animate` spring/keyframe malformed (the scenery O8 `anim_bad`, reused)
     Shape, // T8: a `shape` channel malformed (spelling / single-channel / t-pairing / domain)
@@ -184,11 +185,12 @@ fn text_shape_bad(shape: &TextShape, label: &RoadLabel, track_length: f32) -> bo
 /// the `tests/` idiom, not a JS export.
 pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConfig, TextError> {
     let f = &text.font;
-    // T1 — font dims: scaleW/scaleH/lineHeight > 0, base ≥ 0, finite.
-    if f.scale_w.is_nan()
-        || f.scale_h.is_nan()
-        || f.line_height.is_nan()
-        || f.base.is_nan()
+    // T1 — font dims: scaleW/scaleH/lineHeight finite and > 0, base finite and ≥ 0. ±∞ is caught here,
+    // not just NaN: an infinite lineHeight would lay every quad out at a zero or infinite metre-per-px.
+    if !f.scale_w.is_finite()
+        || !f.scale_h.is_finite()
+        || !f.line_height.is_finite()
+        || !f.base.is_finite()
         || f.scale_w <= 0.0
         || f.scale_h <= 0.0
         || f.line_height <= 0.0
@@ -196,16 +198,20 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
     {
         return Err(TextError::FontDims);
     }
-    // T2 — each glyph rect: UVs in [0,1], a non-empty rect (u0 < u1, v0 < v1), non-negative size, finite.
+    // T2 — each glyph rect: UVs in [0,1], a non-empty rect (u0 < u1, v0 < v1), and every metric
+    // (size, offset, advance) finite with the sizes non-negative. A NaN offset or advance lays out
+    // NaN corners that reach the buffer (reproduced: every float of the emit); ±∞ sizes the same way.
     for g in &f.glyphs {
         let bad_uv = [g.u0, g.v0, g.u1, g.v1]
             .iter()
             .any(|&c| c.is_nan() || !(0.0..=1.0).contains(&c));
+        let bad_metric = [g.xoffset, g.yoffset, g.width, g.height, g.xadvance]
+            .iter()
+            .any(|&m| !m.is_finite());
         if bad_uv
+            || bad_metric
             || g.u0 >= g.u1
             || g.v0 >= g.v1
-            || g.width.is_nan()
-            || g.height.is_nan()
             || g.width < 0.0
             || g.height < 0.0
         {
@@ -223,20 +229,21 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
 
     // T4–T8 per label, table order (road-only, 1.1.0). The first failure returns (atomic, §5).
     for label in &text.labels {
-        // T4 — heightM ≥ 0 (0 is legal: "starts hidden", the O5 scale precedent), color in [0,1].
-        // layers/text.rs (`TextLayer::new`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
+        // T4 — heightM finite and ≥ 0 (0 is legal: "starts hidden", the O5 scale precedent), color in
+        // [0,1]. layers/text.rs (`TextLayer::new`) no longer bakes glyph quads at `height_m` — a fixed canonical unit,
         // scaled by the RESOLVED heightM every frame — so 0 here is just an ordinary multiplier, same
         // as O5's scale: no division, no NaN trap, and (unlike the old ratio design) a 0-authored label
         // can still pop in once `animate.heightM` carries it away from 0.
-        if label.height_m.is_nan() || label.height_m < 0.0 || color_bad(&label.color) {
+        if !label.height_m.is_finite() || label.height_m < 0.0 || color_bad(&label.color) {
             return Err(TextError::Label);
         }
-        // T5 — s in [0, track_length], lateral / elevation finite.
-        if label.s.is_nan()
+        // T5 — s in [0, track_length], lateral / elevation finite (±∞ as well as NaN: the base is
+        // `C(s) + N(s)·lateral`, so an infinite one reaches the emit as infinite corners).
+        if !label.s.is_finite()
             || label.s < 0.0
             || label.s > track_length
-            || label.lateral.is_nan()
-            || label.elevation_m.is_nan()
+            || !label.lateral.is_finite()
+            || !label.elevation_m.is_finite()
         {
             return Err(TextError::RoadS);
         }
@@ -264,7 +271,8 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
             return Err(TextError::Shape);
         }
     }
-    // Sort by s — the scenery precedent (`scenery.objects.sort_by` above): the per-frame cull is then a
+    // Sort by s — the scenery precedent (`validate_scenery`, in layers/scenery/schema.rs): the per-frame
+    // cull is then a
     // binary-search slice instead of a linear scan over every declared label. total_cmp is a total order
     // on f32 (NaN already rejected by T5), so the sort is deterministic.
     text.labels.sort_by(|a, b| a.s.total_cmp(&b.s));

@@ -1,6 +1,6 @@
 //! Construction CONTRACT — the envelope: `EngineConfig`, the one struct both decoders
 //! produce and `from_parts` consumes (engine.rs). Each owner's types, rules and error enum
-//! live with that owner (this RFC): `anim/schema` (the shared animation types),
+//! live with that owner: `anim/schema` (the shared animation types),
 //! `route/schema` (the lanes), `layers/{field,scenery,text}/schema` (each layer's contract),
 //! `base/atlas` (the grid) + `base/color` (the [0, 1] colour check). The top level may name
 //! every owner; no layer names another.

@@ -69,7 +69,7 @@ pub fn clip_lambda(cz_e: f32, dot_f: f32) -> f32 {
     lambda_near.min(lambda_cap).max(0.0)
 }
 
-/// Emit one field trapezoid (2 triangles, 6 verts) for the strip `[bottom, top]` on side `sign`. The
+/// Emit one field trapezoid (2 triangles, 4 unique corners) for the strip `[bottom, top]` on side `sign`. The
 /// inner edge re-emits `TrackPoint::edge(sign)` (the road's OWN corner ⇒ watertight); each outer
 /// corner extends outward by its row's λ-clipped width (`clip_lambda`: near-clip + depth-window cap +
 /// ∞ auto-width, per row). The whole trapezoid is skipped if a road edge is behind the camera (the

@@ -1,4 +1,6 @@
-//! wasm-engine — Architecture B pseudo-3D road renderer (project in Rust, pass-through vertex shader).
+//! wasm-engine — a 3D road renderer with a retro presentation. Rust emits the geometry as flat vertex
+//! buffers; raw WebGL draws it (no graphics library). Road, field and scenery carry world-space corners
+//! and project in the vertex shader; text is still projected in Rust (a pass-through vertex shader).
 //! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
 //! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
 //! file per layer, the pure geometry leaves beside their owners (route/sample, base/atlas,
@@ -20,7 +22,8 @@
 //   ḡ_j       smoothed per-vertex slope tangent (length-weighted secant of its two neighbours)
 //   C(s)      centreline world position · T = tangent (sin θ, cos θ) · N = right normal (cos θ, −sin θ)
 //
-// Camera / projection (Architecture B = project in Rust; the vertex shader is a pass-through):
+// Camera / projection (text projects in Rust, a pass-through vertex stage; road, field and scenery run
+// the same math in GLSL — project-in-shader):
 //   cx,cy,cz  a point in camera space: right (ray·right), up (ray.y), forward DEPTH (ray·forward)
 //   scale     perspective scale = CAMERA_DEPTH / cz (large = near)
 //   w         homogeneous clip coord, kept = 1 here, so emitted verts are already NDC
@@ -42,7 +45,7 @@
 // Process shorthands:
 //   DRY Don't-Repeat-Yourself · CQS Command-Query Separation · DCE Dead-Code Elimination
 //   E0502     Rust borrow-check error (conflicting borrows)
-//   E1–E4 / O1–O5   field / scenery validation errors (see FieldError / SceneryError)
+//   E1–E6 / O1–O11  field / scenery validation rules (E3 is a retired row; see FieldError / SceneryError)
 //   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
 
 mod anim;

@@ -73,8 +73,8 @@ impl Camera {
 
     /// Right vector, derived from forward (= up × forward) — `(forward.z, 0, −forward.x)`. Not stored;
     /// orthonormal to forward by construction. The y-term is 0 for any forward.y, so it holds under hills
-    /// too (assumes no banking). `pub`: `project()` is the internal caller, AND the camera-anchored text
-    /// builds its billboard on this basis (engine-text.v1 §4 — the ONLY consumer outside `project`).
+    /// too (assumes no banking). `pub`: `project()` is the internal caller (and the GLSL mirrors of it);
+    /// `tests/` may read it too.
     pub fn right(&self) -> Vec3 {
         Vec3 {
             x: self.forward.z,
@@ -84,11 +84,11 @@ impl Camera {
     }
 
     /// Just the camera-relative depth `cz = dot(ray, forward)` — no cull, no scale, no NDC. project-in-
-    /// shader (field/scenery/text): several cz-dependent DECISIONS (the far-cull threshold, the
-    /// back-to-front sort key, the field's outward λ-extension) must still run on the CPU even after the
-    /// FINAL per-vertex projection moves to GLSL — those decisions need only `cz`, not a full projection,
-    /// so they use this narrower helper instead of `project()`. `pub` — the emit fns above call it
-    /// (`&self`, private-module-internal in effect) and the `tests/` cargo-test seam re-derives NDC via
+    /// shader (road/field/scenery): several cz-dependent DECISIONS (the far-cull threshold, the
+    /// back-to-front sort key, the field's outward λ-extension, the per-corner near-clip gates) must
+    /// still run on the CPU even after the FINAL per-vertex projection moves to GLSL — those decisions
+    /// need only `cz`, not a full projection, so they use this narrower helper instead of `project()`.
+    /// `pub` — the layer emits call it, and the `tests/` cargo-test seam re-derives NDC via
     /// `project()`, never this.
     pub fn depth(&self, world: Vec3) -> f32 {
         world.sub(self.pos).dot(self.forward)

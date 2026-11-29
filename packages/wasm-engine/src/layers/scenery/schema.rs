@@ -81,16 +81,17 @@ pub struct SceneryConfig {
     pub objects: Vec<SceneryObject>,
 }
 
-/// Why a `scenery` config was rejected (O1–O5, engine-scenery-objects.v1 §5). A pure Rust error (not
-/// `JsError`) so `validate_scenery` is a `cargo test` seam to the EXACT rule; `from_parts` maps it to a
-/// short STABLE JS code (no `.wasm` prose — apps/studio translates it, like FieldError).
+/// Why a `scenery` config was rejected (O1–O11, engine-scenery-objects.v1 §5; O7 reuses O2's code). A pure
+/// Rust error (not `JsError`) so
+/// `validate_scenery` is a `cargo test` seam to the EXACT rule; `from_parts` maps it to a short STABLE
+/// JS code (no `.wasm` prose — apps/studio translates it, like FieldError).
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum SceneryError {
-    AtlasDims, // O1: cols/rows/px < 1, or px not a whole number of cells (px % cols|rows ≠ 0)
-    Sprite,    // O2: a sprites[] entry — index out of grid / duplicate / non-positive or NaN size
+    AtlasDims, // O1: cols/rows/px < 1, px not a whole number of cells, or more cells than a u16 sprite id can name
+    Sprite,    // O2: a sprites[] entry — index out of grid / duplicate / non-positive or non-finite size
     ObjectSprite, // O3: an object's sprite not declared in sprites[] (the join key)
-    ObjectS,   // O4: object.s out of [0, track_length] / NaN; or lateral|elevationM NaN
-    Scale,     // O5: object.scale < 0 or NaN (0 is legal: "hidden" — engine.rs skips its draw)
+    ObjectS,   // O4: object.s out of [0, track_length] / non-finite; or lateral|elevationM non-finite
+    Scale,     // O5: object.scale < 0 or non-finite (0 is legal: "hidden" — the emit skips its draw)
     RotationNotFinite, // O6: object.rotationDeg non-finite (NaN / ±∞)
     Anim, // O8 (v1.3): a PropertyAnimation with non-finite from/to/at, or response_* ≤ 0 / non-finite.
     // (O7 = the v1.2 cellSpan block-fits-grid check; it REUSES this SCENERY_SPRITE code by extending
@@ -127,8 +128,8 @@ impl SceneryError {
     }
 }
 
-/// Validate the `scenery` config (O1–O6, table order — the FIRST failure returns, atomic, contract §5)
-/// and SORT its objects by `s` (so the per-frame window is a binary-search slice, like the road/field).
+/// Validate the `scenery` config (O1–O11 — the FIRST failure returns, atomic, contract §5) and SORT its
+/// objects by `s` (so the per-frame window is a binary-search slice, like the road/field).
 /// A PURE fn of `(scenery, track_length)` — the `cargo test` seam for the error model (§1: validation
 /// behind a pure fn). `pub`: the `tests/` idiom, not a JS export.
 pub fn validate_scenery(
@@ -136,23 +137,18 @@ pub fn validate_scenery(
     track_length: f32,
 ) -> Result<SceneryConfig, SceneryError> {
     let atlas = scenery.atlas;
-    // O1 — atlas dims ≥ 1 and px a whole number of cells (cells must be whole texels — the ½-texel
-    // inset, ST2, needs cellPx = px / count to be integral).
-    if atlas.cols < 1
-        || atlas.rows < 1
-        || atlas.px_width < 1
-        || atlas.px_height < 1
-        || !atlas.px_width.is_multiple_of(atlas.cols)
-        || !atlas.px_height.is_multiple_of(atlas.rows)
-    {
+    // O1 — atlas dims ≥ 1, px a whole number of cells (cells must be whole texels — the ½-texel inset,
+    // ST2, needs cellPx = px / count to be integral), and no more cells than a sprite id can name.
+    // `AtlasGrid::dims_bad` is the rule's one home (E6 reads it too).
+    if atlas.dims_bad() {
         return Err(SceneryError::AtlasDims);
     }
-    let cell_count = atlas.cols * atlas.rows;
+    let cell_count = atlas.cell_count();
     // O2 — each sprite: index in the grid, no duplicate (an earlier entry with the same index), and a
     // positive finite world size.
     for (i, sp) in scenery.sprites.iter().enumerate() {
         let duplicate = scenery.sprites[..i].iter().any(|o| o.sprite == sp.sprite);
-        let bad_size = sp.world_size.iter().any(|&d| d.is_nan() || d <= 0.0);
+        let bad_size = sp.world_size.iter().any(|&d| !d.is_finite() || d <= 0.0);
         // O7 (v1.2, scenery-atlas-cells) — the cellSpan block must FIT the grid from the sprite's cell:
         // each span ≥ 1, and col0 + span_cols ≤ cols ∧ row0 + span_rows ≤ rows. O7 REUSES SCENERY_SPRITE
         // (it extends this O2 sprite-entry check — no enum variant of its own). The sums are in u64 so a
@@ -175,22 +171,25 @@ pub fn validate_scenery(
         if !scenery.sprites.iter().any(|sp| sp.sprite == obj.sprite) {
             return Err(SceneryError::ObjectSprite);
         }
-        // O4 — s within [0, track_length], and no NaN in s / lateral / elevation.
-        if obj.s.is_nan()
+        // O4 — s within [0, track_length], and no non-finite in s / lateral / elevation. ±∞ is caught
+        // here, not just NaN: an infinite position reaches the emit as inf/NaN corners the culls do not
+        // drop (NaN comparisons are false), the O6 rule's own reason.
+        if !obj.s.is_finite()
             || obj.s < 0.0
             || obj.s > track_length
-            || obj.lateral.is_nan()
-            || obj.elevation_m.is_nan()
+            || !obj.lateral.is_finite()
+            || !obj.elevation_m.is_finite()
         {
             return Err(SceneryError::ObjectS);
         }
         // O5 — a non-negative finite scale. 0 is legal (Tiger's call, 2026-08-05): an author who wants an
         // object hidden by default authors scale = 0 directly, instead of a workaround value like 0.01 that
-        // still draws a (tiny) card. engine.rs's emit loop reads this same invariant to skip the draw
+        // still draws a (tiny) card. `SceneryLayer::emit` reads this same invariant to skip the draw
         // entirely on scale == 0 — no division by scale exists in the scenery path (world_size · scale is a
         // product, not a ratio), so a zero-area quad was already the harmless fallback; the explicit skip
-        // just makes that intent visible instead of relying on a degenerate quad.
-        if obj.scale.is_nan() || obj.scale < 0.0 {
+        // just makes that intent visible instead of relying on a degenerate quad. +∞ would put the card's
+        // corners at infinity (O6's garbage), so the check is `is_finite`, not `is_nan`.
+        if !obj.scale.is_finite() || obj.scale < 0.0 {
             return Err(SceneryError::Scale);
         }
         // O6 — finite rotation angles (yaw / pitch / roll). Any finite degree is legal (wraps mod 360, no

@@ -70,7 +70,8 @@ pub struct FieldSpan {
     pub cell_span: [u32; 2],
 }
 
-/// Why a field-span config was rejected (E1–E4, contract §5). A pure Rust error (not `JsError`) so the
+/// Why a field-span config was rejected (E1–E6, contract §5; E3 is a retired row). A pure Rust error (not
+/// `JsError`) so the
 /// validator below is a `cargo test` seam to the EXACT rule; `from_parts`/`new` map it to a short STABLE
 /// JS code (no `.wasm` prose — apps/studio translates it).
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -115,7 +116,7 @@ fn resolve_and_check_field(
     Ok(span)
 }
 
-/// Resolve each span's `end: None` → the track end, validate E1–E4 in table order (the FIRST failure
+/// Resolve each span's `end: None` → the track end, validate E1, E2 and E4 (the FIRST failure
 /// returns — atomic construction, contract §5), then sort by `start`. A PURE fn of `(fields,
 /// track_length)` — the `cargo test` seam for the error model (§1: validation behind a pure fn).
 /// `pub`: the `tests/` idiom, not a JS export (free fn, `FieldError`/`FieldSpan` are not wasm-bindgen).
@@ -161,13 +162,9 @@ pub fn validate_field_atlas_cells(
     // E6 — dims sane BEFORE any per-span cell math (no div-by-zero in `sprite % cols` below). Runs
     // whenever a grid is declared at all, even if (today) no span ends up referencing it — the
     // `validate_scenery` O1 precedent: a declared grid is validated on its own, not only when used.
+    // `AtlasGrid::dims_bad` is the O1 rule's one home.
     if let Some(a) = atlas
-        && (a.cols < 1
-            || a.rows < 1
-            || a.px_width < 1
-            || a.px_height < 1
-            || !a.px_width.is_multiple_of(a.cols)
-            || !a.px_height.is_multiple_of(a.rows))
+        && a.dims_bad()
     {
         return Err(FieldError::AtlasDims);
     }

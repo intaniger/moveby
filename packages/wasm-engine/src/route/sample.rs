@@ -10,7 +10,8 @@ use crate::route::track::TrackPoint;
 /// The densest VIEW_DISTANCE-wide window's quad count (+ 2 margin) — the per-frame worst-case quad budget
 /// for THIS sample table. `RoadLayer::emit` emits (interior + 1) quads (interior = samples strictly inside the
 /// open window); the two-pointer sweep finds the max. A uniform ⌈VIEW_DISTANCE/SEGMENT_LENGTH⌉ estimate is
-/// WRONG for `from_polyline` (one segment per GPS edge packs a dense window tighter than SEGMENT_LENGTH —
+/// WRONG for the polyline path of `Engine::from_parts` (one segment per GPS edge packs a dense window
+/// tighter than SEGMENT_LENGTH —
 /// the deployed route peaks at 327 quads vs the uniform 321). `+ 2` covers the near/far boundary slivers
 /// and off-by-one. Shared sizing base for the road (`max_window_floats`) and field (`max_field_floats`),
 /// each scaling it by their stride.

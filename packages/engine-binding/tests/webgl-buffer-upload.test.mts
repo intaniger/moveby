@@ -24,6 +24,7 @@ import { describe, it, expect } from 'bun:test'
 import {
   type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
 } from '@repo/engine-binding/scene'
+import { FieldPass, TextPass } from '../src/passes'
 import {
   BYTES_AT_CAP_STRIDE5, BYTES_OVER_CAP_STRIDE5, FIELD_ATLAS_RANGES, FIELD_FRAME, FIELD_MAX_BYTES, FRAME,
   MAX_DRAW_BYTES, SCENERY_FRAME, SCENERY_MAX_BYTES, TEXT_FRAME, TEXT_MAX_BYTES, makeFakeEngine,
@@ -128,7 +129,8 @@ type FieldInputs = Parameters<typeof field>[0]
 
 const NO_FILE_BUCKET = { field_draw_ranges: () => new Uint32Array(0) } // no span with a texture ground
 const NO_ATLAS_BUCKET = { field_atlas_draw_ranges: () => new Float32Array(0) } // no atlas-cell span
-const anImage = () => ({}) as unknown as TexImageSource
+const anImage = () =>
+  ({ width: 256, height: 256 }) as unknown as TexImageSource // loaded, POT — what a real page passes
 
 /// A scene that lists backdrop(), road(), sky() and one layer for each other size above 0.
 /// `fieldInputs` is what field() is given; `engineOverrides` replaces methods of the fake engine.
@@ -271,6 +273,28 @@ describe('Field pass (roadside-field F3)', () => {
     // An atlas-cell span and a field() that has only textures.
     const noAtlas = setupScene(FIELD_MAX_BYTES, 0, 0, { textures: { 0: anImage() } }, {})
     expect(codeOf(() => noAtlas.scene.draw())).toBe('FIELD_IMAGE_MISSING')
+  })
+
+  // The 2026-11-29 review (F6): a mipmapped upload needs a LOADED power-of-two image. WebGL 1 makes any
+  // other size texture-incomplete — every sample returns black, and GL raises only an error flag nobody
+  // reads. Before the check both uploads silently accepted a 300 × 200 tile and a 0 × 0 image.
+  it('rejects a field tile that is not a loaded power-of-two image', () => {
+    const spy = makeSpyGl({ width: 800, height: 600 })
+    const pass = new FieldPass(spy.gl as never, makeFakeEngine(FIELD_MAX_BYTES) as never)
+    const bad = { width: 300, height: 200 } as unknown as TexImageSource
+    expect(codeOf(() => pass.setFieldTexture(0, bad))).toBe('FIELD_IMAGE_SIZE')
+    const notLoaded = { width: 0, height: 0 } as unknown as TexImageSource
+    expect(codeOf(() => pass.setFieldTexture(0, notLoaded))).toBe('FIELD_IMAGE_SIZE')
+    // A POT tile passes (the anImage fixture's own size, stated for the reader).
+    expect(() => pass.setFieldTexture(0, { width: 256, height: 256 } as unknown as TexImageSource)).not.toThrow()
+  })
+
+  it('rejects a text atlas that is not a loaded power-of-two image', () => {
+    const spy = makeSpyGl({ width: 800, height: 600 })
+    const pass = new TextPass(spy.gl as never, makeFakeEngine(0, 0, TEXT_MAX_BYTES) as never)
+    const bad = { width: 128, height: 200 } as unknown as TexImageSource
+    expect(codeOf(() => pass.setTextAtlas(bad))).toBe('TEXT_IMAGE_SIZE')
+    expect(() => pass.setTextAtlas({ width: 256, height: 256 } as unknown as TexImageSource)).not.toThrow()
   })
 })
 
@@ -473,5 +497,35 @@ describe('Text pass (engine-text.v1, text.ts)', () => {
 
   it('does NOT throw at exactly the Uint16 index cap (16383 quads)', () => {
     expect(() => setupScene(0, 0, BYTES_AT_CAP_STRIDE5)).not.toThrow()
+  })
+})
+
+// The 2026-11-29 review (F5): the Uint16 index cap is guarded for the ROAD too. Its window bound is
+// EXACT (`max_window_quads`), so the construction-time check is exact — it fires only when one window
+// of this track holds more quads than one draw can index (a lane-boundary density a file can carry).
+describe('Road pass Uint16 cap (F5)', () => {
+  it('throws at construction when the road quad count exceeds the Uint16 index cap', () => {
+    const QUAD_BYTES = 4 * 4 * 12 // 4 verts × 12 floats × 4 B
+    expect(codeOf(() => setupScene(0, 0, 0, undefined, { max_draw_bytes: () => 16384 * QUAD_BYTES })))
+      .toBe('ROAD_CAPACITY')
+    expect(() => setupScene(0, 0, 0, undefined, { max_draw_bytes: () => 16383 * QUAD_BYTES })).not.toThrow()
+  })
+})
+
+// …and per FIELD bucket at draw time: the field's worst case has a `2·n_spans` term, so a
+// construction-time check on it would reject tracks whose frames never come near the cap. A frame
+// that WOULD wrap is an error, never wrapped-index garbage.
+describe('Field pass Uint16 cap (F5)', () => {
+  it('throws when a field bucket would draw past the Uint16 index cap, and draws at it', () => {
+    const wraps = setupScene(FIELD_MAX_BYTES, 0, 0, { textures: { 0: anImage() } }, {
+      ...NO_ATLAS_BUCKET,
+      field_draw_ranges: () => new Uint32Array([0, 0, 16384 * 4]), // 65,536 verts > the 65,532-vertex line
+    })
+    expect(codeOf(() => wraps.scene.draw())).toBe('FIELD_CAPACITY')
+    const atCap = setupScene(FIELD_MAX_BYTES, 0, 0, { textures: { 0: anImage() } }, {
+      ...NO_ATLAS_BUCKET,
+      field_draw_ranges: () => new Uint32Array([0, 0, 16383 * 4]), // exactly the cap: draws
+    })
+    expect(() => atCap.scene.draw()).not.toThrow()
   })
 })

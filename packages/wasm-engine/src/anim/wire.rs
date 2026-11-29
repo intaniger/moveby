@@ -8,16 +8,15 @@
 //! can't assert a false one).
 
 use crate::anim::schema::{
-    Driver, Keyframe, KEYFRAMES_MAX, Preset, PropertyAnimation, ShapeBinding, ShapeVar,
+    Driver, Keyframe, KEYFRAMES_MAX, Preset, PropertyAnimation, DEFAULT_RESPONSE_DISTANCE,
+    DEFAULT_RESPONSE_DURATION, ShapeBinding, ShapeVar,
 };
 use crate::base::expr::{self, ExprProgram, Instr, VarSpelling};
 use crate::base::varint::write_uvarint;
 use crate::base::wire::{put_grain, qm, qs, write_f32, Grain, Reader, WireError};
 
-// `PropertyAnimation` defaults — the SAME literals `decode.rs` applies (a drift here silently corrupts the
-// spring feel). Elided from the wire when unchanged, restored on decode.
-const DEFAULT_RESPONSE_DISTANCE: f32 = 15.0;
-const DEFAULT_RESPONSE_DURATION: f32 = 1.0;
+// `PropertyAnimation` defaults — the same consts `decode.rs` applies (`anim/schema.rs`, the number's one
+// home). Elided from the wire when unchanged, restored on decode.
 
 pub(crate) fn write_prop_anim(buf: &mut Vec<u8>, anim: &PropertyAnimation, grain: Grain) {
     let n = anim.n as usize;

@@ -1,3 +1,4 @@
+use crate::base::consts::STRAIGHT_CURVATURE_EPSILON;
 use crate::route::track::{SegmentKind, TrackSegment};
 use crate::base::varint::zigzag;
 
@@ -9,18 +10,26 @@ fn wrap_to_pi(a: f64) -> f64 {
     a.sin().atan2(a.cos())
 }
 
-// Decode one Google-polyline varint at `bytes[*i]`, advancing `*i` past it. Returns `None` if the varint
-// is TRUNCATED (continuation bit set but no further byte), so callers drop an incomplete trailing point
-// instead of indexing past the buffer. The polyline/elevation strings are BAKED AT BUILD TIME and
-// developer-verified (no runtime user input), so this is defensive hygiene for a malformed baked
-// constant, NOT adversarial hardening: a pathological string (≥14-chunk run, i64::MAX value,
-// out-of-alphabet bytes) can still panic/mis-decode (catalogued, not fixed).
+// Decode one Google-polyline varint at `bytes[*i]`, advancing `*i` past it. Returns `None` when the
+// varint cannot be read as written: TRUNCATED (the continuation bit is set but no further byte), or
+// OVER-LONG (a 14th continued chunk — an i64 LEB128 of 5-bit chunks is at most 13), so callers drop an
+// incomplete trailing point instead of indexing past the buffer or mis-decoding. The strings are BAKED
+// AT BUILD TIME for the JS-object constructor, but a track FILE also carries them (`config_wire`'s
+// ROUTE section), and that blob may be untrusted — so this reader is bounded exactly like
+// `varint::read_uvarint`: it never panics (debug) and never wraps (release). A coordinate that
+// overflows i64 is caught by the caller's `checked_add`. Out-of-alphabet bytes still mis-decode
+// (documented residual, N3 in the 2026-11-29 review).
+const MAX_VARINT_CHUNKS: u32 = 13; // ⌈64 / 5⌉ — the 14th chunk would shift by 65
+
 fn read_varint(bytes: &[u8], i: &mut usize) -> Option<i64> {
     let mut acc = 0i64;
-    let mut shift = 0;
+    let mut shift = 0u32;
     loop {
         let b = (*bytes.get(*i)? as i64) - 63; // None ⇒ truncated mid-varint
         *i += 1;
+        if shift >= MAX_VARINT_CHUNKS * 5 {
+            return None; // over-length: a hostile string, not a cut — never shift past 64 bits
+        }
         acc |= (b & 0x1f) << shift;
         shift += 5;
         if b < 32 {
@@ -29,7 +38,7 @@ fn read_varint(bytes: &[u8], i: &mut usize) -> Option<i64> {
     }
 }
 
-// Zig-zag decode (`zigzag`) is now shared with the config codec — hoisted to `varint.rs`, imported above.
+// Zig-zag decode (`zigzag`) is shared with the config codec — hoisted to `varint.rs`, imported above.
 
 // Stage 0 — decode a Google encoded polyline into (lat°, lng°) pairs.
 //
@@ -48,15 +57,23 @@ pub fn decode(encoded: &str) -> Vec<(f64, f64)> {
 
     while i < bytes.len() {
         // A point is a (lat, lng) pair of deltas. A truncated trailing varint — lat OR lng —
-        // drops the incomplete point and ends decoding, never reading past the buffer.
+        // drops the incomplete point and ends decoding, never reading past the buffer. An OVER-LONG
+        // varint, or a delta that overflows the accumulated i64 coordinate (`checked_add`), ends the
+        // decode the same way: fail-soft like a cut (never a panic, never a wrapped garbage coordinate).
         let Some(dlat) = read_varint(bytes, &mut i) else {
             break;
         };
-        lat += zigzag(dlat);
+        let Some(next_lat) = lat.checked_add(zigzag(dlat)) else {
+            break;
+        };
+        lat = next_lat;
         let Some(dlng) = read_varint(bytes, &mut i) else {
             break;
         };
-        lng += zigzag(dlng);
+        let Some(next_lng) = lng.checked_add(zigzag(dlng)) else {
+            break;
+        };
+        lng = next_lng;
         result.push((lat as f64 * 1e-5, lng as f64 * 1e-5));
     }
 
@@ -76,8 +93,11 @@ pub fn decode_elevation(encoded: &str) -> Vec<f32> {
     while i < bytes.len() {
         let Some(de) = read_varint(bytes, &mut i) else {
             break;
-        }; // None ⇒ truncated → drop & stop
-        e += zigzag(de);
+        }; // None ⇒ truncated or over-long → drop & stop (the decode twin)
+        let Some(next_e) = e.checked_add(zigzag(de)) else {
+            break;
+        }; // an i64 overflow ends the decode, never wraps
+        e = next_e;
         out.push(e as f32 * 1e-1); // decimetres → metres
     }
     out
@@ -206,7 +226,7 @@ pub fn xz_to_segments(pts: &[(f64, f64)], elevs: &[f32]) -> Vec<TrackSegment> {
             let slope_rate = ((tangents[i + 1] - tangents[i]) / lengths[i]) as f32;
             TrackSegment {
                 length: lengths[i] as f32,
-                kind: if kappa.abs() < crate::base::consts::STRAIGHT_CURVATURE_EPSILON as f64 {
+                kind: if kappa.abs() < STRAIGHT_CURVATURE_EPSILON as f64 {
                     SegmentKind::Straight
                 } else {
                     SegmentKind::Arc {
@@ -222,7 +242,8 @@ pub fn xz_to_segments(pts: &[(f64, f64)], elevs: &[f32]) -> Vec<TrackSegment> {
 
 /// A present-but-misaligned elevation channel (`vertices ≠ elevations`). Surfaced explicitly — never
 /// silently misaligned, never silently flattened. Carries the counts for tests/diagnostics; only a
-/// short STABLE code crosses the WASM→JS boundary (lib.rs), never these numbers or any English prose.
+/// short STABLE code crosses the WASM→JS boundary (engine.rs, `Engine::from_parts`), never these
+/// numbers or any English prose.
 #[derive(Debug)]
 pub struct ElevationMismatch {
     pub vertices: usize,

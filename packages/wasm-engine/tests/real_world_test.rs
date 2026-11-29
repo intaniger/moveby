@@ -83,7 +83,7 @@ fn real_world_polyline_and_elevation_align_and_yield_sane_slopes() {
     let mut dxz: Vec<(f64, f64)> = Vec::new();
     let mut delev: Vec<f32> = Vec::new();
     for i in 0..n {
-        let keep = dxz.last().map_or(true, |l: &(f64, f64)| {
+        let keep = dxz.last().is_none_or(|l: &(f64, f64)| {
             (l.0 - xz[i].0).hypot(l.1 - xz[i].1) >= 1e-9
         });
         if keep {

@@ -56,9 +56,9 @@ pub struct TextLayer {
     /// backing pointer (the scenery layer's `vbuf` twin). `pub`: not a JS type; Rust-public so `tests/` can
     /// assert against it.
     pub vbuf: Vec<f32>,
-    /// Per-label text draw ranges `[group, start_vertex, count, r, g, b, …]` from the LAST `fill_text_*` —
-    /// ONE 6-tuple per emitted label (`group` 0 = road-anchored / depth-tested, 1 = camera-anchored /
-    /// always-on-top; `r,g,b` = the label's `u_color`). CACHED (a re-emit would re-allocate every frame, the
+    /// Per-label text draw ranges `[start_vertex, count, r, g, b, …]` from the LAST `fill_text_*` —
+    /// ONE 5-tuple per emitted label (all road-anchored / depth-tested since 1.1.0; `r,g,b` = the label's
+    /// `u_color`). CACHED (a re-emit would re-allocate every frame, the
     /// GC churn zero-copy kills); VALID ONLY after a `fill_text_*`, empty before. `pub`:
     /// not a JS type; Rust-public so `tests/` can assert against it (the production getter is `text_draw_ranges`).
     pub ranges: Vec<f32>,
@@ -321,12 +321,11 @@ impl TextLayer {
 }
 
 /// Emit one laid-out label's glyph quads at the road billboard frame `(base, R = N(s))` with world-up `U` —
-/// one quad per visible glyph (4 unique corners × the 5-float scenery stride via `push_quad4!`), then
+/// one quad per visible glyph (4 unique corners × the 5-float stride via `push_quad4!`), then
 /// record the label's draw range. A glyph corner behind the camera drops the whole glyph quad (the all-or-nothing
 /// road/scenery quad cull); a label that emits ≥ 1 quad appends `[start, count, r, g, b]` to `ranges` (its
 /// `u_color`; road-anchored, depth-tested). UV winding matches scenery: TOP corners carry v0 (atlas top),
-/// BOTTOM v1 (unflipped upload). A free fn — it needs `LaidLabel` (private to this layer), so it lives here, not in
-/// layers/field/mesh.rs (the field emit helpers' home).
+/// BOTTOM v1 (unflipped upload). A free fn in this file — it needs `LaidLabel`, which is private to this layer.
 fn emit_label(
     buf: &mut Vec<f32>,
     ranges: &mut Vec<f32>,

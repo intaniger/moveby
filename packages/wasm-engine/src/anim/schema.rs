@@ -1,7 +1,7 @@
 //! ANIM schema — the shared animation contract (engine-scenery-objects.v1.3 + engine-text.v1
 //! §8): the spring chains, the idle oscillators, the shape bindings, the per-property bundles
 //! and the `anim_bad` rule that both validators reuse (OQ5: the animation owner owns its
-//! types). The closed-form evaluator is `anim/spring.rs`; the shared codecs join in Phase 4.
+//! types). The closed-form evaluator is `anim/spring.rs`; the shared codecs are `anim/wire.rs`.
 
 use crate::base::expr::ExprProgram;
 
@@ -9,9 +9,8 @@ use crate::base::expr::ExprProgram;
 //
 // A declarative two-state damped spring per geometric property. These are the DECODED config types (plain
 // data, the `tests/` idiom — `pub` fields); the closed-form evaluator that turns a spec + a driving
-// variable into a value is isolated in `spring.rs` (OQ5). Phase 1 introduces the spec + evaluator; the
-// `animate` field on `SceneryObject` + the per-property `SceneryAnimation` bundle (+ decode / O8) land in
-// Phase 2 — so Phase 1 touches no existing `SceneryObject` literal.
+// variable into a value is isolated in `anim/spring.rs`. `SceneryObject::animate` carries the
+// per-property `SceneryAnimation` bundle (+ decode / O8).
 
 /// Which variable drives a property's spring (engine-scenery-objects.v1.3 §4). Decoded from a STRING
 /// ("distance" | "time") — the `TextLabel` anchor-string precedent, NOT a `#[wasm_bindgen]` numeric enum.
@@ -37,6 +36,13 @@ pub enum Preset {
 /// the array width below, so the cap is **structural** — a hostile config physically cannot store more than 8
 /// (the `scenery-repeat-primitive` proven-bound discipline, discharged by the type, not a runtime counter).
 pub const KEYFRAMES_MAX: usize = 8;
+
+/// The settle scale's default, in metres (the `distance` driver). The ONE home of the number: `decode.rs`
+/// (an absent `config.responseDistance`) and `anim/wire.rs` (the elided-when-default wire field) both read
+/// it, so the two cannot drift — a drift silently corrupts the spring feel.
+pub const DEFAULT_RESPONSE_DISTANCE: f32 = 15.0;
+/// The settle scale's default, in seconds (the `time` driver). The `DEFAULT_RESPONSE_DISTANCE` twin.
+pub const DEFAULT_RESPONSE_DURATION: f32 = 1.0;
 
 /// One keyframe: a spring TARGET released at driver-value `at` (scenery-animation-keyframes). NOT a pass-through
 /// waypoint — the animated value lags/overshoots `value` rather than touching it exactly at `at` (that momentum

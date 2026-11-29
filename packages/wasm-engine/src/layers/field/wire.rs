@@ -84,7 +84,7 @@ pub(crate) fn write_fields_atlas(
 
 /// Decode the `fields` section — always ATLAS-CELL spans (the wire has no FILE-mode representation,
 /// OQ2): `sprite` is unconditionally `Some`, `texture_id` defaults to 0 (unused — FILE mode never
-/// reaches here). E1–E5 validation re-runs downstream in `from_parts`, not here — `decode` only
+/// reaches here). E1–E6 validation re-runs downstream in `from_parts`, not here — `decode` only
 /// reconstructs the raw struct (mirrors `read_scenery`/`read_text`).
 pub(crate) fn read_fields(reader: &mut Reader) -> Result<Vec<FieldSpan>, WireError> {
     let count = reader.uvarint()? as usize;

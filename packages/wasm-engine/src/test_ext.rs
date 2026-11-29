@@ -105,7 +105,7 @@ impl EngineTestExt for Engine {
     }
 
     /// The MOCK demo track WITH field spans (`demo()` is the no-field case). Validates the spans
-    /// against the MOCK track length (E1–E4) exactly like `from_parts`, so `tests/` (and local demos)
+    /// against the MOCK track length (E1–E6) exactly like `from_parts`, so `tests/` (and local demos)
     /// can build a known-geometry track — the long final straight, the κ=−0.02 arc — carrying a field.
     /// Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_fields(fields: Vec<FieldSpan>) -> Result<Engine, JsError> {
@@ -158,7 +158,7 @@ impl EngineTestExt for Engine {
     }
 
     /// The MOCK demo track WITH scenery objects (`demo()` is the no-scenery case) — validates the config
-    /// against the MOCK track length (O1–O5) exactly like `from_parts`, then sizes the zero-copy scenery
+    /// against the MOCK track length (O1–O11) exactly like `from_parts`, then sizes the zero-copy scenery
     /// store, so `tests/` (and local demos) can emit billboards on the known MOCK geometry (the flat early
     /// straight at seg 0, the crest). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError> {
@@ -239,9 +239,10 @@ impl EngineTestExt for Engine {
     }
 
     /// Pure `cargo test` seam for the text emit — the deterministic glyph-billboard verts the GL pass
-    /// uploads (the scenery `scenery_buffer` twin). Emits 6 verts per VISIBLE glyph
-    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride TEXT_FLOATS_PER_VERTEX). The per-label draw ranges
-    /// (group + color) ride `text_draw_ranges()` after a `fill_text_buffer`. Empty when no text is declared,
+    /// uploads (the scenery `scenery_buffer` twin). Emits 4 unique corners per VISIBLE glyph quad
+    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride TEXT_FLOATS_PER_VERTEX — text is the one pass
+    /// still projected in Rust). The per-label draw ranges
+    /// (color) ride `text_draw_ranges()` after a `fill_text_buffer`. Empty when no text is declared,
     /// or none is in view. Rust-`pub` for `tests/`, off the JS surface (production uploads via the view).
     fn text_buffer(&self) -> Vec<f32> {
         let mut buf = Vec::new();
@@ -262,8 +263,9 @@ impl EngineTestExt for Engine {
     }
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass
-    /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 6 verts per VISIBLE object
-    /// (`[ndc_x, ndc_y, scale, uScaled, vScaled]`, stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
+    /// uploads (the road `vertex_buffer` / field `field_buffer` twin). Emits 4 unique corners per VISIBLE
+    /// object (`[cornerX, cornerY, cornerZ, u, v]` — world-space corners + raw UV, the shader projects;
+    /// stride SCENERY_FLOATS_PER_VERTEX), back-to-front.
     /// Empty when no scenery is declared, or none is in view. Rust-`pub` for `tests/`, off the JS surface
     /// (DCE'd from the shipped `.wasm` — production uploads via the zero-copy `fill_scenery_and_view`).
     fn scenery_buffer(&self) -> Vec<f32> {
