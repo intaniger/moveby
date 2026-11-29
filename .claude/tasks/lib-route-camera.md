@@ -6,6 +6,23 @@
 > and the other `.claude/` files are in `~/works/interactive-resume`, unless a line says otherwise. The
 > decision list is `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
 
+## Status — implemented (2026-11-29)
+
+Both phases shipped. T3 ✓ 2026-11-28; T4 by Tiger's executive order 2026-11-29, standing T5 deferral —
+the two comprehension questions are booked as D24, D25 (§5 of the board). Commits: Phase 1 `944f61a`,
+Phase 2 `bbad886`. Gates at every phase: `cargo test` 351×2 (349 base + 3 new − 1 deleted),
+`lib-baseline-gate` green with **no bless**, clippy 0, `bun test` 37, `tsc` green, and the `.d.ts`
+delta proven against a rebuilt base in BOTH flavors (Phase 1: +`set_camera_offset`; Phase 2:
+−`set_paused` −`set_velocity` −`velocity()`, plus the corrected `seek`/`update` docs).
+
+Where the build diverged from the plan: Phase 2's test migration had one straggler the plan did not
+name — `lib_test.rs`'s flash-walk `no_empty_frames_while_on_track` drove the playhead through the MOCK's
+*default* velocity and never called `set_velocity`, so neither the grep nor the compiler flagged it; it
+hung as an infinite `while position < end` loop until re-driven via `seek`. Phase 2's `shape_test`
+migrations also learned that `seek` reconciles and arms at the *current* clock, so a seek-placed
+playhead arms at τ = 0 — the faithful migration sets `core.position` directly and lets the playing tick
+arm at its own τ.
+
 ## Summary
 
 Tiger decided: "Camera path and heading MUST be predetermined as route.segments as road.json. Camera's
@@ -24,7 +41,7 @@ moveby (decision 54).
 
 ## Context
 
-**Today's camera** (`camera.rs:47-64`, through `camera_at`, `core.rs:134-135`):
+**Today's camera** (`camera.rs:52-72`, through `camera_at`, `core.rs:128-129`):
 
 ```
   SIDE VIEW                                        TOP VIEW
@@ -52,11 +69,11 @@ moveby (decision 54).
   It reads the camera through `camera_at`, so a side offset enters by itself.
 - **The sky offset** is `−sin θ(position) · SKY_PARALLAX_STRENGTH` (`core.rs:226`). The heading does not
   change with the offsets, so this stays.
-- **The integrator.** `update(dt)` adds `velocity · dt` to `position` unless paused
-  (`engine.rs:215-223`, through `Core::advance`, `core.rs:89-95`). Both apps bypass it each frame with `set_paused(false)`, `set_velocity(0)` and
-  `seek(s)` (`EngineCanvas.svelte:624-626`; `Preview.tsx:251-253`). The studio also calls
-  `set_paused(st.isPaused)` for its transport (`Preview.tsx:268`). This is coupling f in
-  [03-coupling.md](~/works/interactive-resume/docs/engine-library/03-coupling.md).
+- **The clock.** `update(dt)` adds `dt` to `time` and runs the scenery trigger arming — that is all
+  (the integrator was removed in Phase 2). `seek` is the ONE way the playhead moves
+  (`engine.rs:226`, through `Core::advance`, `core.rs:83`). The apps drive the playhead with `seek`
+  today and keep doing so when they switch to moveby (decision 54). This was coupling f in
+  [03-coupling.md](~/works/interactive-resume/docs/engine-library/03-coupling.md) — resolved.
 - **A similar RFC exists:** `camera-turn-in` (feature board `_index.md` §2, `proposed`, prio 8) moves the eye sideways inside
   `Camera::at`. The scene's `x` now expresses that offset. Extraction-board LC3 asks Tiger what happens to that row.
 
@@ -137,13 +154,13 @@ that card describes. §9: the camera stays level. §15: the road's cull window d
 
 ### Functional
 
-- [ ] The camera sits at `C(position) + N(position)·x + (0, y, 0)` and looks along `T(position)`.
-- [ ] With no offsets set, the camera is today's camera, bit for bit.
-- [ ] The engine has no velocity, no pause flag and no position step.
+- [x] The camera sits at `C(position) + N(position)·x + (0, y, 0)` and looks along `T(position)`.
+- [x] With no offsets set, the camera is today's camera, bit for bit.
+- [x] The engine has no velocity, no pause flag and no position step.
 
 ### Non-functional
 
-- [ ] No bless of the baseline digests in either phase.
+- [x] No bless of the baseline digests in either phase.
 
 ---
 
@@ -199,9 +216,9 @@ pub fn at(point: &TrackPoint, x: f32, y: f32) -> Camera {
 | Topic | File / URL |
 |-------|-----------|
 | Decisions 25–28 | `docs/engine-library/10-decisions.md` |
-| The camera | `packages/wasm-engine/src/camera.rs:47-64`; `core.rs:134-135` |
+| The camera | `packages/wasm-engine/src/camera.rs:52-72`; `core.rs:128-129` |
 | The window, the horizon, the sky | `core.rs:188, 226`; `layers/road.rs:60-65` |
-| The integrator and the apps' calls | `engine.rs:212-258`; `core.rs:89-95`; `apps/resume/src/lib/engine/EngineCanvas.svelte:624-626`; `apps/studio/components/Preview.tsx:251-253, 268` |
+| The clock, and the apps' per-frame calls | `engine.rs:212-231`; `core.rs:83-95`; `apps/resume/src/lib/engine/EngineCanvas.svelte:624-626`; `apps/studio/components/Preview.tsx:251-253, 268` |
 | The tangent and right vectors | `packages/wasm-engine/src/route/track.rs:87-100` |
 | A similar offset | `.claude/tasks/camera-turn-in.md`; `_index.md` C9; `_library-extraction.md` LC3 |
 | Foundations | `.claude/ENGINE_FOUNDATIONS.md` §1, §2, §4, §9, §15 |
