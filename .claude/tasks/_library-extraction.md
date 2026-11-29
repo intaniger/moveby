@@ -101,7 +101,8 @@ settle applied 11 fixes (6 fail-loud defects, 5 craft) with their killing tests.
 scope and in the findings; whether this review is also **their** T8 is Tiger's call — their status stays
 `implemented`. Artifacts: `.claude/reviews/whole-codebase-063e3a5-claude-20261129.md` (the report) and
 `…-diff-plan-20261129.md` (the applied plan + the gate record). T9 still needs `D = ∅` (D1–D20) and
-Tiger's word; nothing is merged or pushed.
+Tiger's word. **Pushed to `origin/rfc/lib-split-by-owner` by Tiger's order ("commit and push",
+2026-11-29); not merged, no PR.**
 
 **Rows 3 and 4 are on `main`.** `main` = `origin/main` = `0a860de`, a docs-only commit on `878ceca`, and
 `878ceca` holds both rows. Review ranges:
