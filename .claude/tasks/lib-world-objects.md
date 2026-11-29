@@ -202,7 +202,9 @@ Every phase passes:
 1. `cargo test` and `cargo test --no-default-features`: 0 failures, the base count.
 2. `cargo clippy`: no new warning.
 3. `bun run --cwd packages/wasm-engine test:wasm`: the base results, in both flavors.
-4. `bun run check-types`: green.
+4. Type check green: `tsc --noEmit -p packages/engine-binding` against `build:stable`'s output. (The
+   root `check-types` script also runs the nightly ship build, which this machine does not have; the
+   base record of 2026-11-29 notes this.)
 5. `lib-baseline-gate` green with **no bless**.
 6. Both `wasm_engine.d.ts` files byte-identical to the base. This proves "no JS entry in this RFC".
 
@@ -293,6 +295,20 @@ Every phase passes:
 *None.* Yaw is clockwise (decision 34). Signs get a yaw (decision 35). A bad value fails loud
 (decision 36). The value entry, the one block, the run-time rules and the past-the-end rule are
 answered: Q27–Q30, 2026-11-29 (the Decision Queue, round 3).
+
+---
+
+## Deferred comprehension questions (debt D)
+
+The executive order of 2026-11-29 defers the comprehension gate over every phase. Each question here
+is posed at its phase boundary and stays until Tiger answers it at review (`approved` needs `D = ∅`).
+
+- **D21 (Phase 1).** In `emit_card`, the per-corner near-clip cull drops the WHOLE card in Rust. Why
+  can't the vertex shader's `step(u_nearPlane, cz)` do this check instead?
+- **D22 (Phase 2).** `world_from_road` adds `px·(N(s) − X̂)` to x and z. Which part of the card stays
+  in place because of the term, and at which `originX` values does the term vanish?
+- **D23 (Phase 3).** The placed label's `alpha` rides the per-label ranges tuple, not a 6th vertex
+  float. What would a 6th float change, and what would it cost?
 
 ---
 

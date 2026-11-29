@@ -1,0 +1,180 @@
+# lib-world-objects — base record
+commit: a16a2593628c95d0078cf40f8f3d6f7707ef22cd (main)
+recorded: 2026-11-29T10:57Z
+
+## cargo test --no-default-features
+     Running unittests src/lib.rs (target/debug/deps/wasm_engine-280bc8307aa955b8)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/absent_layer_test.rs (target/debug/deps/absent_layer_test-1b4a39ae470d644e)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/absent_layer_wasm_test.rs (target/debug/deps/absent_layer_wasm_test-9d2f843620711a1c)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/aspect_test.rs (target/debug/deps/aspect_test-850af4b46aee8f81)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/baseline_test.rs (target/debug/deps/baseline_test-a457d01197b98906)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.77s
+     Running tests/config_wire_test.rs (target/debug/deps/config_wire_test-19e9ecf11dc2e8ff)
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/config_wire_wasm_test.rs (target/debug/deps/config_wire_wasm_test-b278a2e7d12eb1d2)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/core_flavor_wasm_test.rs (target/debug/deps/core_flavor_wasm_test-544798f94ebd026d)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/cursor_test.rs (target/debug/deps/cursor_test-6656afafffcb1d69)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/decode_wasm_test.rs (target/debug/deps/decode_wasm_test-f3f3fde344481bc7)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/depth_test.rs (target/debug/deps/depth_test-9469a242167504d8)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/elevation_test.rs (target/debug/deps/elevation_test-2d199bec1b672aa4)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/expr_test.rs (target/debug/deps/expr_test-29b9d9245e74d8eb)
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/lanes_test.rs (target/debug/deps/lanes_test-2fad6bef086e6ebb)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/layers_test.rs (target/debug/deps/layers_test-7d9084c53a658d71)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+     Running tests/lib_test.rs (target/debug/deps/lib_test-b560232ebfc4613a)
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+     Running tests/polyline_test.rs (target/debug/deps/polyline_test-2d2dea1460ae0eb9)
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/real_world_test.rs (target/debug/deps/real_world_test-6b53967f21d96595)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/scenery_test.rs (target/debug/deps/scenery_test-3dad81dbfdfc65e9)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/shape_test.rs (target/debug/deps/shape_test-e1600b32a66fa157)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/spring_test.rs (target/debug/deps/spring_test-0678edcb09b05316)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/text_test.rs (target/debug/deps/text_test-a9124938e15a8e53)
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/track_test.rs (target/debug/deps/track_test-ebc997c4f2346231)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## cargo test
+     Running unittests src/lib.rs (target/debug/deps/wasm_engine-7ba99e47cb7b790e)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/absent_layer_test.rs (target/debug/deps/absent_layer_test-34047505dd1e1a9d)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/absent_layer_wasm_test.rs (target/debug/deps/absent_layer_wasm_test-5a2d9d740f878b3c)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/aspect_test.rs (target/debug/deps/aspect_test-7ae2df66ac894211)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/baseline_test.rs (target/debug/deps/baseline_test-40191c424d9e322f)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.55s
+     Running tests/config_wire_test.rs (target/debug/deps/config_wire_test-efea85f1f6e278ee)
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/config_wire_wasm_test.rs (target/debug/deps/config_wire_wasm_test-1b94629b40d1947a)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/core_flavor_wasm_test.rs (target/debug/deps/core_flavor_wasm_test-d8bdfeb02be2ecb2)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/cursor_test.rs (target/debug/deps/cursor_test-b29e57f107049c30)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/decode_wasm_test.rs (target/debug/deps/decode_wasm_test-830883614dc5d3a5)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/depth_test.rs (target/debug/deps/depth_test-a56275ce7bc53836)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/elevation_test.rs (target/debug/deps/elevation_test-26b8a21504fd9353)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/expr_test.rs (target/debug/deps/expr_test-dc43fa27375a0a7b)
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/lanes_test.rs (target/debug/deps/lanes_test-d37b05dc70e08a2c)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/layers_test.rs (target/debug/deps/layers_test-ab1b62ce4fa4f8d6)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+     Running tests/lib_test.rs (target/debug/deps/lib_test-a0a393df481533f1)
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/polyline_test.rs (target/debug/deps/polyline_test-ee2e2bcf14237073)
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/real_world_test.rs (target/debug/deps/real_world_test-78fb2f049a9e94f5)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/scenery_test.rs (target/debug/deps/scenery_test-b9f07cd37bf5b6b4)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/shape_test.rs (target/debug/deps/shape_test-7f27d509e75217e2)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/spring_test.rs (target/debug/deps/spring_test-1df701f0b539d2c2)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/text_test.rs (target/debug/deps/text_test-d4b88607710fb706)
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/track_test.rs (target/debug/deps/track_test-c6fe86c76e0268c2)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## cargo clippy --all-targets
+(clippy exit: 0)
+
+## bun run check-types
+error: script "build" exited with code 1
+error: script "check-types" exited with code 1
+
+## bun test
+ 37 pass
+ 0 fail
+ 329 expect() calls
+Ran 37 tests across 3 files. [257.00ms]
+
+## bun run --cwd packages/wasm-engine test:wasm
+     Running unittests src/lib.rs (target/wasm32-unknown-unknown/debug/deps/wasm_engine-2218350f59eaac2d.wasm)
+     Running tests/absent_layer_test.rs (target/wasm32-unknown-unknown/debug/deps/absent_layer_test-4d1ada912452ad9c.wasm)
+     Running tests/absent_layer_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/absent_layer_wasm_test-164a2767e8cd8d5a.wasm)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.18s
+     Running tests/aspect_test.rs (target/wasm32-unknown-unknown/debug/deps/aspect_test-5b2be049e6b7c2fc.wasm)
+     Running tests/baseline_test.rs (target/wasm32-unknown-unknown/debug/deps/baseline_test-aea547c54cb059be.wasm)
+     Running tests/config_wire_test.rs (target/wasm32-unknown-unknown/debug/deps/config_wire_test-5f6e3f18280c5344.wasm)
+     Running tests/config_wire_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/config_wire_wasm_test-91193e7aafb38bc7.wasm)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.62s
+     Running tests/core_flavor_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/core_flavor_wasm_test-c8529846d18d605d.wasm)
+     Running tests/cursor_test.rs (target/wasm32-unknown-unknown/debug/deps/cursor_test-aeb7ee0a3f8c860c.wasm)
+     Running tests/decode_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/decode_wasm_test-3dd98448d455998f.wasm)
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.35s
+     Running tests/depth_test.rs (target/wasm32-unknown-unknown/debug/deps/depth_test-d9ace16a4fc48acd.wasm)
+     Running tests/elevation_test.rs (target/wasm32-unknown-unknown/debug/deps/elevation_test-becc19306a2da129.wasm)
+     Running tests/expr_test.rs (target/wasm32-unknown-unknown/debug/deps/expr_test-d844b13f0f242aa8.wasm)
+     Running tests/lanes_test.rs (target/wasm32-unknown-unknown/debug/deps/lanes_test-185c7b617d0647c1.wasm)
+     Running tests/layers_test.rs (target/wasm32-unknown-unknown/debug/deps/layers_test-81d66c2056142790.wasm)
+     Running tests/lib_test.rs (target/wasm32-unknown-unknown/debug/deps/lib_test-bc891432056dd519.wasm)
+     Running tests/polyline_test.rs (target/wasm32-unknown-unknown/debug/deps/polyline_test-718d5dcd5983faeb.wasm)
+     Running tests/real_world_test.rs (target/wasm32-unknown-unknown/debug/deps/real_world_test-ecb9a112efad562c.wasm)
+     Running tests/scenery_test.rs (target/wasm32-unknown-unknown/debug/deps/scenery_test-dca678d920ffab5d.wasm)
+     Running tests/shape_test.rs (target/wasm32-unknown-unknown/debug/deps/shape_test-2fb6a430b7783d1d.wasm)
+     Running tests/spring_test.rs (target/wasm32-unknown-unknown/debug/deps/spring_test-6cca393a8bfe075c.wasm)
+     Running tests/text_test.rs (target/wasm32-unknown-unknown/debug/deps/text_test-481b2adc3f2b647b.wasm)
+     Running tests/track_test.rs (target/wasm32-unknown-unknown/debug/deps/track_test-5b8c337d7cf4e92a.wasm)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/wasm32-unknown-unknown/debug/deps/wasm_engine-286bc2e96e84dca9.wasm)
+     Running tests/absent_layer_test.rs (target/wasm32-unknown-unknown/debug/deps/absent_layer_test-56160bf310f897cc.wasm)
+     Running tests/absent_layer_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/absent_layer_wasm_test-f9563b807fd73720.wasm)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.17s
+     Running tests/aspect_test.rs (target/wasm32-unknown-unknown/debug/deps/aspect_test-4bc72a7dfa294209.wasm)
+     Running tests/baseline_test.rs (target/wasm32-unknown-unknown/debug/deps/baseline_test-78aa412a24e5f2fb.wasm)
+     Running tests/config_wire_test.rs (target/wasm32-unknown-unknown/debug/deps/config_wire_test-4d92c42696996c9e.wasm)
+     Running tests/config_wire_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/config_wire_wasm_test-2d63bd393534fa79.wasm)
+     Running tests/core_flavor_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/core_flavor_wasm_test-fa66f7164b47c6c0.wasm)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.09s
+     Running tests/cursor_test.rs (target/wasm32-unknown-unknown/debug/deps/cursor_test-4891ca0e79e1b051.wasm)
+     Running tests/decode_wasm_test.rs (target/wasm32-unknown-unknown/debug/deps/decode_wasm_test-d98090676cebc342.wasm)
+     Running tests/depth_test.rs (target/wasm32-unknown-unknown/debug/deps/depth_test-a5e44bc94f31932d.wasm)
+     Running tests/elevation_test.rs (target/wasm32-unknown-unknown/debug/deps/elevation_test-7cf44f081c498223.wasm)
+     Running tests/expr_test.rs (target/wasm32-unknown-unknown/debug/deps/expr_test-2401cc054ac7af83.wasm)
+     Running tests/lanes_test.rs (target/wasm32-unknown-unknown/debug/deps/lanes_test-5799707684814a44.wasm)
+     Running tests/layers_test.rs (target/wasm32-unknown-unknown/debug/deps/layers_test-48ec2337c27c2420.wasm)
+     Running tests/lib_test.rs (target/wasm32-unknown-unknown/debug/deps/lib_test-5194d2a060ef2ef7.wasm)
+     Running tests/polyline_test.rs (target/wasm32-unknown-unknown/debug/deps/polyline_test-e0dc6bc1fbd67dbc.wasm)
+     Running tests/real_world_test.rs (target/wasm32-unknown-unknown/debug/deps/real_world_test-a306d7d776b933d9.wasm)
+     Running tests/scenery_test.rs (target/wasm32-unknown-unknown/debug/deps/scenery_test-3f0f8fb4a5c5b293.wasm)
+     Running tests/shape_test.rs (target/wasm32-unknown-unknown/debug/deps/shape_test-30fb5e5d5d8cc4c3.wasm)
+     Running tests/spring_test.rs (target/wasm32-unknown-unknown/debug/deps/spring_test-9a8ab2258979c422.wasm)
+     Running tests/text_test.rs (target/wasm32-unknown-unknown/debug/deps/text_test-6ab38845e08151ea.wasm)
+     Running tests/track_test.rs (target/wasm32-unknown-unknown/debug/deps/track_test-35af6a7fc2491a44.wasm)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## bun run --cwd packages/wasm-engine build:stable
+[INFO]: ✨   Done in 3.44s
+[INFO]: 📦   Your wasm pkg is ready to publish at /Users/intaniger/works/moveby/packages/wasm-engine/dist-core.
+
+## .d.ts digests
+a2506a23bb7af436b803073896083b7e283af2593a79b77145d2786679d21dfa  packages/wasm-engine/dist/wasm_engine.d.ts
+1f20699f7480105a8b5149a2a83b330528dbef36adeb292731fbb1fd809fd834  packages/wasm-engine/dist-core/wasm_engine.d.ts
+
+## tsc --noEmit -p packages/engine-binding (after build:stable; the root check-types script needs the nightly ship build, not installed here)
+tsc exit: 0
