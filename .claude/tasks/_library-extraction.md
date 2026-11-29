@@ -168,6 +168,17 @@ split. Each phase advances on its test gate alone; the AI still poses the ≤3-l
 boundary and books it into `D` (D21–D23, §5). `test ✓` is never deferred. The build runs on `main`
 (the split merged here, §3); the row stops at `implemented` (T8 is Tiger's to ask for).
 
+**Base repair (Tiger's pick, 2026-11-29, before row 6 begins).** World-objects phase 3 (`429a326`) moved
+the label alpha into the ranges 6-tuple (`uniform3f` → `uniform4f`) but left the binding-side tests at
+v1: `bun test` stood red at the base, 32/37 — three GL-spy goldens, the attribute-draw test, the text
+store test; the stride-6 loop read the v1 5-float fixture, so the second label's `start` leaked in as
+alpha 4 and the second draw vanished. Repaired test-only at `8261e00`: the fake engine's `TEXT_RANGES`
+to the v2 6-tuple, the text test's uniform pin to `uniform4fCalls`, one `GL_GOLDEN_BLESS` (the golden's
+diff is exactly the two uniform lines). 37/37 green; no engine file touched; outside every row's Writes
+(precedent `8b4e38c`). **Row 6's base, recorded at `d9658e2`:** `cargo test` 349×2, clippy 0, test:wasm
+56, `tsc` green, `.d.ts`/`.wasm` digests taken. The ship build (`bun run build`) is blocked on the
+missing nightly toolchain; no gate of rows 6–13 needs it.
+
 **Work with no row yet:**
 - `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it
   belongs here.
