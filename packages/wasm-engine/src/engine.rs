@@ -219,13 +219,11 @@ impl Engine {
         self.core.track_length()
     }
 
-    /// Advance the simulation by `dt` seconds.
-    /// Call once per animation frame, before the `fill_*_and_view` calls.
-    /// A `dt` that is negative or not finite does nothing: the playhead and the clock hold.
+    /// Advance the clock by `dt` seconds — the `time`-driver animation clock (and the arming it feeds).
+    /// Call once per animation frame, before the `fill_*_and_view` calls. Position has no integrator
+    /// (lib-route-camera): `seek` owns the playhead. A `dt` that is negative or not finite does
+    /// nothing: the clock holds.
     pub fn update(&mut self, dt: f32) {
-        if self.core.is_paused() {
-            return; // transport paused — hold position AND time (seek still scrubs position)
-        }
         self.core.advance(dt);
         if let Some(scenery) = &mut self.scenery {
             scenery.arm(&self.core); // level-triggered arming of time-driven springs (Design §7c)
@@ -242,29 +240,13 @@ impl Engine {
     }
 
     /// Jump the vehicle to `meters` along the track, clamped to `[0, track_length]` — the timeline-scrub
-    /// seam. A pure position setter (CQS command); the next `update` resumes the auto-drive from here.
-    /// A NaN target is ignored: the playhead keeps its position.
+    /// seam. The ONE way the playhead moves (lib-route-camera removed the integrator): a pure position
+    /// setter (CQS command). A NaN target is ignored: the playhead keeps its position.
     pub fn seek(&mut self, meters: f32) {
         self.core.seek(meters);
         if let Some(scenery) = &mut self.scenery {
             scenery.reconcile(&self.core); // re-derive the arm store for the new position (Design §7d)
         }
-    }
-
-    /// Transport: pause / resume the auto-drive. Paused holds position; `seek` still scrubs.
-    pub fn set_paused(&mut self, paused: bool) {
-        self.core.set_paused(paused);
-    }
-
-    /// Transport: set the forward speed (m/s) — the velocity slider. Clamped non-negative (no reverse;
-    /// NaN → 0 via `f32::max`).
-    pub fn set_velocity(&mut self, mps: f32) {
-        self.core.set_velocity(mps);
-    }
-
-    /// The current forward speed (m/s) — the slider's initial value.
-    pub fn velocity(&self) -> f32 {
-        self.core.velocity()
     }
 
     /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, SCALE_FAR]`.
@@ -434,8 +416,7 @@ impl Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total_length);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        // velocity (dev-toggle): 30 m/s here; 16.666667 ≈ 60 km/h is the deployed-route value.
-        let core = Core::new(samples, 10.0);
+        let core = Core::new(samples);
         // The checks run atomically and IN THIS ORDER, which decides the code a config with two faults
         // reports: field spans (E1–E4), the scenery config (O-codes), text (T-codes), and the field atlas
         // (E5/E6) last. Each typed error maps to its short stable JS code (apps/studio translates it, like

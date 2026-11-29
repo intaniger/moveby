@@ -45,10 +45,11 @@ fn seek_with_a_nan_target_keeps_the_position() {
     );
 }
 
-/// A tick that is negative or not finite holds the playhead AND the clock (a NaN clock kills every
-/// time-driven animation for the life of the instance). A positive tick resumes normally.
+/// A tick that is negative or not finite holds the clock (a NaN clock kills every time-driven
+/// animation for the life of the instance); the playhead it never touches — position has no
+/// integrator (lib-route-camera): `seek` owns it. A positive tick advances only the clock.
 #[test]
-fn a_degenerate_tick_holds_the_playhead_and_the_clock() {
+fn a_degenerate_tick_holds_the_clock_and_the_playhead() {
     let mut engine = Engine::demo();
     engine.seek(100.0);
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
@@ -56,29 +57,20 @@ fn a_degenerate_tick_holds_the_playhead_and_the_clock() {
     }
     assert_eq!(engine.position(), 100.0, "degenerate ticks hold the position");
     assert_eq!(engine.time(), 0.0, "degenerate ticks hold the clock");
-    engine.update(0.5); // 8 m/s × 0.5 s
-    assert_eq!(engine.position(), 104.0, "a positive tick resumes the drive");
+    engine.update(0.5);
+    assert_eq!(engine.position(), 100.0, "a positive tick moves only the clock");
     assert_eq!(engine.time(), 0.5, "a positive tick resumes the clock");
 }
 
-/// Transport: `set_paused` holds position across `update`; `set_velocity` sets the drive speed (clamped ≥ 0).
+/// The integrator is gone (lib-route-camera): `update` advances only the clock, no matter the dt —
+/// `seek` is the one way the playhead moves. The pin that keeps the transport from creeping back.
 #[test]
-fn transport_pause_holds_and_set_velocity_drives() {
+fn update_never_moves_the_playhead() {
     let mut engine = Engine::demo();
     engine.seek(100.0);
-    engine.set_velocity(10.0);
-    engine.set_paused(true);
-    engine.update(1.0);
-    assert_eq!(engine.position(), 100.0, "paused: update holds position");
-    engine.set_paused(false);
-    engine.update(2.0);
-    assert_eq!(
-        engine.position(),
-        120.0,
-        "resumed: advances velocity·dt (10·2)"
-    );
-    engine.set_velocity(-5.0);
-    assert_eq!(engine.velocity(), 0.0, "velocity clamps non-negative");
+    engine.update(10.0);
+    assert_eq!(engine.position(), 100.0, "update does not step the playhead");
+    assert_eq!(engine.time(), 10.0, "update advances the clock by dt");
 }
 
 mod straight_merge {
@@ -118,19 +110,23 @@ mod straight_merge {
 
     #[test]
     fn no_empty_frames_while_on_track() {
-        // Repro for the "flash": drive the whole track at the real 60 fps cadence and flag
-        // any frame where vertex_buffer() returns EMPTY while still mid-track (road gone).
+        // Repro for the "flash": walk the whole track at the real 60 fps cadence (the MOCK's historic
+        // 8 m/s cruise, per 1/60 s frame) and flag any frame where vertex_buffer() returns EMPTY while
+        // still mid-track (road gone). The playhead moves by `seek` (lib-route-camera: `update` has no
+        // integrator).
         let mut engine = Engine::demo();
         let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
         let dt = 1.0 / 60.0;
 
         let mut empties: Vec<(f32, f32)> = Vec::new();
-        while engine.core.position < track_end - 1.0 {
+        let mut s = 0.0_f32;
+        while s < track_end - 1.0 {
+            engine.seek(s);
             if engine.vertex_buffer().is_empty() {
                 let p = engine.core.position;
                 empties.push((p, p % SEGMENT_LENGTH));
             }
-            engine.update(dt);
+            s += 8.0 * dt;
         }
 
         println!(

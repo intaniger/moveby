@@ -26,7 +26,8 @@
 //!
 //! **What a later RFC may change here.** Only how this file reaches the engine: a field path
 //! (`lib-core-and-layers` moves the fields two tests read), or a call that an RFC removes
-//! (`lib-route-camera` removes `set_paused` and `set_velocity`). The positions the script visits, the
+//! (`lib-route-camera` removed `set_paused` and `set_velocity`, 2026-11-29 — the script drives
+//! position with `seek` alone). The positions the script visits, the
 //! values a frame records, `digest`, the guards and the golden files stay.
 //!
 //! On a failure, `BASELINE_DUMP=1` writes that frame's values to `target/baseline-dump/`.
@@ -186,11 +187,9 @@ fn floats(name: &'static str, lists: &[&[f32]]) -> Part {
     }
 }
 
-/// The calls an app makes to advance one frame: EngineCanvas.svelte makes the first three, webgl.ts
-/// `render()` the other two.
+/// The calls an app makes to advance one frame: `seek` per frame (EngineCanvas.svelte), then
+/// `set_aspect` + `update` (webgl.ts `render()`).
 fn step(engine: &mut Engine, s: f32, aspect: f32) {
-    engine.set_paused(false);
-    engine.set_velocity(0.0);
     engine.seek(s);
     engine.set_aspect(aspect);
     engine.update(DT);

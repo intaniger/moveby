@@ -1704,8 +1704,7 @@ fn oscillation_composes_additively_with_the_spring() {
         ..Default::default()
     });
     let mut ea = Engine::demo_with_scenery(sa).expect("a valid composed scenery must build");
-    ea.set_velocity(0.0);
-    ea.update(time); // advance self.time to `time`; velocity 0 ⇒ position unchanged
+    ea.update(time); // advance self.time to `time`; update never moves the playhead
     ea.core.position = position;
 
     // reference: a CONSTANT card at the composed value
@@ -1744,50 +1743,21 @@ fn engine_with_time_rotation(object_s: f32, at: f32) -> Engine {
 }
 
 #[test]
-fn time_advances_unpaused_independent_of_velocity_and_freezes_on_pause() {
+fn update_advances_the_clock_and_position_holds() {
     let mut e = Engine::demo();
-    e.set_velocity(0.0);
     e.update(0.5);
+    assert_eq!(e.core.time, 0.5, "a tick advances the clock");
+    e.update(0.5);
+    assert_eq!(e.core.time, 1.0, "the clock keeps advancing");
     assert_eq!(
-        e.core.time, 0.5,
-        "time advances at velocity 0 — a standstill still ticks the clock"
-    );
-    e.set_velocity(10.0);
-    e.update(0.5);
-    assert_eq!(e.core.time, 1.0, "time keeps advancing while moving");
-    e.set_paused(true);
-    e.update(0.5);
-    assert_eq!(
-        e.core.time, 1.0,
-        "pause freezes the clock (the early-return skips the += dt)"
-    );
-}
-
-#[test]
-fn a_paused_update_arms_no_time_animation() {
-    // The object stands 10 m ahead and arms 15 m before it, so the playhead at 0 is already inside the
-    // trigger. A paused tick must still do nothing: it moves no clock AND it runs no arming step.
-    let mut e = engine_with_time_rotation(10.0, -15.0);
-    e.set_paused(true);
-    e.update(0.5);
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        None,
-        "paused: unarmed"
-    );
-    e.set_paused(false);
-    e.update(0.5);
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(0.5),
-        "the first tick that plays arms it, at its own clock"
+        e.core.position, 0.0,
+        "position has no integrator (lib-route-camera): seek owns the playhead"
     );
 }
 
 #[test]
 fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.set_velocity(0.0); // drive `time` (and arming) without moving `position`
     e.core.position = 80.0;
     e.update(2.0); // time → 2.0; d = 80 − 100 = −20 < −10 ⇒ NOT armed
     assert_eq!(
@@ -1807,7 +1777,6 @@ fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
 #[test]
 fn seek_reconciles_the_time_trigger_store() {
     let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.set_velocity(0.0);
     e.core.position = 95.0;
     e.update(3.0); // time → 3.0; d = −5 ≥ −10 ⇒ armed at τ = 3.0
     assert_eq!(
@@ -1826,7 +1795,7 @@ fn seek_reconciles_the_time_trigger_store() {
         Some(3.0),
         "seek across the trigger arms at now"
     );
-    e.update(5.0); // time → 8.0, position held (velocity 0); already armed in-region ⇒ τ NOT re-stamped
+    e.update(5.0); // time → 8.0 (the playhead holds — update has no integrator); already armed in-region ⇒ τ NOT re-stamped
     assert_eq!(
         e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
         Some(3.0),
@@ -1965,12 +1934,12 @@ fn time_rotation_progresses_while_stopped_and_matches_eval() {
     let object_s = 30.0;
     let spring = two_state_time(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 2.0); // arm 15 m before the object
     let mut e = engine_with_anim(object_s, only_rotation(spring));
-    e.set_velocity(0.0);
     e.core.position = object_s - 5.0; // d = −5 ≥ −15 ⇒ armed; object 5 m ahead ⇒ visible
     e.update(1.0); // time → 1.0, arm at τ = 1.0; elapsed 0 ⇒ rotation = from
     let at_arm = e.scenery_buffer();
     assert_eq!(at_arm.len(), 4 * STRIDE, "the card must be visible");
-    // STOPPED (velocity 0) — advancing the wall clock must still progress the rotation:
+    // The playhead holds (update has no integrator) — advancing the wall clock must still progress
+    // the rotation:
     e.update(1.0); // time → 2.0, position held; elapsed = 1.0
     let later = e.scenery_buffer();
     assert_ne!(
@@ -2058,7 +2027,6 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
         placed: vec![],
     };
     let mut e = Engine::demo_with_scenery(scenery).expect("a valid two-object scenery must build");
-    e.set_velocity(0.0);
     e.core.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
     e.update(1.0); // time → 1.0; arm object[1] at τ = 1.0 (arm loop walks ALL objects ⇒ absolute index)
     assert_eq!(
@@ -2071,7 +2039,7 @@ fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
         Some(1.0),
         "object[1] armed at τ = 1.0 (absolute index 1)"
     );
-    e.update(1.0); // time → 2.0; object[1] elapsed = 1.0 ⇒ its rotation progresses while stopped
+    e.update(1.0); // time → 2.0; object[1] elapsed = 1.0 ⇒ its rotation progresses while the playhead holds
     let two_obj = e.scenery_buffer();
     assert_eq!(
         two_obj.len(),

@@ -99,7 +99,7 @@ pub trait EngineTestExt {
 impl EngineTestExt for Engine {
     /// The hand-authored MOCK demo track — a Rust-only helper (plain impl ⇒ off the JS surface, DCE'd
     /// from the shipped `.wasm`). The deployed page builds from a polyline via `new(config)`; only
-    /// `cargo test` and local demos want the MOCK. Keeps the MOCK's 8 m/s velocity.
+    /// `cargo test` and local demos want the MOCK.
     fn demo() -> Engine {
         Self::demo_with_fields(Vec::new()).expect("the empty-field MOCK demo always builds")
     }
@@ -114,7 +114,7 @@ impl EngineTestExt for Engine {
         let field_spans = resolve_and_validate_fields(fields, track_length)
             .map_err(|e| JsError::new(e.code()))?;
         Ok(Engine::from_core(
-            Core::new(samples, 8.0),
+            Core::new(samples),
             field_spans,
             None,
         ))
@@ -133,7 +133,7 @@ impl EngineTestExt for Engine {
         validate_field_atlas_cells(&field_spans, Some(atlas))
             .map_err(|e| JsError::new(e.code()))?;
         Ok(Engine::from_core(
-            Core::new(samples, 8.0),
+            Core::new(samples),
             field_spans,
             Some(atlas),
         ))
@@ -154,7 +154,7 @@ impl EngineTestExt for Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        Ok(Engine::from_core(Core::new(samples, 8.0), Vec::new(), None))
+        Ok(Engine::from_core(Core::new(samples), Vec::new(), None))
     }
 
     /// The MOCK demo track WITH scenery objects (`demo()` is the no-scenery case) — validates the config
@@ -163,7 +163,7 @@ impl EngineTestExt for Engine {
     /// straight at seg 0, the crest). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_scenery(scenery: SceneryConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
+        let mut engine = Engine::from_core(Core::new(samples), Vec::new(), None);
         let layer = SceneryLayer::new(&engine.core, scenery).map_err(|e| JsError::new(e.code()))?;
         engine.install_layers(Some(layer), None);
         Ok(engine)
@@ -198,7 +198,7 @@ impl EngineTestExt for Engine {
     /// `tests/`, off the JS surface.
     fn demo_with_text(text: TextConfig) -> Result<Engine, JsError> {
         let samples = integrate_track(&MOCK_SEGMENTS, SEGMENT_LENGTH);
-        let mut engine = Engine::from_core(Core::new(samples, 8.0), Vec::new(), None);
+        let mut engine = Engine::from_core(Core::new(samples), Vec::new(), None);
         let layer = TextLayer::new(&engine.core, text).map_err(|e| JsError::new(e.code()))?;
         engine.install_layers(None, Some(layer));
         Ok(engine)

@@ -338,22 +338,24 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
         eb.scenery_buffer()
     };
 
-    // drive to d = −60 (the arm threshold): demo velocity 8 ⇒ update(5) ⇒ position 40, time 5.
-    e.update(5.0);
+    // drive to d = −60 (the arm threshold): the playhead stands at 40, and the first playing tick
+    // arms it, at its own clock.
+    e.core.position = 40.0;
+    e.update(5.0); // time → 5; d = −60 ⇒ arms at τ = 5.0
     assert_eq!(
         e.scenery.as_ref().unwrap().triggers[0].shape_t,
         Some(5.0),
         "arms exactly when d reaches at"
     );
     // one more second: position 48, time 6 ⇒ raw = (6−5)/2 = 0.5 ⇒ t = 5.
+    e.core.position = 48.0;
     e.update(1.0);
     assert_eq!(
         e.scenery_buffer(),
         control_at(5.0, 48.0),
         "t sweeps on the clock after arming"
     );
-    // a STANDSTILL keeps sweeping (wall-clock): velocity 0, +2 s ⇒ raw = 1.5 ⇒ one-shot holds t1 = 10.
-    e.set_velocity(0.0);
+    // the playhead holds (update has no integrator): +2 s ⇒ raw = 1.5 ⇒ one-shot holds t1 = 10.
     e.update(2.0);
     assert_eq!(
         e.scenery_buffer(),
@@ -379,7 +381,7 @@ fn time_t_arms_advances_while_stopped_and_reconciles_on_seek() {
         Some(8.0),
         "crossing in via seek re-arms at now"
     );
-    e.update(1.0); // velocity 0: position stays 48, time 9 ⇒ raw = 0.5 ⇒ t = 5 again
+    e.update(1.0); // the playhead holds: position stays 48, time 9 ⇒ raw = 0.5 ⇒ t = 5 again
     assert_eq!(
         e.scenery_buffer(),
         control_at(5.0, 48.0),
@@ -720,8 +722,8 @@ fn looped_time_wrap_saturates_to_t1_instead_of_nan() {
         ..Default::default()
     });
     let mut e = Engine::demo_with_scenery(scenery_with(vec![shaped])).unwrap();
-    e.update(6.0); // position 48 (velocity 8), d = −52 ≥ −60 ⇒ armed at τ = 6
-    e.set_velocity(0.0);
+    e.core.position = 48.0;
+    e.update(6.0); // d = −52 ≥ −60 ⇒ armed at τ = 6
     e.update(4.0e8); // time ≈ 4e8 s ⇒ raw = (time − τ)/1e-30 overflows to +∞
     let mut control = base_object(100.0);
     control.elevation_m = 10.0; // t saturates to t1

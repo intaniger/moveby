@@ -1,5 +1,5 @@
 //! `struct Core` and its whole `impl`: the state that every layer reads — the route's sample table, the
-//! playhead (`position`, `time`), the transport (velocity, pause) and the viewport aspect — and the camera
+//! playhead (`position`, `time`), the camera's ride offsets and the viewport aspect — and the camera
 //! queries that follow from them. `Engine` (engine.rs) holds one `Core` and one struct per layer. A layer
 //! reads the core and never another layer (lib-core-and-layers).
 
@@ -16,21 +16,16 @@ pub struct Core {
     /// `pub`: not a JS type here; Rust-public so `tests/` can drive position.
     pub position: f32,
     /// Wall-clock accumulator (seconds) — the `time`-driver animation clock (scenery-object-animation.v1.3
-    /// §6.12 / Design §7a). `update(dt)` adds `dt` AFTER the `paused` guard (pause freezes it), INDEPENDENT
-    /// of `velocity` (a standstill-but-playing vehicle still advances it — what lets a time spring finish at
-    /// a stop). `seek` does NOT touch it. `pub`: the JS getter is `Engine::time()`;
+    /// §6.12 / Design §7a). `update(dt)` adds `dt` to it; `seek` does NOT touch it. Position has NO
+    /// integrator (lib-route-camera removed it): the playhead moves only by `seek`, so the clock and the
+    /// playhead are two independent axes. `pub`: the JS getter is `Engine::time()`;
     /// Rust-public so `tests/` can drive + assert it (the `position` twin).
     pub time: f32,
-    /// Forward speed in meters per second.
-    velocity: f32,
     /// Viewport aspect ratio (canvasW / canvasH), threaded into every `Camera` via `camera_at` so the
     /// projection's ndc_x is aspect-corrected — no horizontal stretch on a non-square canvas. Set per
     /// frame by the binding (`set_aspect`); default 1.0 (square / the byte-identical baseline). Private:
     /// JS writes it via `set_aspect`, never reads it.
     aspect: f32,
-    /// Transport pause flag — when true, `update` holds position (the preview freezes; `seek` still works).
-    /// Private: JS toggles it via `set_paused`, never reads it directly.
-    paused: bool,
     /// The camera's ride offsets (decisions 25–27, lib-route-camera): `camera_x` metres along the
     /// road's right vector N(s) (＋ right, − left), `camera_y` metres above the route's surface. The
     /// defaults `(0.0, CAMERA_HEIGHT)` are the centreline camera — the byte-identical baseline. Set
@@ -44,14 +39,12 @@ pub struct Core {
 }
 
 impl Core {
-    /// A core at the start of its route: position 0, time 0, playing, square aspect, the centreline camera.
-    pub(crate) fn new(samples: Vec<TrackPoint>, velocity: f32) -> Core {
+    /// A core at the start of its route: position 0, time 0, square aspect, the centreline camera.
+    pub(crate) fn new(samples: Vec<TrackPoint>) -> Core {
         Core {
             position: 0.0,
-            velocity,
             time: 0.0, // the time-driver clock — advanced by `advance`, never by construction or `seek`
             aspect: 1.0, // no aspect correction until the binding reports the live canvasW/canvasH
-            paused: false,
             camera_x: 0.0,           // on the centreline — today's camera
             camera_y: CAMERA_HEIGHT, // at eye height above the surface — today's camera
             samples,
@@ -82,34 +75,16 @@ impl Core {
         }
     }
 
-    pub(crate) fn set_paused(&mut self, paused: bool) {
-        self.paused = paused;
-    }
-
-    pub(crate) fn is_paused(&self) -> bool {
-        self.paused
-    }
-
-    /// The body of `Engine::set_velocity`, whose doc states the contract.
-    pub(crate) fn set_velocity(&mut self, mps: f32) {
-        self.velocity = mps.max(0.0);
-    }
-
-    pub(crate) fn velocity(&self) -> f32 {
-        self.velocity
-    }
-
-    /// One tick of the playhead: the position by the velocity, the clock by `dt`. The pause check is the
-    /// caller's (`Engine::update`), because a paused tick also arms no time animation. A `dt` that is
-    /// negative or not finite does nothing: the emits index the sample table from `position` and read
-    /// `time`, and a NaN in either garbles every later frame (the `set_aspect` fail-soft — a page bug,
-    /// not an attack, and the hold is recoverable by any later valid tick).
+    /// One tick of the clock: `time += dt`. Position has NO integrator (lib-route-camera removed it):
+    /// the playhead moves only by `seek`. A `dt` that is negative or not finite does nothing: the
+    /// emits index the sample table from `position` and read `time`, and a NaN in either garbles every
+    /// later frame (the `set_aspect` fail-soft — a page bug, not an attack, and the hold is
+    /// recoverable by any later valid tick).
     pub(crate) fn advance(&mut self, dt: f32) {
         if !dt.is_finite() || dt < 0.0 {
-            return; // hold the playhead and the clock
+            return; // hold the clock
         }
-        self.position += self.velocity * dt;
-        self.time += dt; // wall-clock — speed-INDEPENDENT, so a standstill (velocity 0) still advances it
+        self.time += dt; // wall-clock
     }
 
     /// Move the playhead to `meters`, clamped to `[0, track_length]`. The clock does not move. A NaN
