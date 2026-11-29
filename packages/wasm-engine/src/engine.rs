@@ -136,6 +136,16 @@ impl Engine {
         self.core.set_aspect(aspect);
     }
 
+    /// Set the camera's ride offsets — `x` metres along the road's right vector, `y` metres above the
+    /// route's surface (decisions 25–27, lib-route-camera). The camera's heading stays the road's
+    /// tangent; only the eye's seat moves. The library calls this each frame with the scene's camera
+    /// block; a host that never calls it gets the centreline camera. Fail-soft on a non-finite value
+    /// (either one): keep the prior offsets — a NaN here would put a NaN in the eye and garble every
+    /// later frame (the `set_aspect` contract).
+    pub fn set_camera_offset(&mut self, x: f32, y: f32) {
+        self.core.set_camera_offset(x, y);
+    }
+
     /// The `#[wasm_bindgen(constructor)]` — `new wasm.Engine(config)` from JS. Decodes the JS config
     /// object at the boundary via the hand-rolled `decode.rs` (js-sys, no serde — Core Principle 1), then
     /// delegates to the dep-free Rust core `from_parts`. Fail-loud + atomic: a missing required field or a

@@ -5,7 +5,7 @@
 //! (Decision 4). The riskiest geometry is verified here, not in GL (Core Principle 1).
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::CAMERA_DEPTH;
+use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT};
 use wasm_engine::test_ext::world_from_road;
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
@@ -212,7 +212,7 @@ fn placed_object_matches_road_object() {
             if road_quads.len() != 4 * STRIDE || placed_quads.len() != 4 * STRIDE {
                 continue;
             }
-            let cam = Camera::at(&road.sample(position));
+            let cam = Camera::at(&road.sample(position), 0.0, CAMERA_HEIGHT);
             let gap = max_ndc_gap(&road_quads, &placed_quads, &cam);
             assert!(
                 gap < 1e-4,
@@ -256,7 +256,7 @@ fn placed_pivot_keeps_the_road_card_in_place() {
     let placed_quads = placed.scenery_buffer();
     assert_eq!(road_quads.len(), 4 * STRIDE, "the road card is admitted");
     assert_eq!(placed_quads.len(), 4 * STRIDE, "so is the converted card");
-    let cam = Camera::at(&road.sample(45.0));
+    let cam = Camera::at(&road.sample(45.0), 0.0, CAMERA_HEIGHT);
     let gap = max_ndc_gap(&road_quads, &placed_quads, &cam);
     assert!(
         gap < 1e-4,
@@ -461,7 +461,7 @@ fn placed_and_road_objects_sort_together() {
     // camera's forward — so a quad's FIRST corner has the card foot's own camera depth. The placed
     // card was placed 5 m closer (cz ≈ 15) than the road card (cz ≈ 20), and the buffer must read
     // far → near: road card = corners 0–3, placed card = corners 4–7.
-    let cam = Camera::at(&engine.sample(20.0));
+    let cam = Camera::at(&engine.sample(20.0), 0.0, CAMERA_HEIGHT);
     let road_cz = cam.depth(corner(&quads, 0));
     let placed_cz = cam.depth(corner(&quads, 4));
     assert!(

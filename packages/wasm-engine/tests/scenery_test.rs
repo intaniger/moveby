@@ -228,7 +228,7 @@ fn billboard_is_culled_when_behind_the_player() {
 /// computed here directly against `Camera`/`TrackPoint`, not through the code under test.
 fn static_object_cz(object_s: f32, lateral: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(object_s);
     let base = Vec3 {
         x: lp.center.x + lp.right_x() * lateral,
@@ -514,7 +514,7 @@ fn a_card_just_beyond_near_plane_still_renders() {
 /// here ⇒ right_w = N(object_s) exactly).
 fn static_object_min_corner_cz(object_s: f32, lateral: f32, scale: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(object_s);
     let half_w = 6.0 * scale * 0.5;
     let foot = Vec3 {
@@ -916,7 +916,7 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
     engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -1252,7 +1252,7 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
     engine.core.position = 249.0;
 
     // Independent divergence precondition (the un-rotated cz-sort test's): the s=380 base is FARTHER.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     assert!(
         cz(380.0) > cz(408.0),
@@ -2416,7 +2416,7 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
     engine.core.position = 249.0;
 
     // Document the divergence INDEPENDENTLY: cz = (base − eye)·forward, the buffer's own depth metric.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_lo_s, cz_hi_s) = (cz(380.0), cz(408.0));
     assert!(

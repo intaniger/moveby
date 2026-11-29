@@ -5,7 +5,8 @@
 
 use crate::camera::Camera;
 use crate::base::consts::{
-    CAMERA_DEPTH, NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SKY_PARALLAX_STRENGTH, VIEW_DISTANCE,
+    CAMERA_DEPTH, CAMERA_HEIGHT, NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SKY_PARALLAX_STRENGTH,
+    VIEW_DISTANCE,
 };
 use crate::route::sample::sample_between;
 use crate::route::track::TrackPoint;
@@ -30,13 +31,20 @@ pub struct Core {
     /// Transport pause flag — when true, `update` holds position (the preview freezes; `seek` still works).
     /// Private: JS toggles it via `set_paused`, never reads it directly.
     paused: bool,
+    /// The camera's ride offsets (decisions 25–27, lib-route-camera): `camera_x` metres along the
+    /// road's right vector N(s) (＋ right, − left), `camera_y` metres above the route's surface. The
+    /// defaults `(0.0, CAMERA_HEIGHT)` are the centreline camera — the byte-identical baseline. Set
+    /// per frame by the binding (`set_camera_offset`); `camera_at` builds the eye from them. Private:
+    /// JS writes via `set_camera_offset`, never reads them.
+    camera_x: f32,
+    camera_y: f32,
     /// Precomputed sample table — one TrackPoint every SEGMENT_LENGTH m.
     /// `pub`: not a JS type; Rust-public so `tests/` can read the table.
     pub samples: Vec<TrackPoint>,
 }
 
 impl Core {
-    /// A core at the start of its route: position 0, time 0, playing, square aspect.
+    /// A core at the start of its route: position 0, time 0, playing, square aspect, the centreline camera.
     pub(crate) fn new(samples: Vec<TrackPoint>, velocity: f32) -> Core {
         Core {
             position: 0.0,
@@ -44,6 +52,8 @@ impl Core {
             time: 0.0, // the time-driver clock — advanced by `advance`, never by construction or `seek`
             aspect: 1.0, // no aspect correction until the binding reports the live canvasW/canvasH
             paused: false,
+            camera_x: 0.0,           // on the centreline — today's camera
+            camera_y: CAMERA_HEIGHT, // at eye height above the surface — today's camera
             samples,
         }
     }
@@ -62,6 +72,14 @@ impl Core {
 
     pub(crate) fn aspect(&self) -> f32 {
         self.aspect
+    }
+
+    /// The body of `Engine::set_camera_offset`, whose doc states the contract.
+    pub(crate) fn set_camera_offset(&mut self, x: f32, y: f32) {
+        if x.is_finite() && y.is_finite() {
+            self.camera_x = x;
+            self.camera_y = y;
+        }
     }
 
     pub(crate) fn set_paused(&mut self, paused: bool) {
@@ -127,12 +145,13 @@ impl Core {
         sample_between(&self.samples[lo], &self.samples[hi], s)
     }
 
-    /// Build the per-frame camera at a track point, carrying the engine's current viewport `aspect` — the
-    /// ONE place the aspect enters the projection, so every pass (road, field, scenery, text, the horizon
-    /// probe) is aspect-corrected identically. Bare `Camera::at` stays aspect=1.0 (the test baseline);
-    /// the live value arrives via `set_aspect`.
+    /// Build the per-frame camera at a track point, carrying the engine's viewport `aspect` AND the
+    /// camera's ride offsets (`camera_x` along the right vector, `camera_y` above the surface) — the
+    /// ONE place both enter the projection, so every pass (road, field, scenery, text, the horizon
+    /// probe) sees the identical camera. Bare `Camera::at(p, 0.0, CAMERA_HEIGHT)` stays aspect=1.0
+    /// (the test baseline); the live values arrive via `set_aspect` and `set_camera_offset`.
     pub(crate) fn camera_at(&self, point: &TrackPoint) -> Camera {
-        Camera::at(point).with_aspect(self.aspect)
+        Camera::at(point, self.camera_x, self.camera_y).with_aspect(self.aspect)
     }
 
     /// The visible arc-length window `[w_lo, w_hi]` and the bracketing sample indices `[start, end)`

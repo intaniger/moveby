@@ -89,7 +89,7 @@ fn camera_rides_the_road_elevation() {
         SEGMENT_LENGTH,
     );
     let crest = samples.last().unwrap(); // road_y = 0.08·50 = 4.0
-    let cam = Camera::at(crest);
+    let cam = Camera::at(crest, 0.0, CAMERA_HEIGHT);
 
     assert!(
         (cam.pos.y - (crest.center.y + CAMERA_HEIGHT)).abs() < 1e-6,

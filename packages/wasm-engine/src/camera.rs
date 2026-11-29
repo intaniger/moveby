@@ -1,4 +1,4 @@
-use crate::base::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, CULL_MIN_CZ};
+use crate::base::consts::{CAMERA_DEPTH, CULL_MIN_CZ};
 use crate::route::track::TrackPoint;
 use crate::base::vec::Vec3;
 
@@ -42,14 +42,24 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// Build the camera for the current frame. Two PoC constraints (see .claude/tasks/curved-road.md):
-    /// it sits on the road centreline (lateral = 0) and looks exactly along the tangent (no lookahead).
-    pub fn at(point: &TrackPoint) -> Camera {
+    /// Build the camera for the current frame from the sample it rides. The camera is a road-relative
+    /// vehicle again (Foundations §4): its state is `(s, x, y)` — the caller picks the sample `s`, this
+    /// fn offsets the eye `x` metres along the road's right vector N(s) and lifts it `y` metres above
+    /// the surface, and aims it along the tangent T(s) (decisions 25–27: the heading is the ROAD's,
+    /// never dynamic per state). `x = 0, y = CAMERA_HEIGHT` is the historic centreline camera, bit for
+    /// bit — which is why `x = 0.0` skips the side term: adding `N·0.0` could flip a zero's sign
+    /// (feedback_prefer_the_form_that_touches_the_value_least).
+    pub fn at(point: &TrackPoint, x: f32, y: f32) -> Camera {
+        let (mut eye_x, mut eye_z) = (point.center.x, point.center.z);
+        if x != 0.0 {
+            eye_x += point.right_x() * x;
+            eye_z += point.right_z() * x;
+        }
         Camera {
             pos: Vec3 {
-                x: point.center.x,
-                y: point.center.y + CAMERA_HEIGHT, // ride the road: elevation + eye height
-                z: point.center.z,
+                x: eye_x,
+                y: point.center.y + y, // ride the road: surface elevation + the height offset
+                z: eye_z,
             },
             // Tangent (sin θ, cos θ) lifted into XYZ — forward stays in the XZ plane.
             // forward.y = 0 is LOAD-BEARING: cz = ray·forward then annihilates y, so depth is
@@ -63,9 +73,9 @@ impl Camera {
         }
     }
 
-    /// Set the viewport aspect (canvasW / canvasH) for this camera — `Camera::at(p).with_aspect(a)`.
-    /// Keeps `at`'s signature unchanged (so direct `Camera::at` callers — incl. `tests/` — stay at the
-    /// 1.0 baseline) while letting the engine thread the live aspect in at the construction sites.
+    /// Set the viewport aspect (canvasW / canvasH) for this camera —
+    /// `Camera::at(p, 0.0, CAMERA_HEIGHT).with_aspect(a)`. Lets the engine thread the live aspect in
+    /// at the construction sites while a bare `tests/` call keeps the 1.0 baseline (no correction).
     pub fn with_aspect(mut self, aspect: f32) -> Self {
         self.aspect = aspect;
         self

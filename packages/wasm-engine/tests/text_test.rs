@@ -3,7 +3,7 @@
 //! The road-anchored emit + the cz-sort back-to-front order ride on these and are pinned below.
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE};
+use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
     Driver, Engine, EngineTestExt, FontConfig, GlyphRecord, KEYFRAMES_MAX, Keyframe, PlacedLabel,
@@ -361,7 +361,7 @@ fn road_label_emit_pins_glyph_corners_to_camera_project() {
 
     // PIN [ndc_x, ndc_y, scale] to an INDEPENDENT Camera::project of the KNOWN world corners — proves the
     // road frame (base + N(s)·dx + up·dy) and the projection are correct.
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let corner = |x: f32, y: f32| Vec3 { x, y, z: 30.0 };
     let emitted = |i: usize| {
         (
@@ -523,7 +523,7 @@ fn road_label_is_culled_when_behind_the_player() {
 /// text and scenery share the same `TrackPoint` sample table, so the same MOCK-track bend applies.)
 fn static_label_cz(label_s: f32, lateral: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(label_s);
     let base = Vec3 {
         x: lp.center.x + lp.right_x() * lateral,
@@ -821,7 +821,7 @@ fn a_label_just_beyond_near_plane_still_renders() {
 /// (forward.y = 0 ⇒ the `dy`/U term never contributes to cz, matching `emit_label`'s own math).
 fn static_label_min_corner_cz(label_s: f32, height_m: f32, player_position: f32) -> f32 {
     let engine = Engine::demo();
-    let cam = Camera::at(&engine.sample(player_position));
+    let cam = Camera::at(&engine.sample(player_position), 0.0, CAMERA_HEIGHT);
     let lp = engine.sample(label_s);
     let base = Vec3 {
         x: lp.center.x,
@@ -916,7 +916,7 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
     engine.core.position = 249.0; // the bend where s=380 is FARTHER than s=408
 
     // Divergence precondition, INDEPENDENTLY: cz = (base − eye)·forward (lateral 0 ⇒ base = center).
-    let cam = Camera::at(&engine.sample(engine.core.position));
+    let cam = Camera::at(&engine.sample(engine.core.position), 0.0, CAMERA_HEIGHT);
     let cz = |s: f32| engine.sample(s).center.sub(cam.pos).dot(cam.forward);
     let (cz_380, cz_408) = (cz(380.0), cz(408.0));
     assert!(
