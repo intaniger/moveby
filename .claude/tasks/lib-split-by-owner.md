@@ -366,6 +366,15 @@ fields, so a route-owned copy closes a contract ↔ route cycle (PRINCIPLES.md �
 move-only: `write_route` stays in the frame (`config_wire.rs`) beside `encode`; the ROUTE read side
 stays in `route/wire.rs`. No signature changed.
 
+**Review (2026-11-29, T8 by Tiger's order; track T waived).** The whole codebase on this branch was
+reviewed and 11 findings were fixed on top of this build — 6 fail-loud defects (a NaN playhead, ±∞
+through four validators, an unbounded polyline varint, an unbounded atlas grid, an unguarded Uint16
+index cap, unenforced power-of-two images) and 5 craft items. The record:
+`.claude/reviews/whole-codebase-063e3a5-claude-20261129.md`. The move proof's "only moved" claim holds
+to `063e3a5`; the review's fixes are that file's diff, not this RFC's. Gates after: 339/339 both
+flavors, goldens unblessed, clippy 0, bun 37, wasm 56, `.wasm`/`.js` byte-identical, `.d.ts` +3 doc
+lines.
+
 ## Deferred comprehension questions (debt D)
 
 The executive order of 2026-11-28 defers the comprehension gate over every phase. Each question here is
