@@ -81,7 +81,7 @@ hold a code that nothing raises.
 | Real pixels and real shader compiles | A GLSL fault on one GPU driver shows only there | A one-off headless Chrome run on 2026-11-28: the old renderer and `createScene` gave 0 different bytes over 22 frames on each track, and a changed atlas did show. Not a gate |
 | The TS strides and section tags against Rust | The fake engine has its own copies | Nothing ([6. Coupling](06-coupling.md)) |
 | WebAssembly memory growth between a fill and its upload | A real engine can move its memory. The fake cannot | Nothing. The order is a comment |
-| Hostile track files, broadly | The codec tests use chosen bad files | A one-off run of 640,000 mutated files through the decoder found no panic. Not a gate. It did not trigger the two debug-build panics on [13](13-known-gaps.md) |
+| Hostile track files, broadly | The codec tests use chosen bad files | A one-off run of 640,000 mutated files through the decoder, for the first version of this page (`878ceca`), found no panic. It was not repeated at `1dc9e10`. Not a gate. It missed two debug-build panics that are now fixed ([13](13-known-gaps.md)) |
 | Other platforms' float math | The goldens are macOS arm64 only | Nothing |
 
 ## How to run every gate
