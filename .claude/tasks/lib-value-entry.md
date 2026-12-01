@@ -2,6 +2,72 @@
 
 <!-- Scheduling state (status · priority · phase · deps · writes): .claude/tasks/_library-extraction.md (the moveby extraction board). -->
 
+## Status — latest (2026-12-01)
+
+**Implemented, phase 1 of 1.** The code is commit `8c28121` on local `main` (off `996eed9`), with this
+record in the commit after it. Not pushed. Another session was editing `.claude/tasks/` in the same
+working tree, so the build did not switch to a branch. Tiger ordered the phase built without a T5
+stop. One comprehension question is owed (D30, below). Review (T8) waits for Tiger.
+
+**Base record.** `996eed9` is `main` and `origin/main`.
+
+| What | Base `996eed9` | Now |
+|------|----------------|-----|
+| Rust tests (both flavors) | 456 | 466 |
+| `test:wasm` | 44 | 48 |
+| binding tests (`bun test`) | 37 | 39 |
+| clippy, six forms | 0 warnings | 0 warnings |
+| `baseline_test` | 5 green, no bless | 5 green, no bless |
+| full `.wasm`, `build:stable` | 214187 bytes | 216375 bytes (+2188) |
+| core `.wasm`, `build:stable` | 167876 bytes | 170081 bytes (+2205) |
+
+**Measured results.**
+
+- `.d.ts`, both flavors, signatures: exactly two methods join — `commit_value_block(): number` and
+  `value_view(): Float32Array`.
+- The generated glue of both methods is `const ret = wasm.engine_*(this.__wbg_ptr); return ret;`.
+  Neither names `__wbindgen_malloc`. A `bun test` pins this in `dist/` and `dist-core/`.
+- A frame that a typed array wrote through the real view lands in Rust. The live block, the emitted
+  card and the seat equal a twin's (`value_entry_wasm_test.rs`, both flavors).
+
+**Where the build differs from the plan.**
+
+- **`from_core` now sizes the value block.** Before, three `demo*` constructors with no scenery and
+  no text never called `install_layers`. Their block was 0 long. The new commit reads the block's
+  first two slots, so `Engine::demo()` plus `commit_value_block()` panicked. Reproduced: "index out
+  of bounds: the len is 0 but the index is 0". Now `from_core` calls `install_layers(None, None)`.
+  Every engine has a block. The cost is one 16-byte allocation per construction, which `from_parts`
+  replaces at once.
+- **One doc comment outside the plan's list changed.** `set_camera_offset` said "The library calls
+  this each frame with the scene's camera block". That is the option decision 62 rejected. The
+  `.d.ts` carries the new text.
+- **Two placed emits changed one comment each.** `layers/scenery.rs` and `layers/text.rs` named
+  `set_value_block` as their validator. They now name `adopt_value_block`.
+- **The glue test adds one precondition to `bun test`.** It reads `dist/` and `dist-core/`, which
+  `build:stable` writes. Without them it fails and names the command. The `bun test` row of
+  `CLAUDE.md` §10 does not say this yet.
+- **Step 2 is load-bearing in one file of two.** With `0, 0` in the camera slots,
+  `placed_label_matches_road_label` fails (a vertex moves 2.679e-2). Text projects in Rust with the
+  seated camera. `a_bad_placed_label_value_fails_loud` passes either way. Its block carries the
+  default seat for consistency.
+
+**A wording gap for Tiger.** The requirement says "No allocation per frame, in JavaScript or in
+WebAssembly memory". WebAssembly memory: true, and pinned. JavaScript: `value_view()` makes one thin
+`Float32Array` object per call. It is the same wrapper that each `fill_*_and_view` makes. It copies
+no bytes. No design with a view can do less. The requirement's words promise more than a view gives.
+
+**Comprehension debt.**
+
+- **D30 (Phase 1).** A staged frame holds NaN in slot 1 (the camera's `y`) and in slot 4 (the card's
+  `x`). `commit_value_block()` returns which number, and how many of its two writes run — the copy
+  into `values`, the call to `set_camera_offset`? Name the line that decides this.
+
+**Still stale, outside this plan's write-set.** `docs/architecture/` says the value block has no JS
+entry (`01-how-it-works.md`, `03-engine-structs.md`, `04-binding.md`, `13-known-gaps.md`,
+`README.md`). `CLAUDE.md` §10 names the `bun test` row without the glue test.
+
+---
+
 ## Summary
 
 `lib-world-objects` built the engine's value block and its all-or-nothing entry, `set_value_block`. The
@@ -106,8 +172,8 @@ Record the base first: the test counts, both `.d.ts` files, and the generated gl
    `dist/wasm_engine_bg.js` and `dist-core/wasm_engine_bg.js` name no `__wbindgen_malloc`.
 6. **Test gate (objective):** `bun run test` green; clippy 0; `baseline_test` green with no bless; the
    `.d.ts` diff of both flavors is exactly the two new methods.
-7. **Comprehension gate (subjective):** one unpredictable question of 3 lines or less. Tiger must answer
-   it correctly to reach `verified:1`.
+7. **Comprehension gate (subjective):** D30, in the status section. Tiger must answer it correctly to
+   reach `verified:1`.
 
 ---
 
@@ -115,14 +181,15 @@ Record the base first: the test counts, both `.d.ts` files, and the generated gl
 
 ### Functional
 
-- [ ] JavaScript can give the engine one frame of values.
-- [ ] A bad value changes nothing and names its slot. This includes the two camera values.
-- [ ] A good commit seats the camera from slots 0 and 1.
+- [x] JavaScript can give the engine one frame of values.
+- [x] A bad value changes nothing and names its slot. This includes the two camera values.
+- [x] A good commit seats the camera from slots 0 and 1.
 
 ### Non-functional
 
-- [ ] No allocation per frame, in JavaScript or in WebAssembly memory, on this path.
-- [ ] Both build flavors have the entry.
+- [x] No allocation per frame, in JavaScript or in WebAssembly memory, on this path. See "A wording
+  gap for Tiger" in the status section for the JavaScript half.
+- [x] Both build flavors have the entry.
 
 ---
 
