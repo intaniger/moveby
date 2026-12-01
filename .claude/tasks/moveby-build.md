@@ -9,10 +9,44 @@
 
 ## Status — latest (2026-12-02)
 
-`in-progress:2`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
+`in-progress:3`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
 on its test gate alone. Its comprehension question goes into the debt `D` (below, "Comprehension
 questions"). Open Questions: *None*. Q50–Q56 are decisions 82–89, and Tiger confirmed the seven
 readings the same day.
+
+**Phase 2 is verified (2026-12-02).** `moveby build` builds the `guide` scene from the scene, the road
+and `atlas.json`. The same inputs give the same three files on both roads. The built `scene.wasm` is
+the committed `guide` module byte for byte. `loadTrack` loads the built track with it, and 50 frames
+give the language's own values. The TEXT section equals the one of `SCENE_TRACK`, and so does the
+SCENERY section. Gate: 786 Rust (262 × 3), 71 wasm, 149 bun (144 + 5), `tsc` green in both packages,
+clippy 0 in three flavors. Measured under bun 1.3.10: the first compile 39 ms, the next 12 ms. The
+dependency is ride `d694e20` (= `origin/main`). The guide was read at `89a7840`, and no compiler
+source changed between the two.
+
+Phase 2 differs from the letter of this plan in these places. Tiger can reverse each one at review.
+
+- The compiler is an input of the core: `build(inputs, compiler)`. `src/language.ts` holds the real
+  one, and only the command and the tests import it. So the core loads no compiler.
+- The command needs the types of Node's API. `@types/node` is a devDependency of this package, and its
+  `tsconfig.json` names it. No package had them before.
+- `packages/engine-binding/package.json` exports `./errors`. The build reads the message of an engine
+  code from its one home (`CORE_ERRORS`), and it does not import the GL passes.
+- The two sentences that turn a validator fault into a path and a message moved from `road.ts` to
+  `src/schema.ts`. The reader of the atlas shares them. The 21 tests of the road reader still pass.
+- An engine refusal at the encode step is a diagnostic with the engine's own code, `WIRE_GLYPH_METRIC`,
+  on the font file. The list of codes in Requirement 5 did not have it. It is the one refusal that a
+  build can reach: an atlas side of the font that is not a power of two, or a glyph past 256 pixels.
+- A named file that cannot be read exits `2`. The font file that `atlas.json` names is different: when
+  it cannot be read, the line is `FONT_SCHEMA` and the exit is `1`. The author did not name that file.
+- The command prints one line per build on stdout: the time, then the sizes, or the count of the
+  diagnostics. The diagnostics go to stderr, one line each. The plan gives this line for `--watch`
+  only (Decision 7). One build prints it too.
+- The test file has five tests, not four. The fifth pins that the built `scene.wasm` is the committed
+  module.
+- `bun` links a package's `bin` for the packages that depend on it. Nothing depends on this one, so
+  `bun run moveby` finds nothing at the root. In this repository the command runs by its path:
+  `bun packages/moveby-build/src/cli.ts build …`. The `bin` field is for the published package
+  (`lib-package`).
 
 **Phase 1 is verified (2026-12-02).** `encode_track_bytes` writes the whole track. Beside the numbers
 of the road, it takes the sprite grid and the font. A road with neither gives the bytes it gave: the
@@ -413,6 +447,9 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 
 - **D41, Phase 1.** `encode_track` gets `sprite_grid = [8, 8, 1024]` and a whole font: which function
   refuses it, with which member — and is `encode` reached?
+- **D42, Phase 2.** The `guide` scene is built with no `atlas.json`, and the command prints
+  `main.moveby:9 ATLAS_MISSING`: which function found the image `tree_1`, and from which two numbers of
+  the plan did it compute the using word that the image binds?
 
 ---
 
@@ -423,7 +460,7 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 - [ ] `moveby build scene.moveby road.json [atlas.json]` writes the three outputs. With the scene or the
       road left out, it exits `2` (decision 28). With an asset, a sign or a field tile and no `atlas.json`,
       it exits `1` and names the first one (decision 55).
-- [ ] `track.bin` holds no placed rows (decision 66). `loadTrack` accepts it with the built `scene.wasm`.
+- [x] `track.bin` holds no placed rows (decision 66). `loadTrack` accepts it with the built `scene.wasm`.
 - [x] A road with no sprite grid and no font encodes to the same bytes as before Phase 1.
 - [ ] No output is written when an input has an error.
 - [ ] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
@@ -432,9 +469,9 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 
 ### Non-functional
 
-- [ ] Same inputs, same compiler commit, same bytes.
-- [ ] A build of the `guide` scene takes less than 1 s on Tiger's machine, after the first start-up of
-      the compiler.
+- [x] Same inputs, same compiler commit, same bytes.
+- [x] A build of the `guide` scene takes less than 1 s on Tiger's machine, after the first start-up of
+      the compiler. Measured on 2026-12-02: the first compile 39 ms, the next 12 ms.
 - [x] `encode_track_bytes` is absent from `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`.
 
 ---

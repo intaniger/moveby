@@ -3,12 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "moveby": "./src/cli.ts"
+  },
   "exports": {
     "./road": "./src/road.ts",
-    "./encode": "./src/encode.ts"
+    "./encode": "./src/encode.ts",
+    "./atlas": "./src/atlas.ts",
+    "./build": "./src/build.ts"
   },
   "dependencies": {
+    "@repo/engine-binding": "workspace:*",
     "@repo/wasm-engine": "workspace:*",
-    "ajv": "^8.17.1"
+    "ajv": "^8.17.1",
+    "moveby-lang": "git+ssh://git@github.com/intaniger/moveby-lang.git#d694e20a85ba1b75096a8b1d7c4d88d37bde5de8"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
   }
 }

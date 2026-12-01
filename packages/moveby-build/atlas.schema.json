@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "moveby atlas",
+  "description": "The atlas of a moveby page and the font of its signs. This schema holds the rules of shape. The reader (packages/moveby-build/src/atlas.ts) reads it at build. Each key is optional: a page with no image, no field and no sign needs none of them. The command says which key a scene or a road needs (`ATLAS_MISSING`).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "sprites": {
+      "$ref": "#/$defs/grid",
+      "description": "The grid of the sprite atlas. An image of the scene takes its look from a cell of it: the page gives the cell with `asset()`."
+    },
+    "fields": {
+      "$ref": "#/$defs/grid",
+      "description": "The grid of the atlas of the field tiles. road.json names a tile of it by its cell."
+    },
+    "font": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The BMFont file of the scene's signs, in its JSON text form. The path is relative to the folder of this file."
+    }
+  },
+  "$defs": {
+    "grid": {
+      "description": "One atlas image: `cols` by `rows` cells, all of one size, in an image of `pxWidth` by `pxHeight` pixels. The track file holds the four numbers as 32-bit counts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cols", "rows", "pxWidth", "pxHeight"],
+      "properties": {
+        "cols": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "pxWidth": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "pxHeight": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+      }
+    }
+  }
+}

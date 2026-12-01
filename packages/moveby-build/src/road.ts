@@ -3,8 +3,9 @@
 /// Two steps. First a validator reads `road.schema.json` (decision 80). The schema is the one home of
 /// the rules of shape, and a fault there has the code `ROAD_SCHEMA`. Then the checks below give a code
 /// each to the rules a schema cannot say: rules between keys, and rules that need the route's length.
-import Ajv2020, { type ErrorObject } from "ajv/dist/2020";
+import Ajv2020 from "ajv/dist/2020";
 import schema from "../road.schema.json" with { type: "json" };
+import { shapeFault } from "./schema";
 
 /// The codes of the reader. The schema gives `ROAD_SCHEMA`. Each other code is one rule.
 export type RoadErrorCode =
@@ -44,40 +45,9 @@ const validateShape = new Ajv2020({ strict: true }).compile(schema);
 
 /// The validator's first fault, as `ROAD_SCHEMA`.
 function checkShape(json: unknown): void {
-  if (validateShape(json)) {
-    return;
-  }
-  const fault = validateShape.errors?.[0];
-  if (fault === undefined) {
-    throw new RoadError("ROAD_SCHEMA", "/", "does not match road.schema.json");
-  }
-  throw new RoadError("ROAD_SCHEMA", faultPath(fault), describe(fault));
-}
-
-/// Where the fault is. A missing key is reported at the key, not at the object that lacks it.
-function faultPath(fault: ErrorObject): string {
-  const base = fault.instancePath;
-  if (fault.keyword === "required") {
-    return `${base}/${String((fault.params as Record<string, unknown>).missingProperty)}`;
-  }
-  return base || "/";
-}
-
-/// What is wrong, in the validator's words. The validator names the rule. For four keywords the value
-/// at fault says more, so it is put in.
-function describe(fault: ErrorObject): string {
-  const params = fault.params as Record<string, unknown>;
-  switch (fault.keyword) {
-    case "additionalProperties":
-      return `has the unknown key "${String(params.additionalProperty)}"`;
-    case "required":
-      return `is missing "${String(params.missingProperty)}"`;
-    case "enum":
-      return `is not one of ${(params.allowedValues as string[]).join(", ")}`;
-    case "const":
-      return `is not ${JSON.stringify(params.allowedValue)}`;
-    default:
-      return fault.message ?? "does not match the schema";
+  const fault = shapeFault(validateShape, json, "does not match road.schema.json");
+  if (fault) {
+    throw new RoadError("ROAD_SCHEMA", fault.path, fault.message);
   }
 }
 

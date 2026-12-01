@@ -1,10 +1,12 @@
 {
   // The flags are those of packages/engine-binding/tsconfig.json: the ones that check the binding.
+  // This package's command also runs on the host (bun), so it reads the types of Node's API.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,

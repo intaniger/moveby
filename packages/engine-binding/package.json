@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./errors": "./src/errors.ts",
     "./scene": "./src/scene.ts",
     "./scene-module": "./src/scene-module.ts"
   },

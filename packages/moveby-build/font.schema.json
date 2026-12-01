@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "moveby font",
+  "description": "A BMFont file in its JSON text form, as the BMFont tool writes it. This schema holds the rules of shape of the fields the build reads. Every other key is free to be there: the build ignores it, `kernings` among them, because the engine has no kerning.",
+  "type": "object",
+  "required": ["common", "chars"],
+  "properties": {
+    "pages": {
+      "type": "array",
+      "maxItems": 1,
+      "items": { "type": "string" },
+      "description": "The image files of the font. The engine draws one atlas, so a font of more than one page is refused."
+    },
+    "common": {
+      "type": "object",
+      "required": ["scaleW", "scaleH", "lineHeight", "base"],
+      "properties": {
+        "pages": { "type": "integer", "const": 1 },
+        "scaleW": { "$ref": "#/$defs/side" },
+        "scaleH": { "$ref": "#/$defs/side" },
+        "lineHeight": { "type": "integer", "minimum": 1, "description": "The height of one line, in pixels." },
+        "base": { "type": "integer", "minimum": 0, "description": "The distance from the top of a line to the base line, in pixels." }
+      }
+    },
+    "chars": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/char" }
+    }
+  },
+  "$defs": {
+    "side": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "A side of the atlas, in pixels. The track file holds a glyph's place exactly only when both sides are powers of two. The engine refuses every other font (`WIRE_GLYPH_METRIC`)."
+    },
+    "char": {
+      "description": "One glyph: its codepoint, its rectangle in the atlas, and how the pen places it. Every number is in pixels.",
+      "type": "object",
+      "required": ["id", "x", "y", "width", "height", "xoffset", "yoffset", "xadvance"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 0, "maximum": 1114111 },
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "xoffset": { "type": "integer" },
+        "yoffset": { "type": "integer" },
+        "xadvance": { "type": "integer" }
+      }
+    }
+  }
+}
