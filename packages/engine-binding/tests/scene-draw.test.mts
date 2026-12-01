@@ -367,10 +367,14 @@ describe('allocation', () => {
 
     scene.draw(FIXTURES.guide!.frames![0]!.dynamic)
     spy.calls.length = 0
+    const sceneryDraws = () => spy.draws.filter(({ program }) => program.includes('scenery')).length
+    const sceneryBefore = sceneryDraws()
     const mallocs = mallocsDuring(() => {
       for (let i = 0; i < 1000; i++) scene.draw({ position: i * 0.08, time: i / 60 })
     })
     expect(mallocs).toBe(0)
+    // The run covers the scenery pass: the tree is in view for part of it, so its store went up too.
+    expect(sceneryDraws() - sceneryBefore).toBeGreaterThan(0)
     expect([...names()].filter((name) => ALLOCATING.includes(name))).toEqual([])
     // And the frames drew: the road went up in place and drew once per frame.
     expect(countOf(spy, 'bufferSubData')).toBeGreaterThanOrEqual(1000)
