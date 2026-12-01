@@ -280,7 +280,7 @@ impl EngineTestExt for Engine {
 }
 
 /// lib-world-objects, "The conversion that proves equality": convert one road-frame object into the
-/// 7-value placed record that draws the SAME card:
+/// 9-value placed record that draws the SAME card:
 ///
 /// ```text
 ///   px = (originX − 0.5) · 2 · (width·scale / 2)
@@ -288,6 +288,8 @@ impl EngineTestExt for Engine {
 ///   y  = C(s).y + elevationM
 ///   z  = C(s).z + N(s).z·lateral + px·N(s).z
 ///   yaw = θ(s) − rotationDeg        (degrees, CLOCKWISE world yaw — decision 34)
+///   … then pitch, roll, scale, and the object's own pivot `rotationOrigin` (a value of each frame:
+///   scene-wasm-handoff, decision 75)
 /// ```
 ///
 /// The `px·(N(s) − X̂)` term is the PIVOT: `emit_card` keeps each card's pivot point where it was at
@@ -299,7 +301,7 @@ pub fn world_from_road(
     object: &SceneryObject,
     world_size: [f32; 2],
     lp: &TrackPoint,
-) -> [f32; 7] {
+) -> [f32; 9] {
     let half_width = world_size[0] * object.scale * 0.5;
     let px = (object.rotation_origin[0] - 0.5) * 2.0 * half_width;
     let (normal_x, normal_z) = (lp.right_x(), lp.right_z());
@@ -311,5 +313,7 @@ pub fn world_from_road(
         object.pitch_deg,
         object.roll_deg,
         object.scale,
+        object.rotation_origin[0],
+        object.rotation_origin[1],
     ]
 }

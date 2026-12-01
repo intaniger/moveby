@@ -42,7 +42,8 @@ export const TEXT_ERRORS = {
   TEXT_ROAD_S: "A label is outside the track, or one of its positions is not a finite number.",
   TEXT_CODEPOINT: "A label has a character with no glyph in the font.",
   TEXT_ANIM: "A label has an animate or shape key. Animation moved to the scene module.",
-  SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
+  SCENE_VALUE:
+    "A value from the scene is out of range: not finite, a size below 0, or an alpha, a pivot part or a colour part outside 0 to 1.",
   TEXT_CAPACITY: "The track has more glyph quads than one draw can index.",
   TEXT_IMAGE_MISSING: "The text layer has no image to draw from.",
   TEXT_IMAGE_SIZE: "The text atlas image must be loaded, with power-of-two sides such as 256 × 256.",

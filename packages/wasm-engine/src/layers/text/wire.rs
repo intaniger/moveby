@@ -114,14 +114,14 @@ pub(crate) fn section_version(text: &TextConfig) -> u8 {
 }
 
 /// The placed part (lib-world-objects, Decision 2): the placed labels in track order (the block's
-/// record order, Decision 7) — text, then the colour (the `write_road_label` colour bytes' twin).
-/// Written ONLY by a version-2 section (`section_version`).
+/// record order, Decision 7) — three colour bytes, then the text. The engine no longer stores a
+/// placed label's colour: it is a value of each frame (scene-wasm-handoff, decision 75). The
+/// version-2 format keeps the bytes, so the writer fills them with white and the reader steps over
+/// them. Written ONLY by a version-2 section (`section_version`).
 pub(crate) fn write_text_placed(buf: &mut Vec<u8>, text: &TextConfig) {
     write_uvarint(buf, text.placed.len() as u32);
     for placed in &text.placed {
-        for &c in &placed.color {
-            buf.push((c.clamp(0.0, 1.0) * 255.0).round() as u8);
-        }
+        buf.extend_from_slice(&[255; 3]);
         write_str(buf, &placed.text);
     }
 }
@@ -229,13 +229,13 @@ pub(crate) fn read_text(reader: &mut Reader, version: u8) -> Result<TextConfig, 
         let placed_count = reader.uvarint()? as usize;
         let mut placed = Vec::new();
         for _ in 0..placed_count {
-            let color = [
-                f32::from(reader.u8()?) / 255.0,
-                f32::from(reader.u8()?) / 255.0,
-                f32::from(reader.u8()?) / 255.0,
-            ];
+            // Three colour bytes, read and dropped: no static row holds a colour now
+            // (`write_text_placed`). The reads still bound the section.
+            for _ in 0..3 {
+                reader.u8()?;
+            }
             let text = reader.string()?;
-            placed.push(PlacedLabel { color, text });
+            placed.push(PlacedLabel { text });
         }
         placed
     } else {

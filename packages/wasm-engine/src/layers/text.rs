@@ -30,11 +30,11 @@ struct LaidLabel {
 }
 
 /// A placed label after construction-time layout (lib-world-objects, Decision 2): the laid-out
-/// glyph row + its colour. The record's per-frame `height` scales the row (the road label's
-/// canonical-mpp convention — `new`), `alpha` tints the blend; position and yaw arrive per frame.
+/// glyph row. The record's per-frame `height` scales the row (the road label's canonical-mpp
+/// convention — `new`), `alpha` tints the blend, and `color_r, color_g, color_b` colour it
+/// (scene-wasm-handoff, decision 75); position and yaw arrive per frame too.
 struct PlacedCard {
     quads: Vec<GlyphQuad>,
-    color: [f32; 3],
 }
 
 /// The validated + laid-out text state. Road labels and placed cards are cz-sorted back-to-front
@@ -100,7 +100,6 @@ impl TextLayer {
             .iter()
             .map(|label| PlacedCard {
                 quads: layout(&label.text, &font.glyphs, font.base, 1.0 / font.line_height),
-                color: label.color,
             })
             .collect();
         // quad-index-buffer Phase 7: text emits 4 unique corners/glyph-quad via push_quad4!, not 6 —
@@ -123,32 +122,37 @@ impl TextLayer {
         self.ranges.clone()
     }
 
-    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7): 6 per
-    /// placed label (`x, y, z, yaw, height, alpha`).
+    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7; the
+    /// record grew to 9 in scene-wasm-handoff, decision 75): 9 per placed label
+    /// (`x, y, z, yaw, height, alpha, color_r, color_g, color_b`).
     pub(crate) fn value_len(&self) -> usize {
-        self.data.placed.len() * 6
+        self.data.placed.len() * 9
     }
 
     /// Validate this layer's slice of a would-be value block (lib-world-objects, Decision 8 —
-    /// decisions 36 + 60): every value finite; a placed `height` below 0 rejected; an `alpha`
-    /// outside 0..=1 rejected. A `height` of 0 is LEGAL (it hides the sign). Returns the first bad
-    /// value's index in the BLOCK (`base` + the offset into this slice). Pure — the entry validates
-    /// BEFORE it copies (all-or-nothing).
+    /// decisions 36 + 60, and 75): every value finite; a placed `height` below 0 rejected; an
+    /// `alpha` outside 0..=1 rejected; a colour part outside 0..=1 rejected (the T4 colour bound,
+    /// moved to the frame, never clamped). A `height` of 0 is LEGAL (it hides the sign). Returns the
+    /// first bad value's index in the BLOCK (`base` + the offset into this slice). Pure — the entry
+    /// validates BEFORE it copies (all-or-nothing).
     pub(crate) fn check_values(&self, values: &[f32], base: usize) -> Result<(), usize> {
         debug_assert_eq!(values.len(), self.value_len());
-        for (i, record) in values.chunks_exact(6).enumerate() {
-            let [x, y, z, yaw, height, alpha] = *record else {
-                unreachable!("a placed label record is exactly 6 f32 (Decision 7's stride)");
+        for (i, record) in values.chunks_exact(9).enumerate() {
+            let [x, y, z, yaw, height, alpha, color_r, color_g, color_b] = *record else {
+                unreachable!("a placed label record is exactly 9 f32 (Decision 7's stride)");
             };
             let _ = (x, y, z, yaw);
             if !record[..4].iter().all(|v| v.is_finite()) {
-                return Err(base + i * 6);
+                return Err(base + i * 9);
             }
             if !height.is_finite() || height < 0.0 {
-                return Err(base + i * 6 + 4);
+                return Err(base + i * 9 + 4);
             }
-            if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
-                return Err(base + i * 6 + 5);
+            // `alpha` and the three colour parts: each finite and in 0..=1.
+            for (j, share) in [alpha, color_r, color_g, color_b].into_iter().enumerate() {
+                if !share.is_finite() || !(0.0..=1.0).contains(&share) {
+                    return Err(base + i * 9 + 5 + j);
+                }
             }
         }
         Ok(())
@@ -178,13 +182,14 @@ impl TextLayer {
         let mut order = self.road_order(core, &cam);
 
         // ── The placed part ── (lib-world-objects, Decision 2). `check_values` has bounded every
-        // value already (finite; `height` ≥ 0 — a 0 hides the sign; `alpha` in 0..=1), so the pass
-        // reads them as found; the value entry (`adopt_value_block`) validated all-or-nothing
-        // before any of them landed.
+        // value already (finite; `height` ≥ 0 — a 0 hides the sign; `alpha` and the colour parts in
+        // 0..=1), so the pass reads them as found; the value entry (`adopt_value_block`) validated
+        // all-or-nothing before any of them landed.
         for (index, card) in text.placed.iter().enumerate() {
-            let record = &values[index * 6..index * 6 + 6];
-            let [x, y, z, yaw_deg, height, alpha] = *record else {
-                unreachable!("a placed label record is exactly 6 f32 (Decision 7's stride)");
+            let record_at = index * 9;
+            let record = &values[record_at..record_at + 9];
+            let [x, y, z, yaw_deg, height, alpha, color_r, color_g, color_b] = *record else {
+                unreachable!("a placed label record is exactly 9 f32 (Decision 7's stride)");
             };
             if height == 0.0 {
                 continue; // decision 36: a height of 0 is legal and hides the sign
@@ -212,6 +217,9 @@ impl TextLayer {
                 right,
                 height_scale: height,
                 alpha,
+                // A value of THIS frame (scene-wasm-handoff, decision 75): a colour that follows
+                // an input animates.
+                color: [color_r, color_g, color_b],
             });
         }
 
@@ -286,8 +294,8 @@ impl TextLayer {
 }
 
 /// One label's per-frame sort-order entry (`TextLayer::emit`'s `order`, lib-world-objects Phase 3).
-/// Road-frame labels carry the laid-out label + its base/right/height; placed labels carry
-/// the laid-out card + the record's base/right/height/alpha. Both kinds emit through the ONE
+/// Road-frame labels carry the laid-out label + its base/right/height; placed labels carry the
+/// laid-out card + the record's base/right/height/alpha/colour. Both kinds emit through the ONE
 /// `emit_label` tail.
 enum TextOrderEntry<'a> {
     Road {
@@ -304,6 +312,7 @@ enum TextOrderEntry<'a> {
         right: Vec3,
         height_scale: f32,
         alpha: f32,
+        color: [f32; 3],
     },
 }
 
@@ -345,8 +354,9 @@ fn emit_label(
             right,
             height_scale,
             alpha,
+            color,
             ..
-        } => (&card.quads, card.color, base, right, *height_scale, *alpha),
+        } => (&card.quads, *color, base, right, *height_scale, *alpha),
     };
     const U: Vec3 = Vec3 {
         x: 0.0,

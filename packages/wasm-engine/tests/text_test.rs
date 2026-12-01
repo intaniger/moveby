@@ -747,9 +747,10 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
 // ── lib-world-objects Phase 3: the placed-label path ─────────────────────────────────────────────
 
 /// Decision 2 + the conversion twin: a placed label written from the road label's converted record
-/// (`x = C(s)+N(s)·lateral`, `y = C(s).y+elev`, `yaw = θ(s)`, `height = heightM`, `alpha = 1`) draws
-/// the SAME glyph buffer as the road-frame label — text projects in Rust, so the two buffers compare
-/// directly (the ONE `emit_label` tail, the label's own right vector from the record's yaw).
+/// (`x = C(s)+N(s)·lateral`, `y = C(s).y+elev`, `yaw = θ(s)`, `height = heightM`, `alpha = 1`, and
+/// the label's colour) draws the SAME glyph buffer as the road-frame label — text projects in Rust,
+/// so the two buffers compare directly (the ONE `emit_label` tail, the label's own right vector from
+/// the record's yaw). The record is 9 values: the colour rides it (scene-wasm-handoff, decision 75).
 #[test]
 fn placed_label_matches_road_label() {
     let font = mock_font();
@@ -768,6 +769,7 @@ fn placed_label_matches_road_label() {
     })
     .expect("the road text engine builds");
     let lp = road.sample(40.0);
+    // `x, y, z, yaw, height, alpha, color_r, color_g, color_b`.
     let record = [
         lp.center.x + lp.right_x() * 2.0,
         lp.center.y + 0.5,
@@ -775,16 +777,20 @@ fn placed_label_matches_road_label() {
         lp.heading.to_degrees(),
         height_m,
         1.0,
+        color[0],
+        color[1],
+        color[2],
     ];
     let mut placed = Engine::demo_with_text(TextConfig {
         font,
         labels: vec![],
-        placed: vec![PlacedLabel { color, text }],
+        placed: vec![PlacedLabel { text }],
     })
     .expect("the placed text engine builds");
     placed
         .set_value_block(&[
             0.0, CAMERA_HEIGHT, record[0], record[1], record[2], record[3], record[4], record[5],
+            record[6], record[7], record[8],
         ])
         .expect("the converted record passes the value check");
 
@@ -824,15 +830,15 @@ fn a_bad_placed_label_value_fails_loud() {
         font,
         labels: vec![],
         placed: vec![PlacedLabel {
-            color: [0.2, 0.4, 0.6],
             text: "Ag!".to_string(),
         }],
     })
     .expect("the placed text engine builds");
     let len = engine.value_block_len();
-    assert_eq!(len, 2 + 6, "2 camera slots + 1 placed label × 6");
+    assert_eq!(len, 2 + 9, "2 camera slots + 1 placed label × 9");
     // The camera slots carry the default seat: the block seats the camera from them (decision 62).
-    let good = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0];
+    // Then the record: `x, y, z, yaw, height, alpha, color_r, color_g, color_b`.
+    let good = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0, 0.2, 0.4, 0.6];
     engine.set_value_block(&good).expect("the good block passes");
     engine.seek(0.0);
     assert_eq!(engine.text_buffer().len(), 12 * T_STRIDE, "\"Ag!\" lays out 3 glyph quads");
@@ -852,7 +858,6 @@ fn a_bad_placed_label_value_fails_loud() {
         font: mock_font(),
         labels: vec![],
         placed: vec![PlacedLabel {
-            color: [0.2, 0.4, 0.6],
             text: "Ag!".to_string(),
         }],
     })
@@ -866,4 +871,74 @@ fn a_bad_placed_label_value_fails_loud() {
     hidden[6] = 0.0;
     engine.set_value_block(&hidden).expect("height 0 is legal");
     assert!(engine.text_buffer().is_empty(), "height 0 hides the sign");
+}
+
+/// Decision 75: the colour's bound moved from construction to the frame. A colour part outside
+/// 0..=1 is `SCENE_VALUE` at its own slot — never clamped — and the rejected block writes nothing.
+#[test]
+fn a_colour_part_out_of_range_fails_loud_at_its_slot() {
+    let mut engine = Engine::demo_with_text(TextConfig {
+        font: mock_font(),
+        labels: vec![],
+        placed: vec![PlacedLabel {
+            text: "Ag!".to_string(),
+        }],
+    })
+    .expect("the placed text engine builds");
+    let good = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0, 0.2, 0.4, 0.6];
+    engine.set_value_block(&good).expect("the good block passes");
+    engine.seek(0.0);
+    let frame = engine.text_buffer();
+
+    // The block index of `color_r`, `color_g` and `color_b`: 2 camera + the record's 7th, 8th, 9th.
+    for (k, value) in [(8, -0.5), (9, 1.5), (10, f32::NAN)] {
+        let mut bad = good;
+        bad[k] = value;
+        assert_eq!(engine.set_value_block(&bad), Err(k), "slot {k} holds {value}");
+    }
+    // The edges 0 and 1 are legal colour parts.
+    let black = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0, 0.0, 0.0, 0.0];
+    let white = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0, 1.0, 1.0, 1.0];
+    assert_eq!(engine.set_value_block(&black), Ok(()));
+    assert_eq!(engine.set_value_block(&white), Ok(()));
+    assert_eq!(engine.set_value_block(&good), Ok(()));
+    engine.seek(0.0);
+    assert_eq!(engine.text_buffer(), frame, "no bad block reached the draw");
+}
+
+/// Decision 75: the colour is a value of EACH FRAME, and it reaches the label's ranges tuple. A
+/// colour of `1, 0, 0` puts `1, 0, 0` in the `r, g, b` of that tuple (the `u_color` the pass sets).
+#[test]
+fn a_colour_in_the_block_reaches_the_ranges_tuple() {
+    let mut engine = Engine::demo_with_text(TextConfig {
+        font: mock_font(),
+        labels: vec![],
+        placed: vec![PlacedLabel {
+            text: "Ag!".to_string(),
+        }],
+    })
+    .expect("the placed text engine builds");
+    for (color, expected) in [
+        ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        ([0.0, 1.0, 0.0], [0.0, 1.0, 0.0]),
+        ([0.2, 0.4, 0.6], [0.2, 0.4, 0.6]),
+    ] {
+        engine
+            .set_value_block(&[
+                0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0, color[0], color[1], color[2],
+            ])
+            .expect("the block passes the value check");
+        engine.seek(0.0);
+        // The ranges are the CACHED by-product of a `fill_text_*` — the pure `text_buffer` seam
+        // discards them, so read them after the native refill.
+        engine.fill_text_buffer();
+        let ranges = engine.text_draw_ranges();
+        assert_eq!(ranges.len(), 6, "one emitted label ⇒ one 6-tuple range");
+        assert_eq!(
+            &ranges[2..5],
+            &expected,
+            "the tuple's r, g, b are this frame's color_r, color_g, color_b"
+        );
+        assert_eq!(ranges[5], 1.0, "the tuple's alpha is the record's");
+    }
 }

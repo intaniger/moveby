@@ -62,19 +62,15 @@ pub struct SceneryAsset {
     pub cell_span: [u32; 2],
 }
 
-/// One PLACED object's static row (lib-world-objects, Decision 1): which asset it binds to, and
-/// the pivot its rotation turns about. Everything else — `x, y, z, yaw, pitch, roll, scale` —
-/// arrives PER FRAME in the value block (7 `f32` per record, Decision 7), so there is no `s`, no
-/// lateral, no animation: the scene owns the values, the engine only culls, sorts and draws.
+/// One PLACED object's static row (lib-world-objects, Decision 1): which asset it binds to.
+/// Everything else arrives PER FRAME in the value block — `x, y, z, yaw, pitch, roll, scale`, and
+/// the pivot `origin_x, origin_y` (9 `f32` per record; scene-wasm-handoff, decision 75) — so there is
+/// no `s`, no lateral, no animation: the scene owns the values, the engine only culls, sorts and draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlacedObject {
     /// index into `SceneryConfig::assets` — the join key (the `SceneryObject::sprite` → `Sprite`
     /// twin; O13: the asset must be declared).
     pub asset: u16,
-    /// the pivot the 3-axis rotation turns about, in the card's own plane — the
-    /// `SceneryObject::rotation_origin` twin, same CSS convention and the same O11 bound
-    /// (finite, `[0,1]×[0,1]`; the pivot must lie ON the card).
-    pub rotation_origin: [f32; 2],
 }
 
 /// The `scenery` construction-config member (engine-scenery-objects.v1 §4): the one grid atlas, the
@@ -113,8 +109,8 @@ pub enum SceneryError {
             // [0,1]×[0,1] keeps that translation ≤ card-size (the residual a yawed card already lives with).
     Asset,  // O12 (lib-world-objects): a SceneryAsset — its cell out of the grid, or its block not
             // fitting (the O2/O7 twins, on the asset's own table).
-    Placed, // O13 (lib-world-objects): a PlacedObject — its asset not declared (the join key, the
-            // O3 twin), or its rotation origin off the card (the O11 twin, finite + [0,1]×[0,1]).
+    Placed, // O13 (lib-world-objects): a PlacedObject — its asset not declared (the join key, the O3
+            // twin). Its pivot is a value of each frame, bounded by `check_values` (decision 75).
 }
 
 impl SceneryError {
@@ -232,19 +228,11 @@ pub fn validate_scenery(
             return Err(SceneryError::Asset);
         }
     }
-    // O13 (lib-world-objects) — each PLACED entry: its asset declared (the join key, the O3 twin),
-    // and its pivot on the card (the O11 twin — finite, [0,1]×[0,1]; the bound is load-bearing the
-    // same way: an off-foot pivot translates the card off its cz sort/cull anchor).
+    // O13 (lib-world-objects) — each PLACED entry: its asset declared (the join key, the O3 twin).
+    // The pivot left this row for the value block (scene-wasm-handoff, decision 75): the frame's
+    // `check_values` bounds it as it bounds `alpha`, and a bad value rejects that frame.
     for placed in &scenery.placed {
         if placed.asset as usize >= scenery.assets.len() {
-            return Err(SceneryError::Placed);
-        }
-        let [origin_x, origin_y] = placed.rotation_origin;
-        if !origin_x.is_finite()
-            || !origin_y.is_finite()
-            || !(0.0..=1.0).contains(&origin_x)
-            || !(0.0..=1.0).contains(&origin_y)
-        {
             return Err(SceneryError::Placed);
         }
     }

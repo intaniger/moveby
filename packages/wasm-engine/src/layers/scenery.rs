@@ -130,14 +130,15 @@ impl SceneryLayer {
         let mut order = self.road_order(core, &cam);
 
         // ── The placed part ── (lib-world-objects, Decision 5). `check_values` has bounded every
-        // value already (finite; sizes and `scale` ≥ 0 — a 0 hides the card), so the pass reads them
-        // as found; the value entry (`adopt_value_block`) validated all-or-nothing before any of
-        // them landed.
+        // value already (finite; sizes and `scale` ≥ 0 — a 0 hides the card; the pivot in 0..=1),
+        // so the pass reads them as found; the value entry (`adopt_value_block`) validated
+        // all-or-nothing before any of them landed.
         let assets = scenery.assets.len();
         for (index, placed) in scenery.placed.iter().enumerate() {
-            let record = &values[assets * 2 + index * 7..assets * 2 + index * 7 + 7];
-            let [x, y, z, yaw_deg, pitch_deg, roll_deg, scale] = *record else {
-                unreachable!("a placed record is exactly 7 f32 (Decision 7's stride)");
+            let record_at = assets * 2 + index * 9;
+            let record = &values[record_at..record_at + 9];
+            let [x, y, z, yaw_deg, pitch_deg, roll_deg, scale, origin_x, origin_y] = *record else {
+                unreachable!("a placed record is exactly 9 f32 (Decision 7's stride)");
             };
             if scale == 0.0 {
                 continue; // O5's live-value gate: 0 = "hidden right now" (decision 36: legal)
@@ -171,7 +172,9 @@ impl SceneryLayer {
                     roll_deg,
                     half_width: width * scale * 0.5,
                     height: height * scale,
-                    origin: placed.rotation_origin,
+                    // The pivot is a value of THIS frame (scene-wasm-handoff, decision 75): a pivot
+                    // that follows an input animates.
+                    origin: [origin_x, origin_y],
                     uv,
                 },
                 foot,
@@ -288,17 +291,20 @@ impl SceneryLayer {
         );
     }
 
-    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7): 2 per
-    /// asset (`width`, `height`), then 7 per placed object (`x, y, z, yaw, pitch, roll, scale`).
+    /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7; the
+    /// record grew to 9 in scene-wasm-handoff, decision 75): 2 per asset (`width`, `height`), then
+    /// 9 per placed object (`x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`).
     pub(crate) fn value_len(&self) -> usize {
-        self.config.assets.len() * 2 + self.config.placed.len() * 7
+        self.config.assets.len() * 2 + self.config.placed.len() * 9
     }
 
     /// Validate this layer's slice of a would-be value block (lib-world-objects, Decision 8 —
-    /// decisions 36 + 60): every value finite; an asset size below 0 rejected; a placed `scale`
-    /// below 0 rejected. A size of 0 and a `scale` of 0 are LEGAL (they hide the card). Returns the
-    /// first bad value's index in the BLOCK (`base` + the offset into this slice), so the library can
-    /// map it to the function's name. Pure — the entry validates BEFORE it copies (all-or-nothing).
+    /// decisions 36 + 60, and 75): every value finite; an asset size below 0 rejected; a placed
+    /// `scale` below 0 rejected; a pivot part outside 0..=1 rejected (the O11 bound, moved to the
+    /// frame — the pivot must lie ON the card, and it is never clamped). A size of 0 and a `scale`
+    /// of 0 are LEGAL (they hide the card). Returns the first bad value's index in the BLOCK
+    /// (`base` plus the offset into this slice), so the library can name the leaf. Pure — the entry
+    /// validates BEFORE it copies (all-or-nothing).
     pub(crate) fn check_values(&self, values: &[f32], base: usize) -> Result<(), usize> {
         debug_assert_eq!(values.len(), self.value_len());
         let asset_values = self.config.assets.len() * 2;
@@ -307,15 +313,21 @@ impl SceneryLayer {
                 return Err(base + i);
             }
         }
-        for (object, record) in values[asset_values..].chunks_exact(7).enumerate() {
+        for (object, record) in values[asset_values..].chunks_exact(9).enumerate() {
+            let record_at = base + asset_values + object * 9;
             for (j, value) in record[..6].iter().enumerate() {
                 if !value.is_finite() {
-                    return Err(base + asset_values + object * 7 + j);
+                    return Err(record_at + j);
                 }
             }
             let scale = record[6];
             if !scale.is_finite() || scale < 0.0 {
-                return Err(base + asset_values + object * 7 + 6);
+                return Err(record_at + 6);
+            }
+            for (j, part) in record[7..].iter().enumerate() {
+                if !part.is_finite() || !(0.0..=1.0).contains(part) {
+                    return Err(record_at + 7 + j);
+                }
             }
         }
         Ok(())
@@ -433,7 +445,8 @@ pub(crate) fn emit_card(
     // (the `rotate` closure returns (1,0,0)/(0,1,0) with no rounding) ⇒ Δ = 0 ⇒ byte-identical for
     // ANY origin (the pivot moves only a ROTATED card); at the default [0.5,0], px = py = 0 ⇒ Δ = 0 ⇒
     // the v1.4 emit byte-for-byte. Adding Δ LAST keeps corner_v14 the untouched v1.4 sum.
-    let [origin_x, origin_y] = origin; // [0,1]×[0,1], validated (O11)
+    // [0,1]×[0,1] on the card: O11 for a road card, `check_values` for a placed one.
+    let [origin_x, origin_y] = origin;
     let px = (origin_x - 0.5) * 2.0 * half_w; // originX 0.5 = center ⇒ px 0; 0/1 = ∓half_w (card edges)
     let py = origin_y * height; // originY 0 = foot ⇒ py 0; 1 = top
     // Δ = px·(right_unrot − right_w) + py·(up_unrot − up_w). right_unrot = (rx, 0, rz) — the basis's

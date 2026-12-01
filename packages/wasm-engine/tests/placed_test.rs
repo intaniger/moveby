@@ -45,9 +45,9 @@ fn static_object(s: f32, lateral: f32, origin: [f32; 2]) -> (SceneryObject, Spri
     )
 }
 
-/// A placed-only engine over the MOCK track: one asset (cell 1), one placed card bound to it, the
-/// card's static row = `card`'s origin. The caller writes the block per frame.
-fn placed_engine(origin: [f32; 2]) -> Engine {
+/// A placed-only engine over the MOCK track: one asset (cell 1), one placed card bound to it. The
+/// caller writes the block per frame, the card's pivot included (scene-wasm-handoff, decision 75).
+fn placed_engine() -> Engine {
     Engine::demo_with_scenery(SceneryConfig {
         atlas: MOCK_ATLAS,
         sprites: vec![],
@@ -56,23 +56,20 @@ fn placed_engine(origin: [f32; 2]) -> Engine {
             cell: 1,
             cell_span: [1, 1],
         }],
-        placed: vec![PlacedObject {
-            asset: 0,
-            rotation_origin: origin,
-        }],
+        placed: vec![PlacedObject { asset: 0 }],
     })
     .expect("the placed MOCK engine builds")
 }
 
 /// The block for one asset + one placed card:
-/// `[camera 0, CAMERA_HEIGHT][width, height][x, y, z, yaw, pitch, roll, scale]` (Decision 7's order).
-/// The camera slots carry the DEFAULT seat: a block now seats the camera from its first two slots
-/// (lib-value-entry, decision 62), so `0, 0` here would drop the eye onto the road surface.
-fn one_card_block(size: [f32; 2], record: [f32; 7]) -> Vec<f32> {
-    vec![
-        0.0, CAMERA_HEIGHT, size[0], size[1], record[0], record[1], record[2], record[3], record[4],
-        record[5], record[6],
-    ]
+/// `[camera 0, CAMERA_HEIGHT][width, height][x, y, z, yaw, pitch, roll, scale, origin_x, origin_y]`
+/// (Decision 7's order; the record is 9 `f32`, decision 75). The camera slots carry the DEFAULT
+/// seat: a block now seats the camera from its first two slots (lib-value-entry, decision 62), so
+/// `0, 0` here would drop the eye onto the road surface.
+fn one_card_block(size: [f32; 2], record: [f32; 9]) -> Vec<f32> {
+    let mut block = vec![0.0, CAMERA_HEIGHT, size[0], size[1]];
+    block.extend_from_slice(&record);
+    block
 }
 
 /// The road-frame twin's engine: one road object + its sprite, nothing else.
@@ -187,10 +184,7 @@ fn placed_object_matches_road_object() {
                 cell: sprite.sprite,
                 cell_span: sprite.cell_span,
             }],
-            placed: vec![PlacedObject {
-                asset: 0,
-                rotation_origin: object.rotation_origin,
-            }],
+            placed: vec![PlacedObject { asset: 0 }],
         });
         let lp = road.sample(object.s);
         let record = world_from_road(object, sprite.world_size, &lp);
@@ -242,8 +236,10 @@ fn placed_pivot_keeps_the_road_card_in_place() {
     let (object, sprite) = static_object(60.0, 2.0, [1.0, 0.0]); // pivot at the card's right edge
     let mut road = road_engine(&object, &sprite);
     let lp = road.sample(object.s);
+    // The pivot reaches the engine through the BLOCK (decision 75): the record's last two values.
     let record = world_from_road(&object, sprite.world_size, &lp);
-    let mut placed = placed_engine([1.0, 0.0]);
+    assert_eq!(&record[7..], &[1.0, 0.0], "the record carries the object's pivot");
+    let mut placed = placed_engine();
     placed
         .set_value_block(&one_card_block(sprite.world_size, record))
         .expect("the corrected record passes the value check");
@@ -295,8 +291,10 @@ fn placed_pivot_keeps_the_road_card_in_place() {
 /// legitimately culled, Decision 5).
 #[test]
 fn placed_yaw_turns_the_card() {
-    let mut engine = placed_engine([0.5, 0.0]); // the default pivot ⇒ no Δ, the plain card
-    let record = [0.0, 0.0, 30.0, 90.0, 0.0, 0.0, 1.0]; // 30 m down +Z of the seek-0 camera
+    let mut engine = placed_engine();
+    // The record is `x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`; 30 m down +Z of the
+    // seek-0 camera, the default pivot.
+    let record = [0.0, 0.0, 30.0, 90.0, 0.0, 0.0, 1.0, 0.5, 0.0];
     engine
         .set_value_block(&one_card_block([6.0, 3.0], record))
         .expect("the record passes the value check");
@@ -325,8 +323,8 @@ fn placed_yaw_turns_the_card() {
     assert!(normal.x > 0.0, "the +90° card's normal faces +X");
 
     // The control: yaw 0 faces +Z (the card spans X, its plane ⟂ Z, normal down +Z).
-    let mut engine = placed_engine([0.5, 0.0]);
-    let record = [0.0, 0.0, 30.0, 0.0, 0.0, 0.0, 1.0];
+    let mut engine = placed_engine();
+    let record = [0.0, 0.0, 30.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0];
     engine
         .set_value_block(&one_card_block([6.0, 3.0], record))
         .expect("the record passes the value check");
@@ -350,9 +348,9 @@ fn placed_yaw_turns_the_card() {
 #[test]
 fn a_bad_value_fails_loud() {
     let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
-    let mut engine = placed_engine([0.5, 0.0]);
+    let mut engine = placed_engine();
     let len = engine.value_block_len();
-    assert_eq!(len, 2 + 2 + 7, "2 camera slots + 1 asset × 2 + 1 record × 7");
+    assert_eq!(len, 2 + 2 + 9, "2 camera slots + 1 asset × 2 + 1 record × 9");
 
     // A good block draws one card; this is the frame a rejected block must leave untouched.
     let lp = engine.sample(object.s);
@@ -380,17 +378,87 @@ fn a_bad_value_fails_loud() {
 
     // Every rejection above left the good frame untouched: the draw is still exactly the good card —
     // a fresh engine over the SAME good block emits the identical buffer.
-    let mut fresh = placed_engine([0.5, 0.0]);
+    let mut fresh = placed_engine();
     fresh.set_value_block(&good).expect("the good block passes");
     fresh.seek(45.0);
     assert_eq!(engine.scenery_buffer(), fresh.scenery_buffer());
+}
+
+/// Decision 75: the pivot's bound moved from construction to the frame. A pivot part outside 0..=1
+/// is `SCENE_VALUE` at its own slot — never clamped — and the rejected block writes nothing, like
+/// every other bad value.
+#[test]
+fn a_pivot_off_the_card_fails_loud_at_its_slot() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut engine = placed_engine();
+    let lp = engine.sample(object.s);
+    let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
+    assert_eq!(engine.set_value_block(&good), Ok(()));
+    engine.seek(45.0);
+    let frame = engine.scenery_buffer();
+
+    // The block index of `origin_x` and of `origin_y`: 2 camera + 2 asset + the record's 7th, 8th.
+    for (k, value) in [(11, 1.5), (11, -0.25), (12, f32::NAN), (12, 2.0)] {
+        let mut bad = good.clone();
+        bad[k] = value;
+        assert_eq!(engine.set_value_block(&bad), Err(k), "slot {k} holds {value}");
+    }
+    // The edges 0 and 1 are ON the card: both pass.
+    for (k, value) in [(11, 0.0), (11, 1.0), (12, 0.0), (12, 1.0)] {
+        let mut edge = good.clone();
+        edge[k] = value;
+        assert_eq!(engine.set_value_block(&edge), Ok(()), "slot {k} holds {value}");
+    }
+    engine.set_value_block(&good).expect("the good block passes again");
+    engine.seek(45.0);
+    assert_eq!(engine.scenery_buffer(), frame, "no bad block reached the draw");
+}
+
+/// Decision 75: the pivot is a value of EACH FRAME. One engine, one record, and `origin_x` 0 then
+/// 1: the ROTATED card turns about a different point each frame, so the two buffers differ — while
+/// the UNROTATED card does not move (the pivot moves only a rotated card, `emit_card`).
+#[test]
+fn a_pivot_in_the_block_moves_the_next_frame() {
+    let rotated = [12.0, 0.0, 60.0, 90.0, 0.0, 0.0, 1.0, 0.0, 0.0]; // yaw 90°, pivot at the left edge
+    let mut engine = placed_engine();
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], rotated))
+        .expect("the record passes the value check");
+    engine.seek(45.0);
+    let left_edge = engine.scenery_buffer();
+    assert_eq!(left_edge.len(), 4 * STRIDE, "the rotated card draws");
+
+    // The same record with the pivot at the RIGHT edge: only the block's slot 11 changes.
+    let mut right_edge = one_card_block([6.0, 3.0], rotated);
+    right_edge[11] = 1.0;
+    engine
+        .set_value_block(&right_edge)
+        .expect("the record passes the value check");
+    let moved = engine.scenery_buffer();
+    assert_eq!(moved.len(), 4 * STRIDE, "the card still draws");
+    assert_ne!(
+        left_edge, moved,
+        "a pivot of 0 and a pivot of 1 turn the rotated card about two different points"
+    );
+
+    // The control: at yaw 0 the pivot cannot move the card, so the two buffers are equal.
+    let upright = [12.0, 0.0, 60.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let upright_frame = |origin_x: f32| {
+        let mut engine = placed_engine();
+        let mut block = one_card_block([6.0, 3.0], upright);
+        block[11] = origin_x;
+        engine.set_value_block(&block).expect("the record passes the value check");
+        engine.seek(45.0);
+        engine.scenery_buffer()
+    };
+    assert_eq!(upright_frame(0.0), upright_frame(1.0));
 }
 
 /// Q30 (a): the player past the track's end — the road-frame part draws nothing (no `s` window) and
 /// the placed card ahead STILL draws from its values.
 #[test]
 fn placed_object_draws_past_the_track_end() {
-    let mut engine = placed_engine([0.5, 0.0]);
+    let mut engine = placed_engine();
     let end = engine.track_length();
     let lp_end = engine.sample(end);
     // A finish arch 30 m beyond the route's last sample, along its tangent.
@@ -402,6 +470,8 @@ fn placed_object_draws_past_the_track_end() {
         0.0,
         0.0,
         1.0,
+        0.5,
+        0.0,
     ];
     engine
         .set_value_block(&one_card_block([6.0, 3.0], record))
@@ -429,10 +499,7 @@ fn placed_and_road_objects_sort_together() {
             cell: 1,
             cell_span: [1, 1],
         }],
-        placed: vec![PlacedObject {
-            asset: 0,
-            rotation_origin: [0.5, 0.0],
-        }],
+        placed: vec![PlacedObject { asset: 0 }],
     })
     .expect("the mixed MOCK engine builds");
 
@@ -447,6 +514,8 @@ fn placed_and_road_objects_sort_together() {
         0.0,
         0.0,
         1.0,
+        0.5,
+        0.0,
     ];
     engine
         .set_value_block(&one_card_block(sprite.world_size, record))
@@ -488,8 +557,8 @@ fn stage(engine: &mut Engine, block: &[f32]) -> i32 {
 #[test]
 fn a_commit_equals_set_value_block() {
     let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
-    let mut committed = placed_engine([0.5, 0.0]);
-    let mut set = placed_engine([0.5, 0.0]);
+    let mut committed = placed_engine();
+    let mut set = placed_engine();
     let lp = set.sample(object.s);
     let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
 
@@ -511,7 +580,7 @@ fn a_commit_equals_set_value_block() {
 #[test]
 fn a_rejected_commit_changes_nothing() {
     let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
-    let mut engine = placed_engine([0.5, 0.0]);
+    let mut engine = placed_engine();
     let lp = engine.sample(object.s);
     let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
     assert_eq!(stage(&mut engine, &good), -1);
@@ -531,7 +600,7 @@ fn a_rejected_commit_changes_nothing() {
 #[test]
 fn a_bad_camera_slot_rejects_the_frame_and_keeps_the_seat() {
     let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
-    let mut engine = placed_engine([0.5, 0.0]);
+    let mut engine = placed_engine();
     let lp = engine.sample(object.s);
     let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
     assert_eq!(stage(&mut engine, &good), -1);
@@ -551,8 +620,8 @@ fn a_bad_camera_slot_rejects_the_frame_and_keeps_the_seat() {
 #[test]
 fn a_commit_seats_the_camera_from_the_block() {
     let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
-    let mut committed = placed_engine([0.5, 0.0]);
-    let mut twin = placed_engine([0.5, 0.0]);
+    let mut committed = placed_engine();
+    let mut twin = placed_engine();
     let lp = committed.sample(object.s);
     let mut block = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
     block[0] = 1.5;

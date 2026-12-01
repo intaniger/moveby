@@ -52,6 +52,11 @@ pub(crate) fn section_version(scenery: &SceneryConfig) -> u8 {
     }
 }
 
+/// The pivot the wire writes for a placed entry: the default, `[0.5, 0]`. The engine no longer
+/// stores a placed pivot — it is a value of each frame (scene-wasm-handoff, decision 75) — but the
+/// version-2 format keeps the two bytes, so the writer fills them and the reader steps over them.
+const PLACED_PIVOT_ON_WIRE: [f32; 2] = [0.5, 0.0];
+
 /// The placed part (lib-world-objects, Decision 1): the asset table (the looks), then the placed
 /// entries in track order (the block's record order, Decision 7). Written ONLY by a version-2
 /// section (`section_version`).
@@ -65,8 +70,8 @@ pub(crate) fn write_scenery_placed(buf: &mut Vec<u8>, scenery: &SceneryConfig) {
     write_uvarint(buf, scenery.placed.len() as u32);
     for placed in &scenery.placed {
         write_u16(buf, placed.asset);
-        qo(buf, placed.rotation_origin[0]);
-        qo(buf, placed.rotation_origin[1]);
+        qo(buf, PLACED_PIVOT_ON_WIRE[0]);
+        qo(buf, PLACED_PIVOT_ON_WIRE[1]);
     }
 }
 
@@ -170,11 +175,11 @@ pub(crate) fn read_scenery(
             let mut placed = Vec::new();
             for _ in 0..placed_count {
                 let asset = reader.u16()?;
-                let rotation_origin = [reader.qo()?, reader.qo()?];
-                placed.push(PlacedObject {
-                    asset,
-                    rotation_origin,
-                });
+                // Two pivot bytes, read and dropped: no static row holds a pivot now
+                // (`PLACED_PIVOT_ON_WIRE`). The reads still bound the section.
+                reader.qo()?;
+                reader.qo()?;
+                placed.push(PlacedObject { asset });
             }
             placed
         } else {

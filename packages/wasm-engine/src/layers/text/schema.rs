@@ -60,16 +60,15 @@ pub struct RoadLabel {
     pub text: String,
 }
 
-/// One PLACED label's static row (lib-world-objects, Decision 2): the sign's text and its colour.
-/// Everything positional — `x, y, z, yaw, height, alpha` — arrives PER FRAME in the value block
-/// (6 `f32` per record, Decision 7), and the glyph line runs along the card's OWN right vector
-/// (from the record's yaw), not N(s). No `s`, no lateral, no animation: the scene owns the values.
+/// One PLACED label's static row (lib-world-objects, Decision 2): the sign's text. Everything else
+/// arrives PER FRAME in the value block — `x, y, z, yaw, height, alpha`, and the colour
+/// `color_r, color_g, color_b` (9 `f32` per record; scene-wasm-handoff, decision 75) — and the glyph
+/// line runs along the card's OWN right vector (from the record's yaw), not N(s). No `s`, no lateral,
+/// no animation: the scene owns the values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedLabel {
     /// the sign's text — every codepoint must have a glyph in the font (the T6 twin).
     pub text: String,
-    /// the label's `u_color` tint — the T4 colour rule's twin (finite, [0,1]³).
-    pub color: [f32; 3],
 }
 
 /// The `text` construction-config member (engine-text.v1 §4): the font table + the label list. Validated
@@ -189,13 +188,11 @@ pub fn validate_text(mut text: TextConfig, track_length: f32) -> Result<TextConf
             return Err(TextError::Codepoint);
         }
     }
-    // lib-world-objects — each PLACED label (Decision 2): its colour in [0,1]³ (the T4 colour
-    // rule's twin) and its text fully covered by the font (the T6 twin). No `s` rules: a placed
-    // label has no `s`, and its position arrives per frame in the value block.
+    // lib-world-objects — each PLACED label (Decision 2): its text fully covered by the font (the T6
+    // twin). No `s` rules: a placed label has no `s`, and its position arrives per frame in the
+    // value block. Its colour rides the block too (scene-wasm-handoff, decision 75): the frame's
+    // `check_values` bounds it as it bounds `alpha`.
     for placed in &text.placed {
-        if color_bad(&placed.color) {
-            return Err(TextError::Label);
-        }
         if !all_codepoints_present(&placed.text, &text.font.glyphs) {
             return Err(TextError::Codepoint);
         }

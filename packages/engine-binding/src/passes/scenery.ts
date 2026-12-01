@@ -38,15 +38,15 @@ export const SCENERY_ERRORS = {
     "A sprite is bad: its cell is outside the grid or declared twice, its cell block does not fit, or its size is not a positive finite number.",
   SCENERY_ASSET:
     "A scenery asset is bad: its cell is outside the grid, or its cell block does not fit the grid.",
-  SCENERY_PLACED:
-    "A placed object is bad: it names an asset the track does not declare, or its rotation origin is off the card.",
+  SCENERY_PLACED: "A placed object names an asset the track does not declare.",
   SCENERY_OBJECT_SPRITE: "An object uses a sprite that the track does not declare.",
   SCENERY_OBJECT_S: "An object is outside the track, or one of its positions is not a finite number.",
   SCENERY_SCALE: "An object's scale must be a finite number, 0 or more. 0 hides the object.",
   SCENERY_ROTATION: "An object's rotation must be a finite number.",
   SCENERY_ORIGIN: "An object's rotation origin must be on the card: each part from 0 to 1.",
   SCENERY_ANIM: "An object has an animate, oscillate or shape key. Animation moved to the scene module.",
-  SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
+  SCENE_VALUE:
+    "A value from the scene is out of range: not finite, a size below 0, or an alpha, a pivot part or a colour part outside 0 to 1.",
   SCENERY_CAPACITY: "The track has more scenery quads than one draw can index.",
   SCENERY_IMAGE_MISSING: "The scenery layer has no image to draw from.",
 } as const;

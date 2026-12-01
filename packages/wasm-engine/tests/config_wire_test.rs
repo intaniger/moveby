@@ -1280,13 +1280,28 @@ fn scenery_section_v2_round_trips_the_assets_and_placed_entries() {
             sprites: vec![],
             objects: vec![],
             assets: vec![wasm_engine::SceneryAsset { cell: 1, cell_span: [2, 1] }],
-            placed: vec![PlacedObject { asset: 0, rotation_origin: [0.5, 1.0] }],
+            placed: vec![PlacedObject { asset: 0 }],
         }),
         text: None,
     };
     let bytes = encode_config(&cfg).expect("the v2 scenery config encodes");
     let back = decode_config(&bytes).expect("the v2 bytes decode");
     assert_eq!(back.scenery.as_ref(), cfg.scenery.as_ref());
+
+    // The format did not move (scene-wasm-handoff, decision 75). A placed entry is still
+    // `[asset: u16][pivot x: qo][pivot y: qo]`, and the writer fills the pivot with the default:
+    // qo(0.5) = 127 and qo(0) = 0. SCENERY is this blob's last section, so its placed part ends the
+    // blob: one entry, asset 0, the default pivot.
+    assert_eq!(&bytes[bytes.len() - 5..], &[0x01, 0x00, 0x00, 127, 0]);
+    // The reader steps the two pivot bytes over, whatever they hold: no static row has a pivot.
+    let mut other_pivot = bytes.clone();
+    let pivot_at = bytes.len() - 2;
+    other_pivot[pivot_at..].copy_from_slice(&[0, 254]);
+    assert_eq!(
+        decode_config(&other_pivot).expect("any pivot bytes decode").scenery,
+        back.scenery,
+        "the pivot bytes change no row"
+    );
 
     // A placed-free scenery config stays VERSION 1: the version byte sits right after the tag, and
     // the SCENERY section is the last section in this blob (no TEXT).
@@ -1337,7 +1352,6 @@ fn text_section_v2_round_trips_the_placed_labels() {
             },
             labels: vec![],
             placed: vec![PlacedLabel {
-                color: [0.2, 0.4, 0.6],
                 text: "HELLO".to_string(),
             }],
         }),
@@ -1345,6 +1359,23 @@ fn text_section_v2_round_trips_the_placed_labels() {
     let bytes = encode_config(&cfg).expect("the v2 text config encodes");
     let back = decode_config(&bytes).expect("the v2 bytes decode");
     assert_eq!(back.text.as_ref(), cfg.text.as_ref());
+
+    // The format did not move (scene-wasm-handoff, decision 75). A placed label is still
+    // `[colour: u8 × 3][text]`, and the writer fills the colour with white. TEXT is this blob's last
+    // section: one label, white, then "HELLO".
+    assert_eq!(
+        &bytes[bytes.len() - 10..],
+        &[0x01, 255, 255, 255, 0x05, b'H', b'E', b'L', b'L', b'O']
+    );
+    // The reader steps the three colour bytes over, whatever they hold: no static row has a colour.
+    let mut other_colour = bytes.clone();
+    let colour_at = bytes.len() - 9; // the ten-byte tail, less the five of "HELLO" and its length
+    other_colour[colour_at..colour_at + 3].copy_from_slice(&[0, 128, 255]);
+    assert_eq!(
+        decode_config(&other_colour).expect("any colour bytes decode").text,
+        back.text,
+        "the colour bytes change no row"
+    );
 }
 
 /// Walk a blob's section frames and return the LAST section's version byte — the sections ascend and

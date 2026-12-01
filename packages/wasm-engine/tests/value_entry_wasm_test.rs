@@ -36,10 +36,7 @@ fn placed_engine() -> Engine {
                 cell: 1,
                 cell_span: [1, 1],
             }],
-            placed: vec![PlacedObject {
-                asset: 0,
-                rotation_origin: [0.5, 0.0],
-            }],
+            placed: vec![PlacedObject { asset: 0 }],
         }),
         None,
     )
@@ -53,7 +50,7 @@ fn placed_engine() -> Engine {
 fn the_view_is_the_staging_block_and_the_commit_lands_it() {
     let mut engine = placed_engine();
     let len = engine.value_block_len();
-    assert_eq!(len, 2 + 2 + 7, "2 camera slots + 1 asset × 2 + 1 record × 7");
+    assert_eq!(len, 2 + 2 + 9, "2 camera slots + 1 asset × 2 + 1 record × 9");
 
     let view = engine.value_view();
     let offset = view.byte_offset(); // the allocation the first frame's view aliases
@@ -64,7 +61,8 @@ fn the_view_is_the_staging_block_and_the_commit_lands_it() {
     assert_eq!(engine.staging[2], 6.0, "a write through the view is a write to the block");
 
     // A frame, as a page's gather writes it: the seat (1.5, 3), a 6×3 card, the card's record
-    // 30 m ahead of the player along the road's tangent (inside the camera-depth window).
+    // 30 m ahead of the player along the road's tangent (inside the camera-depth window), with the
+    // default pivot at the record's end.
     let ahead = engine.sample(0.0);
     let record = [
         ahead.center.x + ahead.tangent_x() * 30.0,
@@ -74,8 +72,10 @@ fn the_view_is_the_staging_block_and_the_commit_lands_it() {
         0.0,
         0.0,
         1.0,
+        0.5,
+        0.0,
     ];
-    let frame = [1.5, 3.0, 6.0, 3.0, record[0], record[1], record[2], 0.0, 0.0, 0.0, 1.0];
+    let frame = [1.5, 3.0, 6.0, 3.0, record[0], record[1], record[2], 0.0, 0.0, 0.0, 1.0, 0.5, 0.0];
     for (i, value) in frame.iter().enumerate() {
         view.set_index(i as u32, *value);
     }

@@ -50,7 +50,7 @@ pub struct Engine {
     #[wasm_bindgen(skip)]
     pub text: Option<TextLayer>,
     /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
-    /// 2·A][placed object records 7·O][label records 6·L]`, in the track's order. Sized ONCE by
+    /// 2·A][placed object records 9·O][label records 9·L]`, in the track's order. Sized ONCE by
     /// `install_layers` from the declared layers (a copy never allocates), written all-or-nothing by
     /// its two entries — `set_value_block` (Rust-only, the tests) and `commit_value_block` (the JS
     /// entry, lib-value-entry), both through `adopt_value_block` — and read by each layer's emit
