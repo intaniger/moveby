@@ -801,7 +801,7 @@ surfaces it writes. The files are as of commit `878ceca`. A plan that moves a fi
 | `consts` | the engine constants | `base/consts.rs` |
 | `caller` | engine construction, the JS-object decoder, the JS entry | `engine.rs`, `decode.rs`, `test_ext.rs`, `engine-binding/src/scene.ts`, `engine-binding/src/client.ts`, `engine-binding/src/errors.ts` |
 | `texture` | image and atlas upload, sampler state | `engine-binding/src/utils.ts` (`uploadGridAtlas`), `engine-binding/src/passes/field.ts`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/passes/text.ts` |
-| `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `anim/` (`schema`, `spring`, `wire`), `base/expr.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
+| `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
 | `text` | the glyph model, its rules, its emit, and its pass | `layers/text.rs` + `layers/text/{schema,wire,layout}.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
 
 A path with no directory is in `packages/wasm-engine/src/`. A path that starts with `engine-binding/` is

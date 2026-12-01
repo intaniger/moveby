@@ -86,14 +86,12 @@ pub const NEAR_PLANE: f32 = 0.25;
 /// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs, `Camera::project`).
 /// The ROAD needs no such check: its own vertices are never built past VIEW_DISTANCE (M4,
 /// `visible_window` in core.rs), so cz is already bounded by construction. Scenery/text are instead
-/// pre-filtered on their
-/// `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend
-/// (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
+/// pre-filtered on their `s` — an arc-length proxy for camera distance that can diverge from the true
+/// cz on a bend (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
 /// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in layers/field/mesh.rs) sit at — named
 /// once here so a 4th re-spelling doesn't creep in; those three now reference it instead of re-deriving
 /// `NEAR_PLANE + VIEW_DISTANCE` inline.
 pub const CULL_MAX_CZ: f32 = NEAR_PLANE + VIEW_DISTANCE;
-
 
 // tan(75°) for FOV = 75°, precomputed (f32::sqrt is not const fn). Identity: tan(45°+30°) = 2 + √3.
 // To change FOV: set this to 1/tan(new_fov° · π/180).
