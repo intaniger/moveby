@@ -13,8 +13,8 @@
 use crate::base::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
 use crate::anim::schema::{
     Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation, SceneryAnimation,
-    SceneryOscillation, SceneryShape, ShapeBinding, ShapeParam, ShapeVar, TextAnimation,
-    TextShape, Waveform, DEFAULT_RESPONSE_DISTANCE, DEFAULT_RESPONSE_DURATION,
+    SceneryOscillation, SceneryShape, ShapeBinding, ShapeParam, ShapeVar, Waveform,
+    DEFAULT_RESPONSE_DISTANCE, DEFAULT_RESPONSE_DURATION,
 };
 use crate::base::atlas::AtlasGrid;
 use crate::base::expr;
@@ -196,6 +196,16 @@ fn opt_waveform(obj: &JsValue, key: &str) -> Result<Waveform, JsError> {
 }
 
 // ── object / array getters ──────────────────────────────────────────────────────────────────────────
+
+/// True when one of `keys` holds a value (not `undefined`, not `null`).
+fn any_present(obj: &JsValue, keys: &[&str]) -> Result<bool, JsError> {
+    for key in keys {
+        if !absent(&get(obj, key)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
 
 /// A required nested object (a sub-struct's JS object). Absent / non-object throws.
 fn req_object(obj: &JsValue, key: &str) -> Result<JsValue, JsError> {
@@ -618,52 +628,15 @@ impl FontConfig {
     }
 }
 
-impl TextAnimation {
-    /// Decode the per-property bundle: 4 optional nested `PropertyAnimation` slots (the `SceneryAnimation::decode`
-    /// twin, restricted to heightM/lateral/elevationM/s). An absent slot ⇒ `None` ⇒ that property stays constant.
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let prop = |key: &str| -> Result<Option<PropertyAnimation>, JsError> {
-            opt_object(v, key)?
-                .as_ref()
-                .map(PropertyAnimation::decode)
-                .transpose()
-        };
-        Ok(TextAnimation {
-            height_m: prop("heightM")?,
-            lateral: prop("lateral")?,
-            elevation_m: prop("elevationM")?,
-            s: prop("s")?,
-        })
-    }
-}
-
-impl TextShape {
-    /// Decode the shape channel: the optional shared `t` spec + the three optional positional bindings (the
-    /// `SceneryShape::decode` twin). Each `expr` is COMPILED here at the boundary (`ShapeBinding::decode`).
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let binding = |key: &str| -> Result<Option<ShapeBinding>, JsError> {
-            opt_object(v, key)?
-                .as_ref()
-                .map(ShapeBinding::decode)
-                .transpose()
-        };
-        Ok(TextShape {
-            t: opt_object(v, "t")?
-                .as_ref()
-                .map(ShapeParam::decode)
-                .transpose()?,
-            s: binding("s")?,
-            lateral: binding("lateral")?,
-            elevation_m: binding("elevationM")?,
-        })
-    }
-}
-
 impl RoadLabel {
     /// The road-anchored label (engine-text.v1 §4, 1.1.0 road-only). Camelcase fields decoded directly — no
     /// `anchor` tag (the union collapsed; the camera anchor + `fall` were removed). A missing required field
-    /// throws; `elevationM` defaults to 0. Optional `animate`/`shape` (§8) decode like scenery's.
+    /// throws; `elevationM` defaults to 0. An `animate` or `shape` key is refused with `TEXT_ANIM`: a
+    /// config that holds animation fails loud, never loads without it (lib-retire-animation).
     fn decode(v: &JsValue) -> Result<Self, JsError> {
+        if any_present(v, &["animate", "shape"])? {
+            return Err(JsError::new("TEXT_ANIM"));
+        }
         Ok(RoadLabel {
             s: req_f32(v, "s")?,
             lateral: req_f32(v, "lateral")?,
@@ -671,14 +644,6 @@ impl RoadLabel {
             height_m: req_f32(v, "heightM")?,
             color: f32_array::<3>(v, "color")?,
             text: req_string(v, "text")?,
-            animate: opt_object(v, "animate")?
-                .as_ref()
-                .map(TextAnimation::decode)
-                .transpose()?,
-            shape: opt_object(v, "shape")?
-                .as_ref()
-                .map(TextShape::decode)
-                .transpose()?,
         })
     }
 }

@@ -30,7 +30,7 @@ import {
 const SCENERY_FLOATS_PER_VERTEX = 5;
 
 /// The scenery's codes: its atlas grid, sprites, objects, animations, shapes and its image. (`expr`, a
-/// shape equation that does not parse, is in errors.ts: labels raise it too.)
+/// shape equation that does not parse, is in errors.ts.)
 /// `SCENE_VALUE` is raised when a scene module hands the engine a value it cannot draw (decision 36).
 export const SCENERY_ERRORS = {
   SCENERY_ATLAS:

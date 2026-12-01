@@ -6,17 +6,11 @@
 //! (`is_pot_scale`) and per glyph (an integer, in-range `x,y`, and that the stored
 //! `u1`/`v1` is EXACTLY what the derive formula reconstructs), refusing fail-loud (`W7`,
 //! `GlyphMetric`) when a font doesn't fit the scheme. Everything else on a label is the
-//! same metre grain as scenery, reusing its leaf codecs (`write_prop_anim`/`write_program`)
-//! behind a `TextPropKind`-iterating wrapper.
+//! same metre grain as scenery.
 
-use crate::anim::schema::{ShapeParam, TextAnimation, TextPropKind, TextShape};
-use crate::anim::wire::{
-    driver_bit, driver_from, read_binding, read_prop_anim, shape_var_byte, write_program,
-    write_prop_anim,
-};
 use crate::base::varint::{write_svarint, write_uvarint};
 use crate::base::wire::{
-    qm, write_f32, write_str, Grain, Reader, WireError, SECTION_VERSION_V2,
+    qm, write_f32, write_str, Reader, WireError, SECTION_VERSION_V2,
 };
 use crate::layers::text::schema::{FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TextConfig};
 
@@ -89,56 +83,15 @@ fn write_font(buf: &mut Vec<u8>, font: &FontConfig) -> Result<(), WireError> {
     Ok(())
 }
 
-/// The per-label animation bundle wrapper — the `write_animate` twin, iterating `TextPropKind::ALL`
-/// (4 bits, not 7) but calling the SAME `write_prop_anim` leaf.
-fn write_text_animate(buf: &mut Vec<u8>, animate: &TextAnimation) {
-    let mut mask = 0u8;
-    for (bit, &kind) in TextPropKind::ALL.iter().enumerate() {
-        if animate.get(kind).is_some() {
-            mask |= 1 << bit;
-        }
-    }
-    buf.push(mask);
-    for &kind in TextPropKind::ALL.iter() {
-        if let Some(anim) = animate.get(kind) {
-            write_prop_anim(buf, anim, Grain::Metre);
-        }
-    }
-}
+/// Bits 0 and 1 of a label's header byte were the `animate` and `shape` channels. They are reserved:
+/// the writer writes 0, and a set bit is `WIRE_ANIM` (lib-retire-animation).
+const LABEL_ANIMATION_BITS: u8 = 0b11;
 
-/// The shape-channel wrapper — the `write_shape` twin (identical flag layout, `TextShape` and
-/// `SceneryShape` share the same 4 slots: `t`/`s`/`lateral`/`elevationM`), calling the SAME
-/// `write_program`/`driver_bit`/`shape_var_byte` leaves. A parallel fn, not a shared one — see
-/// `feedback_twin_boundary_dry_vs_relocate`; unifying the two shape structs behind a trait is a
-/// deliberate non-goal here (the RFC scopes this as "wrappers", not a scenery-codec refactor).
-fn write_text_shape(buf: &mut Vec<u8>, shape: &TextShape) {
-    let flags = u8::from(shape.t.is_some())
-        | (u8::from(shape.s.is_some()) << 1)
-        | (u8::from(shape.lateral.is_some()) << 2)
-        | (u8::from(shape.elevation_m.is_some()) << 3);
-    buf.push(flags);
-    if let Some(param) = &shape.t {
-        buf.push(driver_bit(param.driver) | (u8::from(param.looped) << 1));
-        write_f32(buf, param.range[0]);
-        write_f32(buf, param.range[1]);
-        qm(buf, param.over);
-        qm(buf, param.at);
-    }
-    for binding in [&shape.s, &shape.lateral, &shape.elevation_m]
-        .into_iter()
-        .flatten()
-    {
-        buf.push(shape_var_byte(binding.x));
-        write_program(buf, &binding.program);
-    }
-}
-
-/// Encode one road label: the `write_object` idiom (a presence-byte header + Δ-`s` from the previous
+/// Encode one road label: the `write_object` idiom (a header byte + Δ-`s` from the previous
 /// SORTED label — OQ3), minus the conditionally-elided scenery-only fields (a label's 4 positional/size
 /// props have no "default" to elide, so they are always written).
 fn write_road_label(buf: &mut Vec<u8>, label: &RoadLabel, prev_s: f32) {
-    let header = u8::from(label.animate.is_some()) | (u8::from(label.shape.is_some()) << 1);
-    buf.push(header);
+    buf.push(0); // the header: no flag is defined
     qm(buf, label.s - prev_s);
     qm(buf, label.lateral);
     qm(buf, label.elevation_m);
@@ -147,12 +100,6 @@ fn write_road_label(buf: &mut Vec<u8>, label: &RoadLabel, prev_s: f32) {
         buf.push((c.clamp(0.0, 1.0) * 255.0).round() as u8);
     }
     write_str(buf, &label.text);
-    if let Some(animate) = &label.animate {
-        write_text_animate(buf, animate);
-    }
-    if let Some(shape) = &label.shape {
-        write_text_shape(buf, shape);
-    }
 }
 
 /// The section layout version a text config needs (lib-world-objects Phase 3): version 2 when
@@ -240,50 +187,12 @@ fn read_font(reader: &mut Reader) -> Result<FontConfig, WireError> {
     })
 }
 
-/// The `read_animate` twin — iterates `TextPropKind::ALL` (4 bits), calling the SAME `read_prop_anim` leaf.
-fn read_text_animate(reader: &mut Reader) -> Result<TextAnimation, WireError> {
-    let mask = reader.u8()?;
-    let mut animate = TextAnimation::default();
-    for (bit, &kind) in TextPropKind::ALL.iter().enumerate() {
-        if mask & (1 << bit) != 0 {
-            *animate.get_mut(kind) = Some(read_prop_anim(reader, Grain::Metre)?);
-        }
-    }
-    Ok(animate)
-}
-
-/// The `read_shape` twin (identical flag layout to `SceneryShape` — see `write_text_shape`); reuses
-/// `read_binding`/`driver_from` verbatim.
-fn read_text_shape(reader: &mut Reader) -> Result<TextShape, WireError> {
-    let flags = reader.u8()?;
-    let mut shape = TextShape::default();
-    if flags & 0b1 != 0 {
-        let param_flags = reader.u8()?;
-        let range = [reader.f32()?, reader.f32()?];
-        let over = reader.qm()?;
-        let at = reader.qm()?;
-        shape.t = Some(ShapeParam {
-            range,
-            driver: driver_from(param_flags),
-            at,
-            over,
-            looped: param_flags & 0b10 != 0,
-        });
-    }
-    if flags & 0b10 != 0 {
-        shape.s = Some(read_binding(reader)?);
-    }
-    if flags & 0b100 != 0 {
-        shape.lateral = Some(read_binding(reader)?);
-    }
-    if flags & 0b1000 != 0 {
-        shape.elevation_m = Some(read_binding(reader)?);
-    }
-    Ok(shape)
-}
-
 fn read_road_label(reader: &mut Reader, prev_s: f32) -> Result<RoadLabel, WireError> {
-    let header = reader.u8()?;
+    let header_at = reader.i;
+    // A file that holds animation fails loud, never loads without it (Core Principle 3).
+    if reader.u8()? & LABEL_ANIMATION_BITS != 0 {
+        return Err(WireError::Anim(header_at));
+    }
     let s = prev_s + reader.qm()?;
     let lateral = reader.qm()?;
     let elevation_m = reader.qm()?;
@@ -294,16 +203,6 @@ fn read_road_label(reader: &mut Reader, prev_s: f32) -> Result<RoadLabel, WireEr
         f32::from(reader.u8()?) / 255.0,
     ];
     let text = reader.string()?;
-    let animate = if header & 0b1 != 0 {
-        Some(read_text_animate(reader)?)
-    } else {
-        None
-    };
-    let shape = if header & 0b10 != 0 {
-        Some(read_text_shape(reader)?)
-    } else {
-        None
-    };
     Ok(RoadLabel {
         s,
         lateral,
@@ -311,8 +210,6 @@ fn read_road_label(reader: &mut Reader, prev_s: f32) -> Result<RoadLabel, WireEr
         height_m,
         color,
         text,
-        animate,
-        shape,
     })
 }
 

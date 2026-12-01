@@ -3,13 +3,11 @@
 //! The road-anchored emit + the cz-sort back-to-front order ride on these and are pinned below.
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE};
+use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, NEAR_PLANE};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    Driver, Engine, EngineTestExt, FontConfig, GlyphRecord, KEYFRAMES_MAX, Keyframe, PlacedLabel,
-    Preset, PropertyAnimation, RoadLabel, ShapeBinding, ShapeParam, ShapeVar,
-    TEXT_FLOATS_PER_VERTEX, TextAnimation, TextConfig, TextError, TextShape, eval_chain, layout,
-    s_reach, validate_text,
+    Engine, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TEXT_FLOATS_PER_VERTEX,
+    TextConfig, TextError, layout, validate_text,
 };
 
 // Text's 5-float stride: [ndc_x, ndc_y, scale, uScaled, vScaled].
@@ -194,7 +192,7 @@ fn layout_is_deterministic() {
     );
 }
 
-// ── ST1: validate_text (T1–T8) ───────────────────────────────────────────────────────────────────
+// ── ST1: validate_text (T1–T6) ───────────────────────────────────────────────────────────────────
 
 fn road(text: &str, s: f32) -> RoadLabel {
     RoadLabel {
@@ -204,8 +202,6 @@ fn road(text: &str, s: f32) -> RoadLabel {
         height_m: 2.0,
         color: [1.0, 1.0, 1.0],
         text: text.to_string(),
-        animate: None,
-        shape: None,
     }
 }
 fn valid_text() -> TextConfig {
@@ -290,10 +286,9 @@ fn validate_text_rejects_each_domain_error() {
 #[test]
 fn validate_text_accepts_a_zero_height_label() {
     // T4 (2026-08-05, Tiger's call, the scenery O5 precedent): heightM == 0 authors an explicitly hidden
-    // label — validation must accept it. engine.rs (`set_text`) bakes glyph quads at a fixed canonical
-    // unit, not at `label.height_m`, so `height_scale` is a plain multiply, same as O5's scale — no
-    // division, no NaN trap. See `road_label_pops_in_once_its_own_heightM_spring_settles_away_from_zero`
-    // (below, near-cull section) for the render-level twin of this validation-level check.
+    // label — validation must accept it. `TextLayer::new` bakes glyph quads at a fixed canonical
+    // unit, not at `label.height_m`, so the height is a plain multiply, same as O5's scale — no
+    // division, no NaN trap.
     let mut c = valid_text();
     set_road_height(&mut c.labels[0], 0.0);
     assert!(
@@ -331,8 +326,6 @@ fn one_road_label(s: f32, text: &str, height_m: f32) -> TextConfig {
             height_m,
             color: [0.2, 0.4, 0.6],
             text: text.to_string(),
-            animate: None,
-            shape: None,
         }],
         placed: vec![],
     }
@@ -478,8 +471,6 @@ fn road_labels_emit_back_to_front_by_view_depth() {
                 height_m: 2.0,
                 color: [1.0, 1.0, 1.0],
                 text: "A".to_string(),
-                animate: None,
-                shape: None,
             },
             RoadLabel {
                 s: 40.0,
@@ -488,8 +479,6 @@ fn road_labels_emit_back_to_front_by_view_depth() {
                 height_m: 2.0,
                 color: [1.0, 1.0, 1.0],
                 text: "A".to_string(),
-                animate: None,
-                shape: None,
             },
         ],
         placed: vec![],
@@ -576,200 +565,7 @@ fn road_label_within_the_far_bound_still_renders() {
     );
 }
 
-// ── near / "past" cull (object-far-cull.md amendment, 2026-07-10) — the scenery near-cull's text twin ───
-
-/// An `s` spring released well in the past (`at = -200`) with `response_distance = 20`, so by any driver
-/// value used in the near-cull tests below it has settled — the text twin of scenery's `two_state` (but
-/// custom `at`/`rd`, unlike the file's fixed-`at` `spring()` helper).
-fn far_spring(from: f32, to: f32) -> PropertyAnimation {
-    let mut keyframes = [Keyframe {
-        at: 0.0,
-        value: 0.0,
-    }; KEYFRAMES_MAX];
-    keyframes[0] = Keyframe {
-        at: -200.0,
-        value: to,
-    };
-    PropertyAnimation {
-        driver: Driver::Distance,
-        from,
-        keyframes,
-        n: 1,
-        preset: Preset::Gentle,
-        response_distance: 20.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    }
-}
-
-#[test]
-fn road_label_is_culled_when_rendered_s_falls_more_than_the_buffer_behind_the_player() {
-    // The text twin of scenery's `billboard_is_culled_when_rendered_s_falls_more_than_the_buffer_behind_
-    // the_player`: a STATIC label behind the player is already eaten by the s-window pre-filter
-    // (`road_label_is_culled_when_behind_the_player`) — a static fixture verifies nothing. This fixture is
-    // s-ANIMATED: the authored anchor (70) sits BEHIND the window at player=80 (w_lo≈80.25) and is
-    // admitted only because the `s` spring's reach widens the pre-filter margin.
-    let label_s = 70.0; // authored anchor — behind the window at margin=0
-    let position = 80.0;
-    let lateral = 45.0; // same bend geometry as the far-cull repro (seg1, Arc κ=0.05, s∈[50,80])
-    let s_spring = far_spring(70.0, 50.0);
-    let rendered_s = eval_chain(&s_spring, position - label_s);
-    assert!(
-        (rendered_s - 50.0).abs() < 1.0,
-        "test setup must let the spring settle near its target (rendered_s={rendered_s})"
-    );
-
-    // (A) — the rendered position has fallen more than CULL_PAST_MARGIN_M behind the player.
-    assert!(
-        rendered_s < position - CULL_PAST_MARGIN_M,
-        "test setup must push the rendered s past the buffer (rendered_s={rendered_s}, bound={})",
-        position - CULL_PAST_MARGIN_M
-    );
-    // (B) — the AUTHORED anchor still clears the widened s-window pre-filter (margin from the SAME spring).
-    let margin = s_reach(&s_spring, label_s);
-    let w_lo = position + NEAR_PLANE;
-    assert!(
-        label_s > w_lo - margin,
-        "test setup must keep the anchor admitted by the widened pre-filter (anchor={label_s}, \
-         w_lo-margin={}, margin={margin})",
-        w_lo - margin
-    );
-    // (C) — the rendered position still projects in front of the camera today (visible, on-screen).
-    let cz = static_label_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the label visible today (cz={cz})"
-    );
-
-    let mut config = one_road_label(label_s, "A", 17.0);
-    set_road_lateral(&mut config.labels[0], lateral);
-    config.labels[0].animate = Some(TextAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.core.position = position;
-    assert!(
-        engine.text_buffer().is_empty(),
-        "a label whose RENDERED s ({rendered_s}) has fallen more than CULL_PAST_MARGIN_M behind the \
-         player ({position}) must be culled even though it still projects in front of the camera \
-         (cz={cz}) — the near-cull's whole point"
-    );
-}
-
-#[test]
-fn road_label_animated_ahead_of_the_player_is_unaffected_by_the_near_cull() {
-    // Control 1: same s-animated shape, rendered position stays AHEAD of the player ⇒ the near-cull must
-    // not touch it.
-    let label_s = 70.0;
-    let position = 80.0;
-    let lateral = 45.0;
-    let s_spring = far_spring(70.0, 95.0);
-    let rendered_s = eval_chain(&s_spring, position - label_s);
-    assert!(
-        rendered_s > position,
-        "test setup must keep the rendered s AHEAD of the player (rendered_s={rendered_s})"
-    );
-    let cz = static_label_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the label visible today (cz={cz})"
-    );
-
-    let mut config = one_road_label(label_s, "A", 17.0);
-    set_road_lateral(&mut config.labels[0], lateral);
-    config.labels[0].animate = Some(TextAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.core.position = position;
-    assert!(
-        !engine.text_buffer().is_empty(),
-        "an animated label still ahead of the player must render, unaffected by the near-cull"
-    );
-}
-
-#[test]
-fn road_label_within_the_past_buffer_still_renders() {
-    // Control 2 — discriminates "buffered" from the ungraced `rendered_s < position` rule: a label whose
-    // RENDERED s lands only 5 m behind the player (inside CULL_PAST_MARGIN_M's 10 m grace) must still
-    // render. Anchor (95) sits ahead of the window with margin=0 already; the animation swings the
-    // RENDERED position backward past the player.
-    let label_s = 95.0;
-    let position = 80.0;
-    let lateral = 45.0;
-    let s_spring = far_spring(95.0, 75.0);
-    let rendered_s = eval_chain(&s_spring, position - label_s);
-    assert!(
-        (rendered_s - 75.0).abs() < 1.0,
-        "test setup must let the spring settle near its target (rendered_s={rendered_s})"
-    );
-    assert!(
-        rendered_s < position && rendered_s > position - CULL_PAST_MARGIN_M,
-        "test setup must land the rendered s WITHIN the buffer (rendered_s={rendered_s}, position={position})"
-    );
-    let cz = static_label_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the label visible today (cz={cz})"
-    );
-
-    let mut config = one_road_label(label_s, "A", 17.0);
-    set_road_lateral(&mut config.labels[0], lateral);
-    config.labels[0].animate = Some(TextAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_text(config).expect("valid text builds");
-    engine.core.position = position;
-    assert!(
-        !engine.text_buffer().is_empty(),
-        "a label within the CULL_PAST_MARGIN_M grace distance must still render"
-    );
-}
-
-#[test]
-fn road_label_pops_in_once_its_own_heightm_spring_settles_away_from_zero() {
-    // T4 (2026-08-05, Tiger's call, the scenery O5 precedent): `label.height_m == 0` authors "starts
-    // hidden", and the gate must read the RESOLVED per-frame height (after resolve_text_prop), not the
-    // declared `label.height_m` field frozen at authoring time — declared-field gating would keep a
-    // pop-in label hidden FOREVER, since `resolve_text_prop`'s spring arm never reads `label.height_m`
-    // again once `animate.heightM` exists. This also exercises the `set_text` construction-time fix
-    // (glyph quads baked at a canonical unit, not at `height_m`) — the OLD `height_scale = resolved /
-    // label.height_m` design could never have passed this test even with a resolved-value gate, since
-    // its quads would still be permanently zero-size from the `mpp = 0 / lineHeight` bake.
-    //
-    // Pre-trigger, PURE math: a very negative `du` must resolve exactly to `from` == 0.
-    let height_spring = far_spring(0.0, 5.0);
-    let resolved_pre_trigger = eval_chain(&height_spring, -1000.0);
-    assert_eq!(resolved_pre_trigger, 0.0, "test setup: far pre-trigger must resolve exactly to `from`");
-
-    // Post-trigger, ENGINE-level: label 10 m AHEAD of the player — inside the forward window with no
-    // `s`-animation needed to admit it — so a render failure here can only be the heightM gate.
-    let label_s = 90.0;
-    let position = 80.0;
-    let resolved_after = eval_chain(&height_spring, position - label_s);
-    assert!(
-        (resolved_after - 5.0).abs() < 0.1,
-        "test setup must let the spring settle near its target (resolved_after={resolved_after})"
-    );
-
-    let mut config = one_road_label(label_s, "A", 0.0); // height_m == 0 — starts hidden
-    config.labels[0].animate = Some(TextAnimation {
-        height_m: Some(height_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_text(config).expect("height_m == 0 must validate (T4, hidden)");
-    engine.core.position = position;
-    assert!(
-        !engine.text_buffer().is_empty(),
-        "once its own heightM spring has carried it away from 0 (resolved_after={resolved_after}), a \
-         height_m == 0 (declared) label must render — the pop-in the gate exists to allow"
-    );
-}
-
-// ── near-CLIP cull (cz < NEAR_PLANE, distinct from the s-position "past" cull above) ────────────────
+// ── near-CLIP cull (cz < NEAR_PLANE) ───────────────────────────────────────────────────────────────
 
 #[test]
 fn a_label_whose_cz_falls_inside_near_plane_is_culled() {
@@ -904,8 +700,6 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
         height_m: 2.0,
         color: [1.0, 1.0, 1.0],
         text: "A".to_string(),
-        animate: None,
-        shape: None,
     };
     let cfg = TextConfig {
         font: mock_font(),
@@ -936,348 +730,6 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
     );
 }
 
-// ── P2: animation MODEL — animate (T7) + shape (T8) validation ───────────────────────────────────────
-// The animate/shape are stored INERT at this phase (no emit yet — P3/P4); here we pin the frozen set's
-// validation reuses the scenery evaluators' rules (spring = anim_bad; shape = the O10 twin text_shape_bad).
-
-/// A minimal valid distance spring: the n=1 chain `from → (from+1)` released at −15 m. `boundaries` zeroed
-/// (set_text fills them at P3); validation reads only the spec, not the boundaries.
-fn spring_from(from: f32) -> PropertyAnimation {
-    let mut keyframes = [Keyframe {
-        at: 0.0,
-        value: 0.0,
-    }; KEYFRAMES_MAX];
-    keyframes[0] = Keyframe {
-        at: -15.0,
-        value: from + 1.0,
-    };
-    PropertyAnimation {
-        driver: Driver::Distance,
-        from,
-        keyframes,
-        n: 1,
-        preset: Preset::Gentle,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    }
-}
-
-#[test]
-fn validate_text_accepts_a_valid_animate_and_shape() {
-    // A label springing heightM + shaping elevationM by a valid position-equation — DIFFERENT props, so
-    // single-channel holds; both channels numerically clean ⇒ T7/T8 pass.
-    let mut c = valid_text();
-    c.labels[0].animate = Some(TextAnimation {
-        height_m: Some(spring_from(2.0)),
-        ..Default::default()
-    });
-    c.labels[0].shape = Some(TextShape {
-        elevation_m: Some(ShapeBinding {
-            x: ShapeVar::Position,
-            program: wasm_engine::expr::parse("sin(s)").expect("valid expr"),
-        }),
-        ..Default::default()
-    });
-    assert!(
-        validate_text(c, 5000.0).is_ok(),
-        "a valid animate + shape must pass T7/T8"
-    );
-}
-
-#[test]
-fn validate_text_rejects_a_malformed_animate() {
-    // T7 — a spring with a NON-FINITE `from` (the reused scenery `anim_bad`) ⇒ TEXT_ANIM.
-    let mut c = valid_text();
-    c.labels[0].animate = Some(TextAnimation {
-        lateral: Some(spring_from(f32::NAN)),
-        ..Default::default()
-    });
-    assert_eq!(validate_text(c, 5000.0), Err(TextError::Anim));
-}
-
-#[test]
-fn validate_text_rejects_a_malformed_shape() {
-    // T8a — an `x:"t"` binding with NO `t` spec (the pairing rule) ⇒ TEXT_SHAPE.
-    let mut c = valid_text();
-    c.labels[0].shape = Some(TextShape {
-        lateral: Some(ShapeBinding {
-            x: ShapeVar::T,
-            program: wasm_engine::expr::parse("sin(t)").expect("valid expr"),
-        }),
-        t: None,
-        ..Default::default()
-    });
-    assert_eq!(validate_text(c, 5000.0), Err(TextError::Shape));
-
-    // T8b — single-channel: a prop that is BOTH shaped and sprung ⇒ TEXT_SHAPE.
-    let mut c2 = valid_text();
-    c2.labels[0].animate = Some(TextAnimation {
-        lateral: Some(spring_from(0.0)),
-        ..Default::default()
-    });
-    c2.labels[0].shape = Some(TextShape {
-        lateral: Some(ShapeBinding {
-            x: ShapeVar::Position,
-            program: wasm_engine::expr::parse("s").expect("valid expr"),
-        }),
-        ..Default::default()
-    });
-    assert_eq!(validate_text(c2, 5000.0), Err(TextError::Shape));
-}
-
-// ── P3: spring/keyframe EMIT (distance-driven) — the FACT determinism gate ────────────────────────────
-
-/// A distance spring: the n=1 chain `from → to` released at −15 m (settle 15 m). `boundaries` zeroed here;
-/// `set_text` fills them (`chain_boundaries`) when the engine is built.
-fn spring(from: f32, to: f32) -> PropertyAnimation {
-    let mut keyframes = [Keyframe {
-        at: 0.0,
-        value: 0.0,
-    }; KEYFRAMES_MAX];
-    keyframes[0] = Keyframe {
-        at: -15.0,
-        value: to,
-    };
-    PropertyAnimation {
-        driver: Driver::Distance,
-        from,
-        keyframes,
-        n: 1,
-        preset: Preset::Gentle,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    }
-}
-
-/// One animated label at `s`; height_m = lineHeight (mpp 1.0 — px are metres), lateral/elevation konst 0.
-fn animated_label(s: f32, animate: TextAnimation) -> TextConfig {
-    TextConfig {
-        font: mock_font(),
-        labels: vec![RoadLabel {
-            s,
-            lateral: 0.0,
-            elevation_m: 0.0,
-            height_m: 17.0,
-            color: [1.0, 1.0, 1.0],
-            text: "A".to_string(),
-            animate: Some(animate),
-            shape: None,
-        }],
-        placed: vec![],
-    }
-}
-
-#[test]
-fn animated_text_is_a_deterministic_function_of_player_s() {
-    // §8 determinism (6.2): the emit is a PURE fn of player_s — no wall-clock, no hysteresis. A label at s=40
-    // springing lateral 0→6. Two engines at the same position emit byte-identically; a scrub A→B→A returns to
-    // A's exact bytes (state-based, not path-based — the distance driver, no trigger store).
-    let cfg = || {
-        animated_label(
-            40.0,
-            TextAnimation {
-                lateral: Some(spring(0.0, 6.0)),
-                ..Default::default()
-            },
-        )
-    };
-    let mut e1 = Engine::demo_with_text(cfg()).expect("valid");
-    let mut e2 = Engine::demo_with_text(cfg()).expect("valid");
-    e1.core.position = 32.0; // driver = −8 > at −15 ⇒ mid-flight (lateral moved off `from`)
-    e2.core.position = 32.0;
-    assert_eq!(
-        e1.text_buffer(),
-        e2.text_buffer(),
-        "same player_s ⇒ byte-identical (no wall-clock)"
-    );
-
-    let mut e = Engine::demo_with_text(cfg()).expect("valid");
-    e.core.position = 32.0;
-    let at_a = e.text_buffer();
-    e.core.position = 46.0; // scrub PAST the label (now behind ⇒ culled)
-    let _ = e.text_buffer();
-    e.core.position = 32.0; // scrub BACK
-    assert_eq!(
-        at_a,
-        e.text_buffer(),
-        "scrub A→B→A returns to A's exact bytes (state-based)"
-    );
-}
-
-#[test]
-fn an_animated_lateral_shifts_the_emitted_base_off_the_constant() {
-    // At a MID-FLIGHT position the sprung lateral has moved off `from` (0) toward `to` (6), so the emitted
-    // base.x — hence the projected ndc_x — differs from the SAME label with a constant lateral 0. Proves the
-    // spring is wired into emit (the konsts / font / height are identical; only the spring differs).
-    let mut animated = Engine::demo_with_text(animated_label(
-        40.0,
-        TextAnimation {
-            lateral: Some(spring(0.0, 6.0)),
-            ..Default::default()
-        },
-    ))
-    .expect("valid");
-    animated.core.position = 32.0; // driver = −8 ⇒ mid-flight, lateral > 0
-    let a = animated.text_buffer();
-
-    let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // lateral 0, no anim
-    constant.core.position = 32.0;
-    let c = constant.text_buffer();
-
-    assert_eq!(a.len(), c.len(), "same glyph count");
-    // On the flat straight N(s) = (1,0,0), so lateral > 0 shifts base.x > 0 ⇒ the BL corner's ndc_x moves.
-    assert!(
-        (a[0] - c[0]).abs() > 1e-4,
-        "an animated lateral must shift ndc_x off the constant baseline: {} vs {}",
-        a[0],
-        c[0]
-    );
-}
-
-#[test]
-fn an_animated_s_renders_the_base_off_its_authored_anchor() {
-    // A label authored at s=40 with an `s` spring 40 → 45: the authored s stays the cull/driver ANCHOR, the
-    // RENDERED s is the spring value. At a mid-flight position rendered s > 40, so on the flat straight
-    // (center.z = s) the glyph projects FARTHER — a SMALLER scale — than the same label with a constant s=40.
-    let mut animated = Engine::demo_with_text(animated_label(
-        40.0,
-        TextAnimation {
-            s: Some(spring(40.0, 45.0)),
-            ..Default::default()
-        },
-    ))
-    .expect("valid");
-    animated.core.position = 32.0; // driver = −8 ⇒ mid-flight, rendered s ∈ (40, 45)
-    let a = animated.text_buffer();
-    assert_eq!(a.len(), 4 * T_STRIDE, "one visible glyph");
-
-    let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // s=40, no anim
-    constant.core.position = 32.0;
-    let c = constant.text_buffer();
-
-    assert!(
-        a[2] < c[2],
-        "rendered s > authored 40 ⇒ farther ⇒ smaller scale than the constant-s label: {} vs {}",
-        a[2],
-        c[2]
-    );
-}
-
-// ── P4: shape channel (equation-derived positional props) — the FACT gate ─────────────────────────────
-
-/// One shaped label at `s`; positional props derived by `shape`. height_m = lineHeight (mpp 1.0).
-fn shaped_label(s: f32, shape: TextShape) -> TextConfig {
-    TextConfig {
-        font: mock_font(),
-        labels: vec![RoadLabel {
-            s,
-            lateral: 0.0,
-            elevation_m: 0.0,
-            height_m: 17.0,
-            color: [1.0, 1.0, 1.0],
-            text: "A".to_string(),
-            animate: None,
-            shape: Some(shape),
-        }],
-        placed: vec![],
-    }
-}
-
-#[test]
-fn a_position_shaped_elevation_derives_the_base_off_the_constant() {
-    // elevationM = 0.1·position (the vehicle's arc-length, spelled `s` for the position source) ⇒ a shaped
-    // label's base.y — hence ndc_y — differs from a constant-elevation label at the same position (derived
-    // each frame by eval_expr, not a stored constant).
-    let shape = TextShape {
-        elevation_m: Some(ShapeBinding {
-            x: ShapeVar::Position,
-            program: wasm_engine::expr::parse("0.1*s").expect("valid"),
-        }),
-        ..Default::default()
-    };
-    let mut shaped = Engine::demo_with_text(shaped_label(40.0, shape)).expect("valid");
-    shaped.core.position = 32.0; // elevationM = 0.1·32 = 3.2
-    let a = shaped.text_buffer();
-    let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid"); // elevation 0
-    constant.core.position = 32.0;
-    let c = constant.text_buffer();
-    assert_eq!(a.len(), c.len(), "same glyph count");
-    assert!(
-        (a[1] - c[1]).abs() > 1e-4,
-        "a position-shaped elevation must shift ndc_y off the constant baseline: {} vs {}",
-        a[1],
-        c[1]
-    );
-}
-
-#[test]
-fn a_parametric_pair_derives_both_props_from_the_shared_t() {
-    // lateral = t and elevationM = 0.5·t on ONE distance `t` track ⇒ a parametric point (x(t), y(t)): the
-    // base moves in BOTH x (lateral) and y (elevation) from the shared, memoized `t`. at = −30 arms the sweep
-    // 30 m before the label so `t` advances while the label is still ahead (visible).
-    let shape = TextShape {
-        t: Some(ShapeParam {
-            range: [0.0, 6.0],
-            driver: Driver::Distance,
-            at: -30.0,
-            over: 30.0,
-            looped: false,
-        }),
-        lateral: Some(ShapeBinding {
-            x: ShapeVar::T,
-            program: wasm_engine::expr::parse("t").expect("valid"),
-        }),
-        elevation_m: Some(ShapeBinding {
-            x: ShapeVar::T,
-            program: wasm_engine::expr::parse("0.5*t").expect("valid"),
-        }),
-        ..Default::default()
-    };
-    let mut e = Engine::demo_with_text(shaped_label(40.0, shape)).expect("valid");
-    e.core.position = 20.0; // raw = (20 − 40 − (−30))/30 = 10/30; t = 0.333·6 = 2.0 ⇒ lateral 2.0, elevationM 1.0
-    let a = e.text_buffer();
-    assert_eq!(a.len(), 4 * T_STRIDE, "one visible glyph");
-    let mut constant = Engine::demo_with_text(one_road_label(40.0, "A", 17.0)).expect("valid");
-    constant.core.position = 20.0;
-    let c = constant.text_buffer();
-    assert!(
-        (a[0] - c[0]).abs() > 1e-4,
-        "parametric lateral = t shifts ndc_x: {} vs {}",
-        a[0],
-        c[0]
-    );
-    assert!(
-        (a[1] - c[1]).abs() > 1e-4,
-        "parametric elevationM = f(t) shifts ndc_y: {} vs {}",
-        a[1],
-        c[1]
-    );
-}
-
-#[test]
-fn validate_text_rejects_a_time_driven_shape_track() {
-    // §8 is DISTANCE-ONLY — a `time`-driven `t` track is reserved; T8 rejects it fail-loud.
-    let shape = TextShape {
-        t: Some(ShapeParam {
-            range: [0.0, 6.0],
-            driver: Driver::Time,
-            at: 0.0,
-            over: 30.0,
-            looped: false,
-        }),
-        lateral: Some(ShapeBinding {
-            x: ShapeVar::T,
-            program: wasm_engine::expr::parse("t").expect("valid"),
-        }),
-        ..Default::default()
-    };
-    let mut c = valid_text();
-    c.labels[0].shape = Some(shape);
-    assert_eq!(validate_text(c, 5000.0), Err(TextError::Shape));
-}
-
 // ── lib-world-objects Phase 3: the placed-label path ─────────────────────────────────────────────
 
 /// Decision 2 + the conversion twin: a placed label written from the road label's converted record
@@ -1297,8 +749,6 @@ fn placed_label_matches_road_label() {
             height_m,
             color,
             text: text.clone(),
-            animate: None,
-            shape: None,
         }],
         placed: vec![],
     })

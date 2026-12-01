@@ -41,9 +41,7 @@ export const TEXT_ERRORS = {
     "A label is bad: its height is a finite number, 0 or more (0 hides it), and each part of its colour is from 0 to 1.",
   TEXT_ROAD_S: "A label is outside the track, or one of its positions is not a finite number.",
   TEXT_CODEPOINT: "A label has a character with no glyph in the font.",
-  TEXT_ANIM: "A label's animation is bad: from, to and at are finite, and the response is above 0.",
-  TEXT_SHAPE:
-    "A label's shape is bad: the variable does not match its source, the property has a second driver, the t track is unpaired or has bad numbers, or the result is not finite.",
+  TEXT_ANIM: "A label has an animate or shape key. Animation moved to the scene module.",
   SCENE_VALUE: "A value from the scene is not finite, or a size is below 0.",
   TEXT_CAPACITY: "The track has more glyph quads than one draw can index.",
   TEXT_IMAGE_MISSING: "The text layer has no image to draw from.",

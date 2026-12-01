@@ -40,6 +40,9 @@ pub enum WireError {
     Section(u8),
     /// W9 — no ROUTE section. Every track has a route, because the camera follows it.
     Route,
+    /// W10 — an object or a label header with an animation bit set (lib-retire-animation: the engine
+    /// has no animation). Carries the header's byte index.
+    Anim(usize),
 }
 
 impl WireError {
@@ -54,6 +57,7 @@ impl WireError {
             WireError::GlyphMetric(_) => "WIRE_GLYPH_METRIC",
             WireError::Section(_) => "WIRE_SECTION",
             WireError::Route => "WIRE_ROUTE",
+            WireError::Anim(_) => "WIRE_ANIM",
         }
     }
 }

@@ -79,7 +79,7 @@ pub use consts::{
 };
 pub use anim::schema::{
     Driver, Oscillation, Preset, PropertyAnimation, SceneryAnimation, SceneryOscillation,
-    SceneryShape, ShapeBinding, ShapeParam, ShapeVar, TextAnimation, TextShape, Waveform,
+    SceneryShape, ShapeBinding, ShapeParam, ShapeVar, Waveform,
     KEYFRAMES_MAX, Keyframe, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
 };
 pub use base::atlas::AtlasGrid;

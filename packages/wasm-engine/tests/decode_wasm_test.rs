@@ -53,6 +53,14 @@ fn parse(json: &str) -> JsValue {
     JSON::parse(json).expect("the test JSON is valid")
 }
 
+/// The `message` of a thrown error: the stable code, or the failing key.
+fn message_of(error: impl Into<JsValue>) -> String {
+    js_sys::Reflect::get(&error.into(), &JsValue::from_str("message"))
+        .ok()
+        .and_then(|message| message.as_string())
+        .expect("a thrown error carries a message")
+}
+
 #[wasm_bindgen_test]
 fn decodes_full_config_to_expected_structs() {
     // Every field, two road labels (the 2nd exercises the elevationM default) — the decode-correctness pin.
@@ -157,8 +165,6 @@ fn decodes_full_config_to_expected_structs() {
                     height_m: 2.0,
                     color: [1.0, 0.5, 0.0],
                     text: "A".to_string(),
-                    animate: None,
-                    shape: None,
                 },
                 RoadLabel {
                     s: 20.0,
@@ -167,8 +173,6 @@ fn decodes_full_config_to_expected_structs() {
                     height_m: 1.5,
                     color: [0.0, 1.0, 0.0],
                     text: "A".to_string(),
-                    animate: None,
-                    shape: None,
                 },
             ],
             placed: vec![],
@@ -180,38 +184,22 @@ fn decodes_full_config_to_expected_structs() {
 }
 
 #[wasm_bindgen_test]
-fn decodes_text_animate_and_shape() {
-    // P2 — a road label's §8 `animate` (legacy from/to/at desugars to the n=1 chain — the shared
-    // PropertyAnimation::decode) + `shape` (a position-sourced equation compiled at the boundary).
-    let json = r#"{
-      "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-      "text": {
-        "font": { "scaleW": 256.0, "scaleH": 256.0, "lineHeight": 32.0, "base": 26.0,
-          "glyphs": [{ "id": 65, "u0": 0.0, "v0": 0.0, "u1": 0.5, "v1": 0.5,
-                       "xoffset": 1.0, "yoffset": 2.0, "width": 10.0, "height": 12.0, "xadvance": 11.0 }] },
-        "labels": [
-          { "s": 10.0, "lateral": 0.0, "heightM": 2.0, "color": [1.0, 1.0, 1.0], "text": "A",
-            "animate": { "heightM": { "from": 1.0, "to": 3.0, "at": -10.0 } },
-            "shape": { "elevationM": { "x": "position", "expr": "sin(s)" } } }
-        ]
-      }
-    }"#;
-    let cfg = EngineConfig::decode(&parse(json)).expect("valid text animate+shape decodes");
-    let label = &cfg.text.as_ref().unwrap().labels[0];
-    let h = label
-        .animate
-        .as_ref()
-        .expect("animate decoded")
-        .height_m
-        .as_ref()
-        .expect("heightM spring decoded");
-    assert_eq!(h.from, 1.0);
-    assert_eq!(h.n, 1, "legacy from/to/at desugars to the n=1 chain");
-    assert_eq!(h.keyframes[0].at, -10.0);
-    assert_eq!(h.keyframes[0].value, 3.0, "the single target = `to`");
-    let shape = label.shape.as_ref().expect("shape decoded");
-    assert!(shape.elevation_m.is_some(), "elevationM binding decoded");
-    assert!(shape.t.is_none(), "position source ⇒ no `t` track");
+fn a_label_with_an_animation_key_throws_text_anim() {
+    // lib-retire-animation: the engine has no animation, so a label that asks for it must not load as a
+    // static label. Either key is enough.
+    for key in [r#""animate": { "heightM": { "from": 1.0, "to": 3.0 } }"#, r#""shape": {}"#] {
+        let json = format!(
+            r#"{{
+          "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+          "text": {{
+            "font": {{ "scaleW": 256.0, "scaleH": 256.0, "lineHeight": 32.0, "base": 26.0, "glyphs": [] }},
+            "labels": [{{ "s": 10.0, "lateral": 0.0, "heightM": 2.0, "color": [1.0, 1.0, 1.0], "text": "A", {key} }}]
+          }}
+        }}"#
+        );
+        let error = EngineConfig::decode(&parse(&json)).expect_err("an animation key must not load");
+        assert_eq!(message_of(error), "TEXT_ANIM", "{key}");
+    }
 }
 
 #[wasm_bindgen_test]

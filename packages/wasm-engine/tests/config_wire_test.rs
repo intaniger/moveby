@@ -15,7 +15,7 @@ use wasm_engine::{
     AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
     KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, PlacedLabel, PlacedObject, Preset,
     PropertyAnimation, RoadLabel, SceneryAnimation, SceneryConfig, SceneryObject,
-    SceneryOscillation, SceneryShape, Side, Sprite, TextAnimation, TextShape, WIRE_VERSION,
+    SceneryOscillation, SceneryShape, Side, Sprite, WIRE_VERSION,
     Waveform, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
@@ -136,8 +136,6 @@ fn base_label(s: f32) -> RoadLabel {
         height_m: 2.0,
         color: [1.0, 1.0, 1.0],
         text: "A".to_owned(),
-        animate: None,
-        shape: None,
     }
 }
 
@@ -796,65 +794,26 @@ fn grain_bounds_hold() {
 
 #[test]
 fn roundtrip_text_font_and_labels() {
-    // Grid-aligned label/animation values (metre grain = 1 cm; here whole metres) so equality holds
+    // Grid-aligned label values (metre grain = 1 cm; here whole metres) so equality holds
     // EXACTLY. Glyph geometry is byte-exact by construction (px-derive, proven at encode); everything
-    // else on a label (s/lateral/elevationM/heightM, the animation scalars) is lossy-but-bounded, the
+    // else on a label (s/lateral/elevationM/heightM) is lossy-but-bounded, the
     // SAME qm/qd/qs grain as scenery — a non-grid-aligned value would need a within-grain assert instead.
-    let anim = PropertyAnimation {
-        driver: Driver::Distance,
-        from: 0.0,
-        keyframes: {
-            let mut k = [Keyframe {
-                at: 0.0,
-                value: 0.0,
-            }; KEYFRAMES_MAX];
-            k[0] = Keyframe {
-                at: -15.0,
-                value: 3.0,
-            };
-            k
-        },
-        n: 1,
-        preset: Preset::Gentle,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-    let mut animated = base_label(50.0);
-    animated.height_m = 3.0;
-    animated.text = "B".to_owned();
-    animated.animate = Some(TextAnimation {
-        height_m: Some(anim),
-        ..Default::default()
-    });
-
-    let mut shaped = base_label(20.0);
-    shaped.shape = Some(TextShape {
-        t: Some(wasm_engine::ShapeParam {
-            range: [0.0, 6.0],
-            driver: Driver::Distance,
-            at: 0.0,
-            over: 10.0,
-            looped: false,
-        }),
-        elevation_m: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::T,
-            program: expr::parse("t").expect("identity expr compiles"),
-        }),
-        ..Default::default()
-    });
+    let mut tall = base_label(50.0);
+    tall.height_m = 3.0;
+    tall.text = "B".to_owned();
+    let near = base_label(20.0);
 
     let mut config = wrap(vec![base_object(1.0)]);
     config.text = Some(wasm_engine::TextConfig {
         font: mock_font(),
-        labels: vec![shaped, animated],
+        labels: vec![near, tall],
         placed: vec![],
     });
 
     let decoded = roundtrip(&config);
     assert_eq!(
         decoded, config,
-        "font (2 glyphs) + labels (plain/animated/shaped) round-trip exactly"
+        "font (2 glyphs) + two labels round-trip exactly"
     );
 }
 
@@ -870,62 +829,6 @@ fn text_font_only_empty_labels_roundtrips() {
     });
     let decoded = roundtrip(&config);
     assert_eq!(decoded, config, "a font with no labels round-trips exactly");
-}
-
-#[test]
-fn text_label_with_both_animate_and_shape_roundtrips() {
-    // Both channels on ONE label, on DIFFERENT props (heightM springs, elevationM is shaped) — legal
-    // per T8 (single-channel is per-PROP, not per-label); distinct from the "animate xor shape" cases
-    // `roundtrip_text_font_and_labels` already covers.
-    let mut label = base_label(10.0);
-    label.animate = Some(TextAnimation {
-        height_m: Some(PropertyAnimation {
-            driver: Driver::Distance,
-            from: 2.0,
-            keyframes: {
-                let mut k = [Keyframe {
-                    at: 0.0,
-                    value: 0.0,
-                }; KEYFRAMES_MAX];
-                k[0] = Keyframe {
-                    at: -15.0,
-                    value: 4.0,
-                };
-                k
-            },
-            n: 1,
-            preset: Preset::Gentle,
-            response_distance: 15.0,
-            response_duration: 1.0,
-            boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-        }),
-        ..Default::default()
-    });
-    label.shape = Some(TextShape {
-        t: Some(wasm_engine::ShapeParam {
-            range: [0.0, 6.0],
-            driver: Driver::Distance,
-            at: 0.0,
-            over: 10.0,
-            looped: false,
-        }),
-        elevation_m: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::T,
-            program: expr::parse("t").expect("identity expr compiles"),
-        }),
-        ..Default::default()
-    });
-    let mut config = wrap(vec![base_object(1.0)]);
-    config.text = Some(wasm_engine::TextConfig {
-        font: mock_font(),
-        labels: vec![label],
-        placed: vec![],
-    });
-    let decoded = roundtrip(&config);
-    assert_eq!(
-        decoded, config,
-        "a label with BOTH animate (heightM) and shape (elevationM) round-trips exactly"
-    );
 }
 
 #[test]
@@ -1007,7 +910,7 @@ fn text_byte_exact_fixture() {
         28,                // height sv(14) → zigzag 28
         20,                // xadvance sv(10) → zigzag 20
         1,                 // label count
-        0,                 // label header (no animate/shape)
+        0,                 // label header (no flag is defined)
         200, 1,            // Δs = 1.0 → qm(100) → uvarint(200,1)
         0,                 // lateral = 0.0
         0,                 // elevationM = 0.0
@@ -1597,52 +1500,29 @@ fn v5_codes_are_stable() {
     assert_eq!(WireError::Route.code(), "WIRE_ROUTE");
 }
 
-// ── lib-retire-animation Phase 1: the committed fixtures lose their animation ───────────────────────
+// ── lib-retire-animation: a file that holds animation fails loud ──────────────────────────────────────
 
-const RETIRE_FIXTURES: [&str; 2] = ["home.bin", "track.bin"];
-
-fn fixture(path: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(path)
-}
-
-/// The config with every animation channel dropped: the static values stay as they are.
-fn without_animation(mut config: EngineConfig) -> EngineConfig {
-    for object in config.scenery.iter_mut().flat_map(|scenery| &mut scenery.objects) {
-        object.animate = None;
-        object.oscillate = None;
-        object.shape = None;
-    }
-    for label in config.text.iter_mut().flat_map(|text| &mut text.labels) {
-        label.animate = None;
-        label.shape = None;
-    }
-    config
-}
-
-/// The migration, run once: `FIXTURE_STRIP_ANIM=1 cargo test --test config_wire_test strip_animation`.
-/// Without the variable it does nothing (the `BASELINE_BLESS` form).
+/// A label header with bit 0 (`animate`) or bit 1 (`shape`) set is refused by name. The rest of such a
+/// label was animation data, so the reader stops at the header.
 #[test]
-fn strip_animation_from_fixtures() {
-    if std::env::var("FIXTURE_STRIP_ANIM").is_ok_and(|value| value == "1") {
-        for name in RETIRE_FIXTURES {
-            let old = std::fs::read(fixture(&format!("pre-retire/{name}"))).expect("the old fixture");
-            let config = decode_config(&old).expect("the old fixture decodes");
-            let bytes = encode_config(&without_animation(config)).expect("it re-encodes");
-            std::fs::write(fixture(name), bytes).expect("write the fixture");
-        }
-    }
-}
-
-/// The committed fixtures are the old configs minus animation, and nothing else changed.
-#[test]
-fn stripped_fixture_equals_base_minus_animation() {
-    for name in RETIRE_FIXTURES {
-        let old = std::fs::read(fixture(&format!("pre-retire/{name}"))).expect("the old fixture");
-        let new = std::fs::read(fixture(name)).expect("the fixture");
-        let old = decode_config(&old).expect("the old fixture decodes");
-        let new = decode_config(&new).expect("the fixture decodes");
-        assert_ne!(new, old, "{name}: the old fixture had no animation to drop");
-        assert_eq!(new, without_animation(old), "{name}");
+fn a_label_header_with_an_animation_bit_is_refused() {
+    let mut config = wrap(vec![base_object(1.0)]);
+    config.text = Some(wasm_engine::TextConfig {
+        font: mock_font(),
+        labels: vec![base_label(1.0)],
+        placed: vec![],
+    });
+    let bytes = encode_config(&config).expect("the config encodes");
+    // TEXT is the last section and holds one label, so its header is found from the end: header,
+    // Δs(2), lateral(1), elevation(1), height(2), colour(3), text (length 1 + 1 byte).
+    let header = bytes.len() - 12;
+    assert_eq!(bytes[header], 0, "the offset points at the label header");
+    for bit in [0b01, 0b10] {
+        let mut hostile = bytes.clone();
+        hostile[header] = bit;
+        let error = decode_config(&hostile).expect_err("an animation bit must not load");
+        assert_eq!(error, WireError::Anim(header));
+        assert_eq!(error.code(), "WIRE_ANIM");
     }
 }
 
