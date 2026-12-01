@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The viewer page's shell. `view.ts` puts the bundle of `view-page.ts` in place of the marker. -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Corpus scene</title>
+<style>
+  :root { color-scheme: light dark; font: 14px / 1.4 system-ui, sans-serif; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+  .bar input { flex: 1 1 200px; }
+  #readout { font-variant-numeric: tabular-nums; min-width: 12ch; }
+  p { margin: 8px 0 0; opacity: 0.6; font-size: 12px; }
+</style>
+<canvas id="view"></canvas>
+<div class="bar">
+  <button id="play">Pause</button>
+  <input id="position" type="range" min="0" max="2000" step="1" value="0" aria-label="Position in metres" />
+  <select id="speed" aria-label="Speed">
+    <option value="10">10 m/s</option>
+    <option value="30" selected>30 m/s</option>
+    <option value="100">100 m/s</option>
+  </select>
+  <span id="readout">loading…</span>
+</div>
+<p>scene-corpus.wasm: 193 images, 82 labels, 24 looks. The cards are stand-ins named by look (a0 to a23). The road is a straight 2.2 km made for this page.</p>
+<script type="module">/* PAGE */</script>
