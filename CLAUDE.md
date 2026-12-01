@@ -680,7 +680,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 Everything above is the method. Everything here is moveby. Change this section when the project
 changes.
 
-moveby (`@i7r/moveby`) is a library. It holds a pseudo-3D road renderer in Rust → WASM → raw WebGL, its
+moveby (`@i7r.tech/moveby`) is a library. It holds a pseudo-3D road renderer in Rust → WASM → raw WebGL, its
 TypeScript binding, and a scene language. It was extracted from `~/works/interactive-resume`
 (decision 54). The engine and the binding were copied with the same paths.
 
@@ -689,6 +689,7 @@ TypeScript binding, and a scene language. It was extracted from `~/works/interac
 | `packages/wasm-engine/` | the Rust crate, with three build flavors: `studio` on, `studio` off, and `tooling` |
 | `packages/engine-binding/` | the TypeScript binding and the GLSL shaders |
 | `packages/moveby-build/` | the build-time TypeScript: the `road.json` and `atlas.json` schemas, their readers, the encoder, and the `moveby build` command (`src/cli.ts`). Its compiler, `moveby-lang`, is a git dependency on a private repository, so `bun install` needs SSH |
+| `packages/moveby/` | the published package `@i7r.tech/moveby`: its build (`scripts/build.ts`: the binding bundled, the engine's ship core, the `.d.ts`, and the `moveby` command in `bin/`), its pack and type tests, and the smoke (`scripts/smoke.mts`: a Vite project and a plain HTML page from the packed tarball) |
 | `.claude/tasks/_library-extraction.md` | **the board**: the single source of truth for scheduling |
 
 This repository has no `.claude/tasks/_index.md`. Where a copied document names that file, read the
@@ -698,14 +699,16 @@ board above.
 
 | Command | What it proves |
 |---------|----------------|
-| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once, and the compiler that `bun install` fetches: `moveby-lang` is a git dependency on a private repository, so the install needs SSH) |
+| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once, the package build of `packages/moveby` once, and the compiler that `bun install` fetches: `moveby-lang` is a git dependency on a private repository, so the install needs SSH) |
 | `cargo test`, `cargo test --no-default-features` and `cargo test --no-default-features --features tooling` (in `packages/wasm-engine/`) | the Rust tests, in the three flavors |
 | `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in the three flavors |
-| `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
+| `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests, and the pack, comments and type tests of `packages/moveby` (they need `build:stable` once, and the package's tests need `bun run --cwd packages/moveby build` once — that build runs the engine's ship `build:core`, so it needs the pinned nightly; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
 | `cargo clippy` (in `packages/wasm-engine/`) | lint. No new warning is accepted |
 | `bun run check-types` | builds the engine and type-checks the binding and `moveby-build` |
 | `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor), `dist-core/` (lean flavor) and `dist-tooling/` (the build's encoder, for Node) |
 | `bun run build` | the ship build. It needs a nightly toolchain |
+| `bun run --cwd packages/moveby build` | the package build. It runs the ship `build:core` (the pinned nightly) and writes `packages/moveby/dist/` and `bin/` |
+| `bun run packages/moveby/scripts/smoke.mts` | the first program from the packed tarball: Vite and a plain page in Chrome, then `npm publish --dry-run`. It needs the npm registry and Chrome |
 
 A plan names the exact command and the exact test of each phase (§3.3). Three more rules hold for every
 plan:
@@ -804,6 +807,7 @@ surfaces it writes. The files are as of commit `878ceca`. A plan that moves a fi
 | `texture` | image and atlas upload, sampler state | `engine-binding/src/utils.ts` (`uploadGridAtlas`), `engine-binding/src/passes/field.ts`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/passes/text.ts` |
 | `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
 | `text` | the glyph model, its rules, its emit, and its pass | `layers/text.rs` + `layers/text/{schema,wire,layout}.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
+| `packaging` | the published package: its build, its manifest, its shipped docs, its tests | `packages/moveby/**` |
 
 A path with no directory is in `packages/wasm-engine/src/`. A path that starts with `engine-binding/` is
 in `packages/`. `vec.rs` holds math primitives and is never a lock.

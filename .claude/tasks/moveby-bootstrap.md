@@ -66,7 +66,7 @@ keeps both build scripts as they are. It writes no engine sector.
    engine. For each failing count, derive the new number from `webgl.ts` (the sky pass's own calls), and
    write the derivation in a comment beside it. A number that cannot be derived stops the phase.
 6. **The package names stay** `@repo/wasm-engine` and `@repo/engine-binding`. `lib-package` makes the one
-   package `@i7r/moveby`.
+   package `@i7r.tech/moveby`.
 
 ---
 
