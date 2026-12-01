@@ -7,8 +7,8 @@
 use wasm_engine::consts::CAMERA_HEIGHT;
 use wasm_engine::{
     AtlasGrid, Engine, EngineConfig, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel,
-    PlacedObject, Rows, SCENERY_FLOATS_PER_VERTEX, SceneTrackError, SceneryAsset, SceneryConfig,
-    SceneryError, TEXT_FLOATS_PER_VERTEX, TextConfig, decode_config, encode_config,
+    PlacedObject, RouteInput, Rows, SCENERY_FLOATS_PER_VERTEX, SceneTrackError, SceneryAsset,
+    SceneryConfig, SceneryError, TEXT_FLOATS_PER_VERTEX, TextConfig, decode_config, encode_config,
     validate_scenery,
 };
 
@@ -68,8 +68,10 @@ fn font_only() -> TextConfig {
 /// A track over the canonical polyline, with the two optional sections it is given.
 fn track(scenery: Option<SceneryConfig>, text: Option<TextConfig>) -> EngineConfig {
     EngineConfig {
-        polyline: POLYLINE.to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: POLYLINE.to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),

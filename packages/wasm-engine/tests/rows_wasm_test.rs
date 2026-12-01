@@ -10,8 +10,8 @@ use wasm_bindgen_test::*;
 use wasm_engine::consts::CAMERA_HEIGHT;
 use wasm_engine::{
     AtlasGrid, Engine, EngineConfig, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel,
-    PlacedObject, Rows, SCENERY_FLOATS_PER_VERTEX, SceneryAsset, SceneryConfig, TextConfig,
-    encode_config,
+    PlacedObject, RouteInput, Rows, SCENERY_FLOATS_PER_VERTEX, SceneryAsset, SceneryConfig,
+    TextConfig, encode_config,
 };
 
 const POLYLINE: &str = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
@@ -47,8 +47,10 @@ fn font() -> FontConfig {
 /// A track over the canonical polyline, with the two optional sections it is given, as bytes.
 fn track(scenery: Option<SceneryConfig>, text: Option<TextConfig>) -> Vec<u8> {
     encode_config(&EngineConfig {
-        polyline: POLYLINE.to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: POLYLINE.to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),

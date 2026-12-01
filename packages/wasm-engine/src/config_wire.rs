@@ -7,7 +7,10 @@
 //! ```text
 //!   05 │ tag u8 · layout u8 · length uvarint · payload (length bytes) │ …next section
 //!
-//!   tag  1  ROUTE     polyline string · elevation string ("" = level)        required
+//!   tag  1  ROUTE     required
+//!                       v1: polyline string · elevation string ("" = level)
+//!                       v2: form 1, points:   flags · count · [lat · lng · height] per point
+//!                           form 2, segments: count · [length · turn · rise] per segment
 //!        2  LANES     count · lane spans
 //!        3  FIELD     count · field spans · the field atlas grid
 //!        4  SCENERY   atlas grid · sprites · objects
@@ -18,6 +21,10 @@
 //! not have has no section; an empty list is not written. Tags 6 and 7 are reserved. A payload is read
 //! through a reader cut at its length, so one section cannot read into the next. The frame has no section
 //! count and no end mark: a file cut exactly between two sections is a legal file with fewer layers.
+//!
+//! ROUTE version 2 is the road file's numeric route (road-file, decision 3): no text codec inside the
+//! bytes. Its layout and grains are in `route/wire.rs`. A polyline writes version 1, as before, so a
+//! committed track re-encodes byte for byte.
 //!
 //! PAYLOADS are schema-positional (no field names), each scalar a **fixed-point varint** (quantize →
 //! zig-zag → 8-bit LEB128, sharing `varint::zigzag`), with presence bytes that elide defaults.
@@ -54,7 +61,7 @@ use wasm_bindgen::prelude::*;
 
 
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{write_str, Reader, WireError, SECTION_VERSION_V1};
+use crate::base::wire::{Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError};
 use crate::contract::EngineConfig;
 use crate::layers::field::wire::{read_fields, read_fields_atlas, write_fields, write_fields_atlas};
 use crate::layers::scenery::wire::{
@@ -64,7 +71,7 @@ use crate::layers::scenery::wire::{
 use crate::layers::text::wire::{
     read_text, section_version as text_section_version, write_text, write_text_placed,
 };
-use crate::route::wire::{read_lanes, read_route, write_lanes};
+use crate::route::wire::{read_lanes, read_route, write_lanes, write_route};
 
 /// The format byte that leads every file. `decode` rejects any other value (`WireError::Version`), so a
 /// reader never misreads a file of another format. The frame after it is in the module doc.
@@ -106,9 +113,10 @@ impl TryFrom<u8> for SectionTag {
 pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
     let mut buf = vec![WIRE_VERSION];
 
+    // The route's form decides its section's layout version: 1 for a polyline, 2 for numbers.
     let mut route = Vec::new();
-    write_route(&mut route, config);
-    write_section(&mut buf, SectionTag::Route, SECTION_VERSION_V1, &route);
+    let route_version = write_route(&mut route, &config.route)?;
+    write_section(&mut buf, SectionTag::Route, route_version, &route);
 
     if !config.lane_spans.is_empty() {
         let mut lanes = Vec::new();
@@ -143,13 +151,6 @@ pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
         write_section(&mut buf, SectionTag::Text, version, &payload);
     }
     Ok(buf)
-}
-
-/// The route payload: the polyline string, then the elevation string (`""` = no elevation channel, the
-/// engine's own absent → level canonicalization).
-pub(crate) fn write_route(buf: &mut Vec<u8>, config: &EngineConfig) {
-    write_str(buf, &config.polyline);
-    write_str(buf, config.elevation.as_deref().unwrap_or(""));
 }
 
 fn write_section(buf: &mut Vec<u8>, tag: SectionTag, version: u8, payload: &[u8]) {
@@ -218,9 +219,12 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         // lib-world-objects: SCENERY and TEXT carry a layout version of their own — version 2
         // appends the placed part (assets + placed entries / placed labels) after the version-1
         // bytes. Every other tag (and those two at version 1) reads exactly as before, so a
-        // committed version-1 track stays byte-identical.
+        // committed version-1 track stays byte-identical. road-file: ROUTE reads version 1 (the
+        // polyline strings) and version 2 (points or segments as numbers).
         let known = match section {
-            SectionTag::Scenery | SectionTag::Text => version == SECTION_VERSION_V1 || version == 2,
+            SectionTag::Scenery | SectionTag::Text | SectionTag::Route => {
+                version == SECTION_VERSION_V1 || version == SECTION_VERSION_V2
+            }
             _ => version == SECTION_VERSION_V1,
         };
         if !known {
@@ -229,7 +233,7 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         let len = reader.uvarint()? as usize;
         let mut payload = reader.sub(len)?; // nothing below can read past this section
         match section {
-            SectionTag::Route => route = Some(read_route(&mut payload)?),
+            SectionTag::Route => route = Some(read_route(&mut payload, version)?),
             SectionTag::Lanes => lane_spans = non_empty(read_lanes(&mut payload)?, tag)?,
             SectionTag::Field => {
                 fields = non_empty(read_fields(&mut payload)?, tag)?;
@@ -241,10 +245,9 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         payload.finish()?;
     }
 
-    let (polyline, elevation) = route.ok_or(WireError::Route)?;
+    let route = route.ok_or(WireError::Route)?;
     Ok(EngineConfig {
-        polyline,
-        elevation,
+        route,
         fields,
         fields_atlas,
         lane_spans,

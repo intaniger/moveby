@@ -12,7 +12,8 @@
 
 use wasm_engine::{
     AtlasGrid, DividerPattern, EngineConfig, FieldSpan, FontConfig, GlyphRecord, LaneSpan, PlacedLabel,
-    PlacedObject, RoadLabel, SceneryConfig, SceneryObject, Side, Sprite, WIRE_VERSION, WireError,
+    PlacedObject, RoadLabel, RouteInput, RouteSegment, SceneryConfig, SceneryObject, Side, Sprite,
+    WIRE_VERSION, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
 use wasm_engine::{decode_config, encode_config};
@@ -40,8 +41,10 @@ fn base_object(s: f32) -> SceneryObject {
 /// `encode_sorts_objects`).
 fn wrap(objects: Vec<SceneryObject>) -> EngineConfig {
     EngineConfig {
-        polyline: "_p~iF~ps|U".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: vec![LaneSpan {
@@ -251,8 +254,10 @@ fn wire_hostile_origin_byte_passes_through_decode_unvalidated() {
 fn roundtrip_empty_scenery_and_absent() {
     // scenery = None; elevation present.
     let config = EngineConfig {
-        polyline: "abc".to_owned(),
-        elevation: Some("wxyz".to_owned()),
+        route: RouteInput::Polyline {
+            encoded: "abc".to_owned(),
+            elevation: Some("wxyz".to_owned()),
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),
@@ -283,8 +288,10 @@ fn byte_exact_fixture() {
     // uvarint (200 → [0xC8, 0x01]), scenery presence, the atlas, a sprite (world_size qm + cell_span),
     // and an object (header, sprite u16, Δs qm, lateral qm). The P3 cross-language fixture extends this.
     let config = EngineConfig {
-        polyline: "ab".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "ab".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),
@@ -348,8 +355,10 @@ fn fields_byte_exact_fixture() {
     // atlas), REQUIRED the instant `fields` is non-empty. No SCENERY section keeps the fixture minimal
     // (matches `text_byte_exact_fixture`'s own precedent) — proves `fields_atlas` needs no scenery.
     let config = EngineConfig {
-        polyline: "ab".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "ab".to_owned(),
+            elevation: None,
+        },
         fields: vec![FieldSpan {
             start: 0.0,
             end: Some(1.0),
@@ -613,8 +622,10 @@ fn text_byte_exact_fixture() {
     // base), one glyph (id uvarint, x/y u8, 5 metrics sv), one label (header, Δs/lateral/elevationM/
     // heightM qm, color ×255, text str).
     let config = EngineConfig {
-        polyline: "ab".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "ab".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),
@@ -768,8 +779,10 @@ fn valid_track_config() -> EngineConfig {
     let mut turned = base_object(30.0);
     turned.rotation_deg = 30.0;
     EngineConfig {
-        polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),
@@ -798,8 +811,7 @@ fn bytes_path_converges_with_shared_core() {
     let cfg = valid_track_config();
     // The shared construction CORE — exactly what `Engine::new(JsValue)` runs after decoding the JS object.
     let mut engine_core = Engine::from_parts(
-        &cfg.polyline,
-        cfg.elevation.as_deref(),
+        &cfg.route,
         cfg.fields.clone(),
         cfg.fields_atlas,
         cfg.lane_spans.clone(),
@@ -1054,8 +1066,10 @@ fn route_then(rest: &[u8]) -> Vec<u8> {
 #[test]
 fn v5_route_only_byte_exact() {
     let config = EngineConfig {
-        polyline: "ab".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "ab".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),
@@ -1200,10 +1214,16 @@ fn v5_rejects_a_bad_length() {
 
 #[test]
 fn v5_rejects_an_unknown_version() {
+    // ROUTE reads versions 1 and 2 (road-file); LANES reads version 1 only.
     assert_eq!(
-        decode_config(&[5, 1, 2, 4, 2, 97, 98, 0]),
-        Err(WireError::Version(2)),
+        decode_config(&[5, 1, 3, 4, 2, 97, 98, 0]),
+        Err(WireError::Version(3)),
         "a section layout this reader does not know"
+    );
+    assert_eq!(
+        decode_config(&[5, 1, 1, 4, 2, 97, 98, 0, 2, 2, 4, 2, 97, 98, 0]),
+        Err(WireError::Version(2)),
+        "a layout another section does not know: LANES at version 2"
     );
     assert_eq!(
         decode_config(&[3]),
@@ -1270,8 +1290,10 @@ fn a_label_header_with_an_animation_bit_is_refused() {
 #[test]
 fn scenery_section_v2_round_trips_the_assets_and_placed_entries() {
     let cfg = EngineConfig {
-        polyline: "_p~iF~ps|U".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U".to_owned(),
+            elevation: None,
+        },
         fields: vec![],
         fields_atlas: None,
         lane_spans: vec![],
@@ -1325,8 +1347,10 @@ fn scenery_section_v2_round_trips_the_assets_and_placed_entries() {
 #[test]
 fn text_section_v2_round_trips_the_placed_labels() {
     let cfg = EngineConfig {
-        polyline: "_p~iF~ps|U".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U".to_owned(),
+            elevation: None,
+        },
         fields: vec![],
         fields_atlas: None,
         lane_spans: vec![],
@@ -1391,4 +1415,73 @@ fn bytes_last_section_version(bytes: &[u8]) -> Option<u8> {
         i += 3 + len;
     }
     last
+}
+
+// ── ROUTE version 2 (road-file) ──────────────────────────────────────────────────────────────────────
+
+/// A `segments` route rides ROUTE version 2 in its form 2, and comes back equal. A polyline still writes
+/// version 1, so a committed track re-encodes byte for byte.
+#[test]
+fn route_v2_segments_round_trip() {
+    let mut config = wrap(Vec::new());
+    config.route = RouteInput::Segments(vec![
+        RouteSegment {
+            length: 120.0,
+            turn: 45.0,
+            rise: 4.0,
+        },
+        RouteSegment {
+            length: 200.0,
+            turn: -30.5,
+            rise: 0.0,
+        },
+    ]);
+    let bytes = encode_config(&config).expect("a segments route encodes");
+    // The frame: the format byte, the ROUTE tag, layout version 2; then the payload's length and, first
+    // in the payload, the form byte.
+    assert_eq!(&bytes[..3], &[WIRE_VERSION, 1, 2]);
+    assert_eq!(bytes[4], 2, "form 2, the segments");
+    assert_eq!(decode_config(&bytes).expect("it decodes"), config);
+
+    let polyline = wrap(Vec::new());
+    let bytes = encode_config(&polyline).expect("a polyline encodes");
+    assert_eq!(&bytes[..3], &[WIRE_VERSION, 1, 1]);
+}
+
+/// The reader refuses what it does not know, loud: a form byte it has never seen, and ROUTE version 3.
+#[test]
+fn route_v2_refuses_an_unknown_form_and_version() {
+    let mut config = wrap(Vec::new());
+    config.route = RouteInput::Segments(vec![RouteSegment {
+        length: 120.0,
+        turn: 0.0,
+        rise: 0.0,
+    }]);
+    let bytes = encode_config(&config).expect("a segments route encodes");
+
+    let mut unknown_form = bytes.clone();
+    unknown_form[4] = 3;
+    assert_eq!(
+        decode_config(&unknown_form),
+        Err(WireError::Truncated(5)),
+        "an unknown form is a malformed value"
+    );
+
+    // A length that quantizes to 0 cm would divide by zero in the importer: refused by the reader.
+    for length in [0.004, -1.0] {
+        config.route = RouteInput::Segments(vec![RouteSegment {
+            length,
+            turn: 0.0,
+            rise: 0.0,
+        }]);
+        let short = encode_config(&config).expect("the writer carries what it is given");
+        assert!(
+            matches!(decode_config(&short), Err(WireError::Truncated(_))),
+            "length {length}"
+        );
+    }
+
+    let mut version_3 = bytes.clone();
+    version_3[2] = 3;
+    assert_eq!(decode_config(&version_3), Err(WireError::Version(3)));
 }

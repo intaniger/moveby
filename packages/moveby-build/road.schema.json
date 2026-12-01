@@ -23,12 +23,12 @@
       }
     },
     "segment": {
-      "description": "One road segment. `length` in metres. `turn` in degrees over the segment, positive clockwise (a right turn). `rise` in metres.",
+      "description": "One road segment. `length` in metres, at least 0.01 (the track file holds centimetres). `turn` in degrees over the segment, positive clockwise (a right turn). `rise` in metres.",
       "type": "object",
       "additionalProperties": false,
       "required": ["length"],
       "properties": {
-        "length": { "type": "number", "exclusiveMinimum": 0 },
+        "length": { "type": "number", "minimum": 0.01 },
         "turn": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
         "rise": { "type": "number", "default": 0 }
       }

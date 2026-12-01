@@ -8,7 +8,7 @@ use crate::base::atlas::AtlasGrid;
 use crate::layers::field::schema::FieldSpan;
 use crate::layers::scenery::schema::SceneryConfig;
 use crate::layers::text::schema::TextConfig;
-use crate::route::schema::LaneSpan;
+use crate::route::schema::{LaneSpan, RouteInput};
 use crate::rows::Rows;
 
 /// The whole construction config — what `decode.rs` produces from the JS object and `new` (engine.rs)
@@ -16,8 +16,8 @@ use crate::rows::Rows;
 /// test asserts a decoded value `==` a hand-built one. Not `#[wasm_bindgen]`, so off the JS `.d.ts`.
 #[derive(Debug, PartialEq)]
 pub struct EngineConfig {
-    pub polyline: String,
-    pub elevation: Option<String>,
+    /// The route, in one of its three forms (road-file, option B). `from_parts` calls `to_segments` on it.
+    pub route: RouteInput,
     pub fields: Vec<FieldSpan>,
     /// v1.2 (field-owned atlas) — the grid an ATLAS-CELL `fields` entry's `sprite`/`cell_span` index into.
     /// A SEPARATE sheet from `scenery.atlas` (two independent images; fields render with zero scenery

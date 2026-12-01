@@ -4,7 +4,7 @@
 
 use wasm_engine::EngineTestExt;
 use wasm_engine::consts::{DASH_FULL_PERIOD, SEGMENT_LENGTH};
-use wasm_engine::{Engine, FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED, dash_anchor};
+use wasm_engine::{Engine, FLOATS_PER_VERTEX, RouteInput, VERTS_PER_QUAD_INDEXED, dash_anchor};
 
 /// `seek` jumps the vehicle to an arc-length, clamped to `[0, track_length]` (the timeline-scrub seam).
 #[test]
@@ -293,8 +293,7 @@ mod field_config {
         // field_spans carry the resolved end (== track_length). (JsError isn't Debug under native
         // cargo test, so map Err to an explicit panic.)
         let engine = match Engine::from_parts(
-            POLYLINE.trim(),
-            Some(ELEVATION.trim()),
+            &RouteInput::from_polyline(POLYLINE.trim(), Some(ELEVATION.trim())),
             vec![span(0.0, None, Side::Both)],
             None,
             Vec::new(),
@@ -341,8 +340,7 @@ mod field_emit {
             cell_span: [1, 1],
         };
         match Engine::from_parts(
-            POLYLINE.trim(),
-            Some(ELEVATION.trim()),
+            &RouteInput::from_polyline(POLYLINE.trim(), Some(ELEVATION.trim())),
             vec![field],
             None,
             Vec::new(),
@@ -819,8 +817,7 @@ mod zero_copy_seam {
     fn deployed() -> Engine {
         // JsError isn't Debug-friendly under native cargo test, so map to a panic explicitly.
         match Engine::from_parts(
-            POLYLINE.trim(),
-            Some(ELEVATION.trim()),
+            &RouteInput::from_polyline(POLYLINE.trim(), Some(ELEVATION.trim())),
             Vec::new(),
             None,
             Vec::new(),
@@ -959,8 +956,7 @@ mod zero_copy_seam {
             cell_span: [1, 1],
         };
         let mut engine = match Engine::from_parts(
-            POLYLINE.trim(),
-            Some(ELEVATION.trim()),
+            &RouteInput::from_polyline(POLYLINE.trim(), Some(ELEVATION.trim())),
             vec![span],
             None,
             Vec::new(),
@@ -1113,8 +1109,7 @@ mod horizon_backstop {
         const POLYLINE: &str = "krtrA{p`fRtJhBvCd@|@Nb@Rb@f@Nd@Dd@Ht@T~BHv@FLFDRDR?JEHIDKl@qJBQFWH[DOJSR]R[TWRQ\\YTMXM\\OLCVIHGAOIEs@BwB@?MHI~As@pAm@hHaD";
         const ELEVATION: &str = "???????{m@zm@?SR??????????????????????b@tA`AjA?z@f@?kJ?";
         let mut e = Engine::from_parts(
-            POLYLINE,
-            Some(ELEVATION),
+            &RouteInput::from_polyline(POLYLINE, Some(ELEVATION)),
             Vec::new(),
             None,
             Vec::new(),
@@ -1258,8 +1253,7 @@ mod sky_parallax {
     #[test]
     fn the_shipped_route_heading_stays_well_inside_the_safe_sin_range() {
         let e = Engine::from_parts(
-            "_p~iF~ps|U_ulLnnqC_mqNvxq`@", // deployment-service/trackbin.ts's exact polyline
-            None,
+            &RouteInput::from_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@", None), // deployment-service/trackbin.ts's exact polyline
             Vec::new(),
             None,
             Vec::new(),
@@ -1380,8 +1374,7 @@ mod field_atlas_cells {
     /// the shared grid; this one carries its own).
     fn build(fields: Vec<FieldSpan>, fields_atlas: Option<AtlasGrid>) -> Engine {
         Engine::from_parts(
-            POLYLINE.trim(),
-            None,
+            &RouteInput::from_polyline(POLYLINE.trim(), None),
             fields,
             fields_atlas,
             Vec::new(),

@@ -8,7 +8,8 @@ use wasm_engine::camera::Camera;
 use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, NEAR_PLANE, OVERHEAD_CLEARANCE_M};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    AtlasGrid, Engine, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryError, SceneryObject, Sprite,
+    AtlasGrid, Engine, RouteInput, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryError, SceneryObject,
+    Sprite,
     grid_cell_uv, validate_scenery,
 };
 
@@ -1276,8 +1277,7 @@ fn from_parts_threads_validated_scenery_onto_the_engine() {
     // builds an engine whose STORED objects are s-sorted. JsError isn't Debug under native cargo test,
     // so map Err to an explicit panic.
     let engine = match Engine::from_parts(
-        POLYLINE.trim(),
-        Some(ELEVATION.trim()),
+        &RouteInput::from_polyline(POLYLINE.trim(), Some(ELEVATION.trim())),
         Vec::new(),
         None,
         Vec::new(),

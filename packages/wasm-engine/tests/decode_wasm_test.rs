@@ -13,7 +13,7 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 use wasm_engine::{
     AtlasGrid, DividerPattern, Engine, EngineConfig, FieldSpan, FontConfig, GlyphRecord, LaneSpan,
-    RoadLabel, SceneryConfig, SceneryObject, Side, Sprite, TextConfig,
+    RoadLabel, RouteInput, SceneryConfig, SceneryObject, Side, Sprite, TextConfig,
 };
 
 // The canonical Google-polyline example (3 points, large span ⇒ any small `s` is in range).
@@ -59,8 +59,10 @@ fn decodes_full_config_to_expected_structs() {
     }"#;
 
     let expected = EngineConfig {
-        polyline: POLYLINE.to_string(),
-        elevation: Some("BBB".to_string()),
+        route: RouteInput::Polyline {
+            encoded: POLYLINE.to_string(),
+            elevation: Some("BBB".to_string()),
+        },
         fields: vec![FieldSpan {
             start: 0.0,
             end: Some(100.0),
@@ -184,7 +186,7 @@ fn omitted_optionals_take_their_defaults() {
     }"#;
     let cfg = EngineConfig::decode(&parse(json)).expect("a valid minimal config decodes");
 
-    assert_eq!(cfg.elevation, None); // omitted Option<String>
+    assert_eq!(cfg.route, RouteInput::from_polyline(POLYLINE, None)); // omitted `elevation` ⇒ None
     assert_eq!(cfg.text, None); // omitted Option<TextConfig>
     let span = cfg.fields[0];
     assert_eq!(span.end, None); // omitted Option<f32>

@@ -1,6 +1,7 @@
 use crate::base::consts::STRAIGHT_CURVATURE_EPSILON;
 use crate::route::track::{SegmentKind, TrackSegment};
 use crate::base::varint::zigzag;
+use crate::route::schema::{RouteInput, RouteSegment};
 
 const EARTH_RADIUS: f64 = 6_371_000.0;
 
@@ -196,34 +197,15 @@ pub fn xz_to_segments(pts: &[(f64, f64)], elevs: &[f32]) -> Vec<TrackSegment> {
         turns[j] = wrap_to_pi(bearings[j] - bearings[j - 1]);
     }
 
-    // Stage 3b (elevation): per-VERTEX smoothed slope tangents ḡ_j — the plain length-weighted secant
-    // (construction A, not Fritsch-Carlson). ḡ_j is the slope through vertex j's two NEIGHBOURS:
-    // (e[j+1] − e[j−1]) / (L[j−1] + L[j]); endpoints take their one adjacent edge's slope. (Elevations
-    // are ABSOLUTE metres, but every ḡ is a DIFFERENCE, so the offset cancels.) Each edge then RAMPS
-    // slope ḡ_i → ḡ_{i+1} (Stage 4a), so the slope is continuous across every boundary (C¹ — no crease)
-    // AND the rise still telescopes to net: the secant denominator cancels the trapezoid weights, so each
-    // interior tangent's contribution ḡ_j·½(L_{j−1}+L_j) reduces to ½(e_{j+1}−e_{j−1}); the interior
-    // telescopes to ½[(e_n+e_{n−1})−(e₀+e₁)], and the two endpoint half-terms complete the sum to
-    // e_last−e_first. An absent/mismatched channel never reaches here — the boundary canonicalizes absent
-    // → all-zero (⇒ every ḡ = 0 ⇒ flat road) and rejects a mismatch; dedupe guarantees lengths > 0.
-    let mut tangents = vec![0.0_f64; n];
-    tangents[0] = (elevs[1] - elevs[0]) as f64 / lengths[0]; // first vertex: its one forward edge's slope
-    tangents[n - 1] = (elevs[n - 1] - elevs[n - 2]) as f64 / lengths[n - 2]; // last vertex: its one edge
-    for j in 1..n - 1 {
-        let span = lengths[j - 1] + lengths[j];
-        tangents[j] = (elevs[j + 1] - elevs[j - 1]) as f64 / span; // secant through both neighbours
-    }
+    // Stage 3b + the ramp of Stage 4a: each edge's `(slope, slope_rate)`, smoothed at the vertices.
+    let slopes = smooth_slopes(&lengths, elevs);
 
     // Stage 4a: one segment per edge. Straight threshold = consts::STRAIGHT_CURVATURE_EPSILON
     // (the SAME constant integrate_arc uses — never re-spell the bare literal).
     (0..n - 1)
         .map(|i| {
             let kappa = (turns[i] + turns[i + 1]) / (2.0 * lengths[i]);
-            // Construction A: edge i ramps slope from ḡ_i (start) to ḡ_{i+1} (end) over its length.
-            // slope_rate divides by lengths[i] UNGUARDED — exactly as κ does one line up; dedupe's
-            // postcondition (asserted after Stage 2) makes both safe.
-            let slope = tangents[i] as f32;
-            let slope_rate = ((tangents[i + 1] - tangents[i]) / lengths[i]) as f32;
+            let (slope, slope_rate) = slopes[i];
             TrackSegment {
                 length: lengths[i] as f32,
                 kind: if kappa.abs() < STRAIGHT_CURVATURE_EPSILON as f64 {
@@ -233,6 +215,88 @@ pub fn xz_to_segments(pts: &[(f64, f64)], elevs: &[f32]) -> Vec<TrackSegment> {
                         curvature: kappa as f32,
                     }
                 },
+                slope,
+                slope_rate,
+            }
+        })
+        .collect()
+}
+
+/// The vertical profile of each edge: `(slope, slope_rate)` per edge. Per-VERTEX smoothed slope tangents
+/// ḡ_j — the plain length-weighted secant (construction A, not Fritsch-Carlson). ḡ_j is the slope
+/// through vertex j's two NEIGHBOURS: (e[j+1] − e[j−1]) / (L[j−1] + L[j]); endpoints take their one
+/// adjacent edge's slope. (Elevations are ABSOLUTE metres, but every ḡ is a DIFFERENCE, so the offset
+/// cancels.) Each edge then RAMPS slope ḡ_i → ḡ_{i+1}, so the slope is continuous across every boundary
+/// (C¹ — no crease) AND the rise still telescopes to net: the secant denominator cancels the trapezoid
+/// weights, so each interior tangent's contribution ḡ_j·½(L_{j−1}+L_j) reduces to ½(e_{j+1}−e_{j−1});
+/// the interior telescopes to ½[(e_n+e_{n−1})−(e₀+e₁)], and the two endpoint half-terms complete the
+/// sum to e_last−e_first.
+///
+/// ONE home for the smoothing: the GPS path (`xz_to_segments`) and the road file's `segments` path
+/// (`route_segments_to_segments`) both call it, so both forms of one road look the same on a hill.
+/// `lengths` holds each edge's horizontal length and `elevations` the height at each vertex, one more
+/// than there are edges, and at least two: every path returns an empty route before it comes here.
+/// Every division by a length is UNGUARDED: `dedupe` guarantees the GPS edges are above 0, and a road
+/// file's segment has a length above 0 (the schema's bound, and the ROUTE reader's refusal).
+fn smooth_slopes(lengths: &[f64], elevations: &[f32]) -> Vec<(f32, f32)> {
+    let n = elevations.len();
+    debug_assert_eq!(
+        lengths.len() + 1,
+        n,
+        "one length per edge, one elevation per vertex"
+    );
+    let mut tangents = vec![0.0_f64; n];
+    tangents[0] = (elevations[1] - elevations[0]) as f64 / lengths[0]; // first vertex: its one forward edge's slope
+    tangents[n - 1] = (elevations[n - 1] - elevations[n - 2]) as f64 / lengths[n - 2]; // last vertex: its one edge
+    for j in 1..n - 1 {
+        let span = lengths[j - 1] + lengths[j];
+        tangents[j] = (elevations[j + 1] - elevations[j - 1]) as f64 / span; // secant through both neighbours
+    }
+    (0..lengths.len())
+        .map(|i| {
+            // Construction A: edge i ramps slope from ḡ_i (start) to ḡ_{i+1} (end) over its length.
+            let slope = tangents[i] as f32;
+            let slope_rate = ((tangents[i + 1] - tangents[i]) / lengths[i]) as f32;
+            (slope, slope_rate)
+        })
+        .collect()
+}
+
+/// The road file's `segments` form (road-file, decision 4): one `TrackSegment` per segment. A segment
+/// with `turn` 0 is a straight. So is one whose curvature is below `STRAIGHT_CURVATURE_EPSILON`, the
+/// rule the GPS path uses. Another is an arc with `κ = turn·π/180 / length`. The height at each vertex
+/// is the rises accumulated from 0, and `smooth_slopes` gives the edges their slopes: a hill is
+/// smoothed like a GPS hill, and the whole road keeps its net rise.
+fn route_segments_to_segments(segments: &[RouteSegment]) -> Vec<TrackSegment> {
+    if segments.is_empty() {
+        return Vec::new(); // no segment: an empty route, refused as `TRACK_EMPTY` downstream
+    }
+    let lengths: Vec<f64> = segments
+        .iter()
+        .map(|segment| f64::from(segment.length))
+        .collect();
+    let mut elevations = Vec::with_capacity(segments.len() + 1);
+    let mut height = 0.0_f64;
+    elevations.push(0.0);
+    for segment in segments {
+        height += f64::from(segment.rise);
+        elevations.push(height as f32);
+    }
+    let slopes = smooth_slopes(&lengths, &elevations);
+    segments
+        .iter()
+        .zip(slopes)
+        .map(|(segment, (slope, slope_rate))| {
+            let turn = f64::from(segment.turn).to_radians();
+            let curvature = (turn / f64::from(segment.length)) as f32;
+            let kind = if curvature.abs() < STRAIGHT_CURVATURE_EPSILON {
+                SegmentKind::Straight
+            } else {
+                SegmentKind::Arc { curvature }
+            };
+            TrackSegment {
+                length: segment.length,
+                kind,
                 slope,
                 slope_rate,
             }
@@ -250,12 +314,10 @@ pub struct ElevationMismatch {
     pub elevations: usize,
 }
 
-// Public entry point. `encoded_elevation` is the OPTIONAL channel (one varint per polyline vertex,
-// Mode-1 positional). The optionality AND the validity decision are resolved HERE, once: absent → a
-// LEVEL profile (one 0.0 per vertex, today's flat road); present + 1:1 → use it; present + mismatched
-// → Err (a malformed build-time input, surfaced not silently flattened). Downstream there is no
-// "no elevation" case and no length check — the flat road falls out of the arithmetic (Δe = 0 ⇒
-// slope = 0), not a branch.
+// Public entry point of the polyline form. `encoded_elevation` is the OPTIONAL channel (one varint per
+// polyline vertex, Mode-1 positional). The optionality AND the validity decision are made by
+// `elevations_of`, once. Downstream there is no "no elevation" case and no length check — the flat road
+// falls out of the arithmetic (Δe = 0 ⇒ slope = 0), not a branch.
 pub fn encoded_to_segments(
     encoded: &str,
     encoded_elevation: Option<&str>,
@@ -264,16 +326,50 @@ pub fn encoded_to_segments(
     if latlng.len() < 2 {
         return Ok(Vec::new());
     }
-    let elevs = match encoded_elevation.map(decode_elevation) {
-        None => vec![0.0; latlng.len()],
-        Some(e) if e.len() == latlng.len() => e,
-        Some(e) => {
-            return Err(ElevationMismatch {
-                vertices: latlng.len(),
-                elevations: e.len(),
-            });
+    let elevs = elevations_of(
+        latlng.len(),
+        encoded_elevation.map(decode_elevation).as_deref(),
+    )?;
+    Ok(points_to_segments(&latlng, elevs))
+}
+
+/// The heights of a route's points, one per point. Absent ⇒ a LEVEL profile (one 0.0 per point). Present
+/// and 1:1 ⇒ as given. Present but mismatched ⇒ `Err` (a malformed input, surfaced, never flattened). The
+/// ONE home of the rule: the polyline's elevation string and the road file's heights both come here.
+fn elevations_of(points: usize, heights: Option<&[f32]>) -> Result<Vec<f32>, ElevationMismatch> {
+    match heights {
+        None => Ok(vec![0.0; points]),
+        Some(heights) if heights.len() == points => Ok(heights.to_vec()),
+        Some(heights) => Err(ElevationMismatch {
+            vertices: points,
+            elevations: heights.len(),
+        }),
+    }
+}
+
+/// Stages 1–4a for decoded points: the local map, the coincident points dropped, one segment per edge.
+fn points_to_segments(latlng: &[(f64, f64)], elevs: Vec<f32>) -> Vec<TrackSegment> {
+    let (xz, elevs) = dedupe(project_enu(latlng), elevs);
+    xz_to_segments(&xz, &elevs)
+}
+
+impl RouteInput {
+    /// The `TrackSegment`s of the route, by its form. `ElevationMismatch`: a polyline whose elevation
+    /// string holds another count of values than its points, or points whose heights are not one per
+    /// point. The road file's reader refuses both before (`ROUTE_HEIGHT`); the engine checks again.
+    pub fn to_segments(&self) -> Result<Vec<TrackSegment>, ElevationMismatch> {
+        match self {
+            RouteInput::Polyline { encoded, elevation } => {
+                encoded_to_segments(encoded, elevation.as_deref())
+            }
+            RouteInput::Points { points, heights } => {
+                if points.len() < 2 {
+                    return Ok(Vec::new());
+                }
+                let elevs = elevations_of(points.len(), heights.as_deref())?;
+                Ok(points_to_segments(points, elevs))
+            }
+            RouteInput::Segments(segments) => Ok(route_segments_to_segments(segments)),
         }
-    };
-    let (xz, elevs) = dedupe(project_enu(&latlng), elevs);
-    Ok(xz_to_segments(&xz, &elevs))
+    }
 }

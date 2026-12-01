@@ -8,7 +8,7 @@
 use wasm_bindgen_test::*;
 use wasm_engine::consts::{CAMERA_HEIGHT, VALUES_CAMERA_SLOTS};
 use wasm_engine::{
-    AtlasGrid, Engine, EngineTestExt, PlacedObject, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
+    AtlasGrid, Engine, EngineTestExt, PlacedObject, RouteInput, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
     SceneryConfig,
 };
 
@@ -18,8 +18,7 @@ const POLYLINE: &str = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
 /// the production door (`from_parts`), so `install_layers` sizes the block exactly as a page's is.
 fn placed_engine() -> Engine {
     Engine::from_parts(
-        POLYLINE,
-        None,
+        &RouteInput::from_polyline(POLYLINE, None),
         Vec::new(),
         None,
         Vec::new(),
@@ -109,7 +108,14 @@ fn the_view_is_the_staging_block_and_the_commit_lands_it() {
 /// committed untouched, the frame is legal and the camera does not move.
 #[wasm_bindgen_test]
 fn a_bare_track_hands_js_the_two_camera_slots() {
-    let mut engine = Engine::from_parts(POLYLINE, None, Vec::new(), None, Vec::new(), None, None)
+    let mut engine = Engine::from_parts(
+        &RouteInput::from_polyline(POLYLINE, None),
+        Vec::new(),
+        None,
+        Vec::new(),
+        None,
+        None,
+    )
         .expect("a road alone builds");
     let view = engine.value_view();
     assert_eq!(view.length() as usize, VALUES_CAMERA_SLOTS);

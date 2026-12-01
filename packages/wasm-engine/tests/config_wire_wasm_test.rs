@@ -15,7 +15,7 @@
 use js_sys::JSON;
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
-use wasm_engine::{Engine, EngineConfig, EngineTestExt, encode_config, encode_config_bytes};
+use wasm_engine::{Engine, EngineConfig, EngineTestExt, RouteInput, encode_config, encode_config_bytes};
 
 // Scenery-only config on the canonical polyline (large span ⇒ small-`s` objects in range). Object 1's
 // `rotationOrigin` (v4,
@@ -385,8 +385,10 @@ fn a_blob_whose_route_polyline_is_malformed_throws_track_empty() {
     // seam, never a panic: fewer than 2 decodable points ⇒ `TRACK_EMPTY`, the same code an empty route
     // already raises (errors.ts: "fewer than 2 points, or its text is cut short").
     let cfg = EngineConfig {
-        polyline: "_".repeat(14) + "p?",
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_".repeat(14) + "p?",
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),

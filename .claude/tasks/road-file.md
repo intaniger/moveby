@@ -6,6 +6,24 @@
 > and the other `.claude/` files are in `~/works/interactive-resume`, unless a line says otherwise. The
 > decision list is `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
 
+## Status — latest (2026-12-02)
+
+Phases 1 and 2 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
+order defers every comprehension question (`D`, on the board).
+
+The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
+
+- There is no `LANE_DASH` code. An `along` entry names only the sides that change (Phase 1).
+- A segment is at least 0.01 m long: the schema says it, and the ROUTE reader refuses a length that is
+  not above 0. The importer divides by the length, so a 0 cm segment gives a blank road.
+- `RouteInput` is a type in `route/schema.rs`. Its method `to_segments` is in `route/polyline.rs`, the
+  importer. `route/track.rs` imports `schema.rs`, so `to_segments` in `schema.rs` closes a module cycle.
+  Module placement is Tiger's decision.
+- ROUTE form 1 (points) is already built, with its decoder. Phase 3 adds its test.
+- 12 test files changed for the new route input, not 7.
+- The smoothing spreads a rise over the neighbour segments. `[80 m, rise 4] [200 m]` is 2.57 m high at
+  80 m, and 4 m high at the end. The net rise is kept. The rise of one segment is not.
+
 ## Summary
 
 Tiger decided that the road is a separate file (decision 5), that lanes and fields go in it (decision 6),
@@ -78,8 +96,9 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 - The GPS path smooths the vertical profile so that the slope is C¹ and the net rise is kept
   (slope-ramp, "construction A"; `polyline.rs:199-226`).
 - **The polyline text is lossy.** Google's codec stores 1e-5° (about 1.1 m). The two committed roads are
-  already at that grain, so they convert to numbers with no loss: `n / 1e5` and `(100 n) / 1e7` are the
-  same real number, so both divisions give the same `f64`.
+  already at that grain. The polyline decoder gives `n as f64 * 1e-5`. For a coordinate on that grain,
+  the ROUTE reader does the same arithmetic (`route/wire.rs`, `e7_to_degrees`), so the two forms give
+  the same `f64`. The heights follow the same rule at the decimetre (`cm_to_metres`).
 
 **Foundations.** §3: the route is `C(s)`, built by integrating segments; a `turn` is a constant-κ arc,
 `κ = turn_rad / length`, positive right (the same sign as `SegmentKind::Arc`). The GPS import keeps the

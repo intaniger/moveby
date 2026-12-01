@@ -16,7 +16,7 @@ use crate::contract::EngineConfig;
 use crate::layers::field::schema::{FieldSpan, Side};
 use crate::layers::scenery::schema::{SceneryConfig, SceneryObject, Sprite};
 use crate::layers::text::schema::{FontConfig, GlyphRecord, RoadLabel, TextConfig};
-use crate::route::schema::{DividerPattern, LaneSpan};
+use crate::route::schema::{DividerPattern, LaneSpan, RouteInput};
 use js_sys::{Array, Reflect};
 use wasm_bindgen::{JsCast, JsError, JsValue};
 
@@ -399,8 +399,11 @@ impl EngineConfig {
             return Err(err("config"));
         }
         Ok(EngineConfig {
-            polyline: req_string(config, "polyline")?,
-            elevation: opt_string(config, "elevation")?,
+            // The JS object's keys stay `polyline` and `elevation` (the studio's form).
+            route: RouteInput::Polyline {
+                encoded: req_string(config, "polyline")?,
+                elevation: opt_string(config, "elevation")?,
+            },
             fields: decode_each(&opt_array(config, "fields")?, FieldSpan::decode)?,
             // v1.2 (field-owned atlas) — a SEPARATE grid from `scenery.atlas` (reuses the same
             // `AtlasGrid::decode`, just under its own top-level `fieldsAtlas` key).

@@ -14,12 +14,11 @@ use crate::layers::field::schema::{
 };
 use crate::layers::scenery::schema::SceneryConfig;
 use crate::layers::text::schema::TextConfig;
-use crate::route::schema::LaneSpan;
+use crate::route::schema::{LaneSpan, RouteInput};
 use crate::core::Core;
 use crate::layers::field::FieldLayer;
 use crate::macros::zero_copy_pass;
 use crate::rows::Rows;
-use crate::route::polyline;
 use crate::layers::road::RoadLayer;
 use crate::layers::scenery::SceneryLayer;
 use crate::layers::text::TextLayer;
@@ -174,8 +173,7 @@ impl Engine {
     pub fn new(config: JsValue) -> Result<Engine, JsError> {
         let cfg = EngineConfig::decode(&config)?;
         Engine::from_parts(
-            &cfg.polyline,
-            cfg.elevation.as_deref(),
+            &cfg.route,
             cfg.fields,
             cfg.fields_atlas,
             cfg.lane_spans,
@@ -196,8 +194,7 @@ impl Engine {
     pub fn from_config_bytes(bytes: &[u8]) -> Result<Engine, JsError> {
         let cfg = config_wire::decode(bytes).map_err(|error| JsError::new(error.code()))?;
         Engine::from_parts(
-            &cfg.polyline,
-            cfg.elevation.as_deref(),
+            &cfg.route,
             cfg.fields,
             cfg.fields_atlas,
             cfg.lane_spans,
@@ -421,22 +418,23 @@ impl Engine {
     /// The dep-free construction CORE. `new(config)` calls this after decoding the JS config; the
     /// `cargo test` suites call it DIRECTLY with plain Rust args, so the JS boundary never enters the test
     /// path (the boundary/core split — contract §3.2 / Core Principle 1). Builds the sample table from the
-    /// encoded polyline (+ optional elevation) and rejects fail-loud across the seam:
+    /// route, in whichever of its three forms it came (`RouteInput::to_segments`), and rejects fail-loud
+    /// across the seam:
     ///   • "ELEV_MISMATCH" — a present-but-length-mismatched elevation channel (a short STABLE code, no
     ///     `.wasm` prose; the JS binding translates it).
-    ///   • empty / truncated / <2-point polyline → an empty table that would underflow `sample()` on the
+    ///   • empty / truncated / <2-point route → an empty table that would underflow `sample()` on the
     ///     first frame — rejected here by the `is_empty` guard.
-    /// Plain impl: Rust-`pub` for `tests/`, never exported (`&str` args are not the JS shape).
+    /// Plain impl: Rust-`pub` for `tests/`, never exported (`RouteInput` is not a JS type).
     pub fn from_parts(
-        encoded: &str,
-        elevation: Option<&str>,
+        route: &RouteInput,
         fields: Vec<FieldSpan>,
         fields_atlas: Option<AtlasGrid>,
         lane_spans: Vec<LaneSpan>,
         scenery: Option<SceneryConfig>,
         text: Option<TextConfig>,
     ) -> Result<Engine, JsError> {
-        let segments = polyline::encoded_to_segments(encoded, elevation)
+        let segments = route
+            .to_segments()
             .map_err(|_| JsError::new("ELEV_MISMATCH"))?;
         // Lanes are the ONE validator that runs BEFORE integration — the (b) segment-split rewrites the
         // segment list `integrate_track` consumes, so it validates against the up-front HORIZONTAL length
@@ -498,8 +496,7 @@ impl Engine {
             .fit_scene_rows(rows)
             .map_err(|error| JsError::new(error.code()))?;
         Engine::from_parts(
-            &config.polyline,
-            config.elevation.as_deref(),
+            &config.route,
             config.fields,
             config.fields_atlas,
             config.lane_spans,

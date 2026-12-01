@@ -98,6 +98,10 @@ pub const SECTION_VERSION_V2: u8 = 2;
 pub(crate) fn write_u16(buf: &mut Vec<u8>, v: u16) {
     buf.extend_from_slice(&v.to_le_bytes());
 }
+/// A signed 32-bit integer, little-endian: a ROUTE point's latitude or longitude, in units of 1e-7°.
+pub(crate) fn write_i32(buf: &mut Vec<u8>, v: i32) {
+    buf.extend_from_slice(&v.to_le_bytes());
+}
 pub(crate) fn write_str(buf: &mut Vec<u8>, s: &str) {
     write_uvarint(buf, s.len() as u32);
     buf.extend_from_slice(s.as_bytes());
@@ -156,6 +160,18 @@ impl<'a> Reader<'a> {
             .ok_or(WireError::Truncated(start))?;
         self.i = end;
         Ok(f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+    }
+    /// The `write_i32` read side. The four bytes are read as they are: an integer on the wire is never
+    /// passed through an `f32`, so no bit of it can be changed.
+    pub(crate) fn i32(&mut self) -> Result<i32, WireError> {
+        let start = self.i;
+        let end = start.checked_add(4).ok_or(WireError::Truncated(start))?;
+        let slice = self
+            .bytes
+            .get(start..end)
+            .ok_or(WireError::Truncated(start))?;
+        self.i = end;
+        Ok(i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
     }
     pub(crate) fn uvarint(&mut self) -> Result<u32, WireError> {
         read_uvarint(self.bytes, &mut self.i).ok_or(WireError::Truncated(self.i))

@@ -89,7 +89,7 @@ pub use layers::scenery::schema::{
 pub use layers::text::schema::{
     FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TextConfig, TextError, validate_text,
 };
-pub use route::schema::{DividerPattern, LaneError, LaneSpan};
+pub use route::schema::{DividerPattern, LaneError, LaneSpan, RouteInput, RouteSegment};
 // `encode_config_bytes` is the studio-only JS→X2 export (config_wire.rs) — re-exported only when its own
 // `#[wasm_bindgen]` root compiles, so the lean flavor's `pub use` surface matches its actual JS surface.
 #[cfg(feature = "studio")]

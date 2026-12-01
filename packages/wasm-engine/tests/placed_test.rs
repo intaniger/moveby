@@ -129,8 +129,7 @@ fn placed_object_matches_road_object() {
     let config = cfg.scenery.clone().expect("track.bin declares scenery");
     let build = |scenery: SceneryConfig| {
         Engine::from_parts(
-            &cfg.polyline,
-            cfg.elevation.as_deref(),
+            &cfg.route,
             Vec::new(),
             None,
             Vec::new(),

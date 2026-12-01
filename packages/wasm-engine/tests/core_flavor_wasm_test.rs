@@ -18,7 +18,7 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 use wasm_engine::{
     AtlasGrid, DividerPattern, Engine, EngineConfig, EngineTestExt, FLOATS_PER_VERTEX, LaneSpan,
-    SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryObject, Sprite, encode_config,
+    RouteInput, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryObject, Sprite, encode_config,
 };
 
 /// A valid, render-exercising config: the canonical polyline (long enough that early-`s` objects sit in
@@ -37,8 +37,10 @@ fn fixture() -> EngineConfig {
         rotation_origin: [0.5, 0.0],
     };
     EngineConfig {
-        polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: vec![LaneSpan {

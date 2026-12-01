@@ -2,15 +2,17 @@
 //! with the layers a page lists, so they must agree with what the track file holds.
 
 use wasm_engine::{
-    AtlasGrid, DividerPattern, Engine, EngineConfig, FieldSpan, FontConfig, LaneSpan,
+    AtlasGrid, DividerPattern, Engine, EngineConfig, FieldSpan, FontConfig, LaneSpan, RouteInput,
     SceneryConfig, Side, TextConfig, encode_config,
 };
 
 /// A route long enough to build on, with no layer declared.
 fn route_only() -> EngineConfig {
     EngineConfig {
-        polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
-        elevation: None,
+        route: RouteInput::Polyline {
+            encoded: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
+            elevation: None,
+        },
         fields: Vec::new(),
         fields_atlas: None,
         lane_spans: Vec::new(),

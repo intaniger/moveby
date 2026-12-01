@@ -6,7 +6,7 @@
 
 use wasm_bindgen::{JsCast, JsError, JsValue};
 use wasm_bindgen_test::*;
-use wasm_engine::{AtlasGrid, Engine, FontConfig, SceneryConfig, TextConfig};
+use wasm_engine::{AtlasGrid, Engine, FontConfig, RouteInput, SceneryConfig, TextConfig};
 
 const POLYLINE: &str = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
 
@@ -24,8 +24,7 @@ fn build(
     text: Option<TextConfig>,
 ) -> Result<Engine, JsError> {
     Engine::from_parts(
-        POLYLINE,
-        None,
+        &RouteInput::from_polyline(POLYLINE, None),
         Vec::new(),
         fields_atlas,
         Vec::new(),
