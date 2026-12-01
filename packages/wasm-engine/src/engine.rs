@@ -24,27 +24,27 @@ use crate::layers::scenery::SceneryLayer;
 use crate::layers::text::TextLayer;
 use crate::route::track::{
     TrackPoint, assign_lane_types, assign_lane_widths, integrate_track, lane_breakpoints,
-    split_segments_at, validate_lanes,
+    split_segments_at, validate_lanes, horizontal_length,
 };
 use wasm_bindgen::prelude::*;
 
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 pub struct Engine {
     /// The state every layer reads: the route, the playhead, the transport and the aspect (core.rs).
     /// `#[wasm_bindgen(skip)] pub`: off the JS surface, Rust-public so `tests/` can drive and read it.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub core: Core,
     /// The road ribbon: always there, because every track has a route (layers/road.rs).
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub road: RoadLayer,
     /// The textured ground (layers/field.rs). `None` when the track has no field spans.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub field: Option<FieldLayer>,
     /// The roadside billboards (layers/scenery.rs). `None` when the track declares no scenery.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub scenery: Option<SceneryLayer>,
     /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub text: Option<TextLayer>,
     /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
     /// 2·A][placed object records 9·O][label records 9·L]`, in the track's order. Sized ONCE by
@@ -52,7 +52,7 @@ pub struct Engine {
     /// its two entries — `set_value_block` (Rust-only, the tests) and `commit_value_block` (the JS
     /// entry, lib-value-entry), both through `adopt_value_block` — and read by each layer's emit
     /// through its slice. `#[wasm_bindgen(skip)]`: off the JS surface.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub values: Vec<f32>,
     /// The frame's STAGING block (lib-value-entry): the same length as `values`, the block JavaScript
     /// writes through `value_view`. `commit_value_block` checks it, copies it into `values` and seats
@@ -61,7 +61,7 @@ pub struct Engine {
     /// call (`from_config_bytes`'s glue does). Its two camera slots start at the default seat, so a
     /// commit that wrote only the layer slots keeps the camera. `#[wasm_bindgen(skip)] pub`: off the
     /// JS surface (the view is `value_view`), Rust-public so `tests/` can write it natively.
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub staging: Vec<f32>,
 }
 
@@ -111,7 +111,7 @@ zero_copy_pass!(
     "TextLayer::new sized the store for every declared label's glyph quads (road-frame and placed); the per-frame cull only DROPS labels/glyphs"
 );
 
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 impl Engine {
     /// Assemble an Engine around a core: the road layer and, when there are field spans, the field layer,
     /// each with its store sized. Scenery and text are set by the caller. The value block is sized
@@ -169,7 +169,7 @@ impl Engine {
     /// its sole constructor is `from_config_bytes` below (a prebuilt X2 `.bin`); the shared `from_parts`
     /// core both call is unchanged, so the two constructors + the two flavors converge byte-identically.
     #[cfg(feature = "studio")]
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(constructor))]
     pub fn new(config: JsValue) -> Result<Engine, JsError> {
         let cfg = EngineConfig::decode(&config)?;
         Engine::from_parts(
@@ -440,7 +440,7 @@ impl Engine {
         // segment list `integrate_track` consumes, so it validates against the up-front HORIZONTAL length
         // Σ seg.length (= the post-integration track_length; the split is length-preserving), not the
         // integrated one the field/scenery validators use. validate (L1–L6) → split at span/taper boundaries.
-        let seg_total_length: f32 = segments.iter().map(|s| s.length).sum();
+        let seg_total_length = horizontal_length(&segments);
         let lane_spans =
             validate_lanes(lane_spans, seg_total_length).map_err(|e| JsError::new(e.code()))?;
         let segments = if lane_spans.is_empty() {

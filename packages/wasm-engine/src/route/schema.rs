@@ -3,6 +3,8 @@
 //! lane GEOMETRY (split + per-sample width and style) lives in `route/track.rs`; the route IMPORTER
 //! (`RouteInput::to_segments`) lives in `route/polyline.rs`. The data + the error types live here.
 
+// Off with its attributes in the `tooling` flavor, which exports `encode_road_bytes` only.
+#[cfg(not(feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 
 /// The SHAPE of a lane divider (engine-lanes.v1.1 §4, lane-divider-type.md). `#[wasm_bindgen]` exports it to
@@ -10,7 +12,7 @@ use wasm_bindgen::prelude::*;
 /// `dividerPattern: wasm.DividerPattern.Double`. The decoder reads that number through `TryFrom<u8>` (rejects
 /// out-of-range at the boundary — its validity IS the type, the `Side` precedent, no domain-error row). COLOUR
 /// and dash lengths are SEPARATE `LaneSpan` axes, not folded into this enum (option B of OQ#3).
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum DividerPattern {
     Dashed, // 0 — the default: a dashed stripe (today's centre line); dash_on/dash_gap set the cadence

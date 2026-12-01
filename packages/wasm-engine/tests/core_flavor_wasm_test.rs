@@ -12,7 +12,11 @@
 //! lean render output is bit-for-bit the full flavor's, which `config_wire_wasm_test.rs`
 //! (`from_config_bytes == Engine::new`) already pins. This file proves the lean flavor is not a stub: it
 //! renders real, position-dependent geometry and rejects a hostile blob with the stable seam code.
-#![cfg(all(target_arch = "wasm32", not(feature = "studio")))]
+#![cfg(all(
+    target_arch = "wasm32",
+    not(feature = "studio"),
+    not(feature = "tooling")
+))]
 
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;

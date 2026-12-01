@@ -70,7 +70,7 @@ pub mod test_ext;
 // Flat re-exports: `tests/` import these by crate path (the monolith's root items kept reachable after
 // the split), and `Side` is the #[wasm_bindgen] JS enum.
 pub use base::wire::WireError;
-pub use config_wire::{WIRE_VERSION, decode as decode_config, encode as encode_config};
+pub use config_wire::{WIRE_VERSION, decode as decode_config, encode as encode_config, encode_road};
 pub use base::{consts, vec}; // OQ6 (a): the moved modules keep their tests/ paths
 pub use route::{polyline, track};
 pub use consts::{
@@ -94,6 +94,9 @@ pub use route::schema::{DividerPattern, LaneError, LaneSpan, RouteInput, RouteSe
 // `#[wasm_bindgen]` root compiles, so the lean flavor's `pub use` surface matches its actual JS surface.
 #[cfg(feature = "studio")]
 pub use config_wire::encode_config_bytes;
+// The one export of the `tooling` flavor, which the build calls (road-file, decision 79).
+#[cfg(feature = "tooling")]
+pub use config_wire::encode_road_bytes;
 pub use engine::Engine;
 pub use rows::Rows;
 pub use base::atlas::grid_cell_uv;

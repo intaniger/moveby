@@ -464,6 +464,13 @@ pub fn split_segments_at(segments: &[TrackSegment], breakpoints: &[f32]) -> Vec<
     out
 }
 
+/// The horizontal length of a route: `Σ seg.length`, in `f32`, in order. The lane rules and the road
+/// file's encoder both measure a route with it, so a span the encoder ends at the length is one the
+/// validator sees end there.
+pub(crate) fn horizontal_length(segments: &[TrackSegment]) -> f32 {
+    segments.iter().map(|segment| segment.length).sum()
+}
+
 /// Validate the lane spans (L1–L6 — the FIRST failure returns, atomic) and sort by `start`. A PURE
 /// fn of `(spans, track_length)` — the `cargo test` seam for the lane error model. `track_length` is the
 /// HORIZONTAL `Σ seg.length` (known before integration; the split is length-preserving). A span that

@@ -16,7 +16,7 @@ use wasm_engine::{
     WIRE_VERSION, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
-use wasm_engine::{decode_config, encode_config};
+use wasm_engine::{decode_config, encode_config, encode_road};
 
 // ── Builders ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1484,4 +1484,137 @@ fn route_v2_refuses_an_unknown_form_and_version() {
     let mut version_3 = bytes.clone();
     version_3[2] = 3;
     assert_eq!(decode_config(&version_3), Err(WireError::Version(3)));
+}
+
+// ── The road file's sections (road-file, decision 8) ─────────────────────────────────────────────────
+
+/// The numbers `readRoad` gives for the approved example road
+/// (`packages/moveby-build/tests/fixtures/road/valid.example.road.json`); its own tests pin them.
+const EXAMPLE_ROUTE: [i32; 11] = [2, 0, 12000, 0, 0, 8000, 45000, 400, 20000, -30000, 0];
+const EXAMPLE_LANES: [f32; 9] = [300.0, f32::INFINITY, 3.0, 1.0, 1.0, 1.0, 1.0, 3.0, 9.0];
+const EXAMPLE_FIELDS: [f32; 12] = [
+    0.0,
+    250.0,
+    2.0,
+    0.0,
+    250.0,
+    f32::INFINITY,
+    0.0,
+    9.0,
+    250.0,
+    f32::INFINITY,
+    1.0,
+    0.0,
+];
+/// A 4 × 4 field atlas: the example names the cells 0 and 9.
+const EXAMPLE_GRID: AtlasGrid = AtlasGrid {
+    cols: 4,
+    rows: 4,
+    px_width: 512,
+    px_height: 512,
+};
+
+fn example_road_bytes() -> Vec<u8> {
+    encode_road(&EXAMPLE_ROUTE, &EXAMPLE_LANES, &EXAMPLE_FIELDS, EXAMPLE_GRID)
+        .expect("the example road encodes")
+}
+
+/// Each section of a road comes back from the decoder as the road says it, and the engine takes it. The
+/// record layouts are a contract between `road.ts` and this decoder: this pins each field's place.
+#[test]
+fn road_sections_round_trip() {
+    let config = decode_config(&example_road_bytes()).expect("it decodes");
+    let segment = |length, turn, rise| RouteSegment { length, turn, rise };
+    assert_eq!(
+        config.route,
+        RouteInput::Segments(vec![
+            segment(120.0, 0.0, 0.0),
+            segment(80.0, 45.0, 4.0),
+            segment(200.0, -30.0, 0.0),
+        ])
+    );
+    assert_eq!(
+        config.lane_spans,
+        vec![LaneSpan {
+            start: 300.0,
+            end: 400.0, // "to the route's end": the length of this route
+            lane_count: 3,
+            divider_pattern: DividerPattern::Solid,
+            divider_color: [1.0, 1.0, 1.0],
+            dash_on: 3.0,
+            dash_gap: 9.0,
+        }]
+    );
+    let field = |start, end, side, cell| FieldSpan {
+        start,
+        end,
+        side,
+        texture_id: 0,
+        sprite: Some(cell),
+        cell_span: [1, 1],
+    };
+    assert_eq!(
+        config.fields,
+        vec![
+            field(0.0, Some(250.0), Side::Both, 0),
+            field(250.0, None, Side::Left, 9),
+            field(250.0, None, Side::Right, 0),
+        ]
+    );
+    assert_eq!(config.fields_atlas, Some(EXAMPLE_GRID));
+    assert_eq!((config.scenery, config.text), (None, None));
+    let engine = Engine::from_config_bytes(&example_road_bytes())
+        .ok()
+        .map(|engine| engine.track_length());
+    assert_eq!(engine, Some(400.0), "the engine loads the road");
+
+    // A road with a route alone: points with heights, no LANES and no FIELD section, and no grid.
+    let points = [1, 1, 137_000_000, 1_007_672_000, 0, 137_010_000, 1_007_673_000, 150];
+    let bytes = encode_road(&points, &[], &[], EXAMPLE_GRID).expect("a route alone encodes");
+    let config = decode_config(&bytes).expect("it decodes");
+    assert_eq!(
+        config.route,
+        RouteInput::Points {
+            // (13.7, 100.7672) and (13.701, 100.7673), by the polyline decoder's own arithmetic.
+            points: vec![
+                (1_370_000.0 * 1e-5, 10_076_720.0 * 1e-5),
+                (1_370_100.0 * 1e-5, 10_076_730.0 * 1e-5),
+            ],
+            heights: Some(vec![0.0, 15.0 * 1e-1]),
+        }
+    );
+    assert_eq!(config.fields_atlas, None);
+}
+
+/// Numbers that do not have the layout are refused, never read short or past their end.
+#[test]
+fn road_numbers_with_a_wrong_layout_are_refused() {
+    let refused = |route: &[i32], lanes: &[f32], fields: &[f32]| {
+        encode_road(route, lanes, fields, EXAMPLE_GRID) == Err(WireError::Unsupported("road"))
+    };
+    assert!(refused(&[], &[], &[]), "no route");
+    assert!(refused(&[3, 0], &[], &[]), "an unknown form");
+    assert!(refused(&[2, 0], &[], &[]), "no segment");
+    assert!(refused(&[2, 0, 0, 0, 0], &[], &[]), "a segment with no length");
+    assert!(refused(&[2, 0, 100, 0], &[], &[]), "a segment cut short");
+    assert!(refused(&[1, 2, 1, 1, 2, 2], &[], &[]), "a reserved flag");
+    assert!(refused(&[1, 0, 1, 1], &[], &[]), "one point");
+    assert!(refused(&EXAMPLE_ROUTE, &EXAMPLE_LANES[..8], &[]), "a lane record cut short");
+    assert!(refused(&EXAMPLE_ROUTE, &[], &EXAMPLE_FIELDS[..3]), "a field record cut short");
+    let mut lanes = EXAMPLE_LANES;
+    lanes[3] = 3.0;
+    assert!(refused(&EXAMPLE_ROUTE, &lanes, &[]), "an unknown divider");
+    let mut fields = EXAMPLE_FIELDS;
+    fields[2] = f32::NAN;
+    assert!(refused(&EXAMPLE_ROUTE, &[], &fields), "a side that is not a number");
+}
+
+/// The bytes of the example road are a committed file. The build writes it through the same code in
+/// WASM (`road_tooling_wasm_test.rs`) and through Node (`moveby-build/tests/road-encode.test.mts`).
+#[test]
+fn road_example_bytes_are_the_committed_fixture() {
+    assert_eq!(
+        example_road_bytes(),
+        include_bytes!("fixtures/road/example.road.bin")
+    );
 }

@@ -5,7 +5,8 @@
 
 use crate::base::varint::{write_svarint, write_uvarint};
 use crate::base::wire::{
-    Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError, qm, write_i32, write_str,
+    METRE_SCALE, Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError, qm, whole, write_i32,
+    write_str,
 };
 use crate::route::schema::{DividerPattern, LaneSpan, RouteInput, RouteSegment};
 
@@ -158,7 +159,87 @@ fn cm_to_metres(cm: i32) -> f32 {
     decimetres as f32 * 1e-1 + centimetres as f32 * 1e-2
 }
 
+/// The route of a road file from the numbers of `readRoad` (road-file, decision 2):
+/// `[form, flags, …records]`. The units are the wire's own (1e-7°, cm, 0.001°), so each integer converts
+/// exactly as the ROUTE reader converts it. `None`: an unknown form or flag, a record cut short, or a
+/// segment with no length.
+pub(crate) fn route_from_numbers(numbers: &[i32]) -> Option<RouteInput> {
+    let (&[form, flags], records) = numbers.split_first_chunk::<2>()?;
+    let form = u8::try_from(form).ok()?;
+    let flags = u8::try_from(flags).ok()?;
+    match form {
+        ROUTE_FORM_POINTS if flags & !FLAG_HEIGHTS == 0 => {
+            let with_heights = flags == FLAG_HEIGHTS;
+            let stride = if with_heights { 3 } else { 2 };
+            let records = records.chunks_exact(stride);
+            if !records.remainder().is_empty() {
+                return None;
+            }
+            let points = records
+                .clone()
+                .map(|record| (e7_to_degrees(record[0]), e7_to_degrees(record[1])))
+                .collect();
+            let heights =
+                with_heights.then(|| records.map(|record| cm_to_metres(record[2])).collect());
+            Some(RouteInput::Points { points, heights })
+        }
+        ROUTE_FORM_SEGMENTS if flags == 0 => {
+            let records = records.chunks_exact(3);
+            if !records.remainder().is_empty() {
+                return None;
+            }
+            records
+                .map(|record| {
+                    (record[0] > 0).then(|| RouteSegment {
+                        length: record[0] as f32 / METRE_SCALE,
+                        turn: record[1] as f32 / TURN_SCALE,
+                        rise: record[2] as f32 / METRE_SCALE,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(RouteInput::Segments)
+        }
+        _ => None,
+    }
+}
+
 // ── LANES ───────────────────────────────────────────────────────────────────────────────────────────
+
+/// The numbers of one lane span in `readRoad`'s `laneRecords`.
+const LANE_RECORD: usize = 9;
+
+/// The lane spans of a road file: `[start, end, lane_count, divider, r, g, b, dash_on, dash_gap]` per
+/// span. An `end` of ∞ means "to the route's end" and takes `route_length`. `None`: a record cut short,
+/// a `start` that is not finite, or a count or divider that is not one. The lane RULES (L1–L6) run
+/// when the track is loaded.
+pub(crate) fn lane_spans_from_records(records: &[f32], route_length: f32) -> Option<Vec<LaneSpan>> {
+    let records = records.chunks_exact(LANE_RECORD);
+    if !records.remainder().is_empty() {
+        return None;
+    }
+    records
+        .map(|record| {
+            let &[start, end, lane_count, divider, red, green, blue, dash_on, dash_gap] = record
+            else {
+                return None; // unreachable: `chunks_exact` gives LANE_RECORD numbers
+            };
+            let end = if end == f32::INFINITY { route_length } else { end };
+            if !start.is_finite() || !end.is_finite() {
+                return None;
+            }
+            let divider = u8::try_from(whole(divider)?).ok()?;
+            Some(LaneSpan {
+                start,
+                end,
+                lane_count: whole(lane_count)?,
+                divider_pattern: DividerPattern::try_from(divider).ok()?,
+                divider_color: [red, green, blue],
+                dash_on,
+                dash_gap,
+            })
+        })
+        .collect()
+}
 
 pub(crate) fn write_lanes(buf: &mut Vec<u8>, lane_spans: &[LaneSpan]) {
     write_uvarint(buf, lane_spans.len() as u32);

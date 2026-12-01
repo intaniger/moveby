@@ -8,7 +8,7 @@
 
 ## Status — latest (2026-12-02)
 
-Phases 1 to 3 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
+Phases 1 to 4 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
 order defers every comprehension question (`D`, on the board).
 
 The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
@@ -26,6 +26,11 @@ The build differs from the letter of this plan in these places. Tiger can revers
   (`end` = ∞), and the records say `Infinity` for "to the route's end". The cost is a tolerance rule in
   the engine. The other option was an optional `end` and a LANES version 2.
 - 12 test files changed for the new route input, not 7.
+- In the `tooling` flavor, every other `#[wasm_bindgen]` is off (`cfg_attr`), so `encode_road_bytes` is
+  the one export. The wasm tests of the page's surface still compile and run there.
+- The `tooling` flavor builds with `--target nodejs`, not `bundler`: the build loads it in Node.
+- The export gives a whole track file: the format byte, then ROUTE, LANES and FIELD.
+- The encoder refuses numbers that do not have the record layout (`WIRE_UNSUPPORTED`).
 - The smoothing spreads a rise over the neighbour segments. `[80 m, rise 4] [200 m]` is 2.57 m high at
   80 m, and 4 m high at the end. The net rise is kept. The rise of one segment is not.
 
@@ -349,6 +354,8 @@ input.
   tangents does the first segment ramp between, and which heights does the second of them read?
 - **D38, Phase 3.** A 4-lane span with `end` 199.98 on a 200 m straight: does `validate_lanes` open it,
   and what half width does the sample at 200 m then get?
+- **D39, Phase 4.** `encodeRoad` gets a road whose last lane record ends at `Infinity`: which function
+  replaces the `Infinity`, with what value, and what writes `end` on a field record that holds it?
 
 ---
 

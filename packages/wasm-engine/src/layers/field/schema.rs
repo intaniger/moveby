@@ -4,6 +4,8 @@
 //! `#[wasm_bindgen]` JS export among the schema types.
 
 use crate::base::atlas::AtlasGrid;
+// Off with its attributes in the `tooling` flavor, which exports `encode_road_bytes` only.
+#[cfg(not(feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 
 /// Which side(s) of the road a field span covers, in driving direction. `#[wasm_bindgen]` exports
@@ -11,7 +13,7 @@ use wasm_bindgen::prelude::*;
 /// `side: wasm.Side.Both`. The decoder reads that number and maps it through `TryFrom<u8>` below, which
 /// rejects an out-of-range value at the boundary (contract §5: `side` has no domain-error row; its
 /// validity IS the type).
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Side {
     Left,

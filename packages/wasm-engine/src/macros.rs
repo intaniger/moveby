@@ -19,7 +19,7 @@
 /// refilled with the buffer.
 macro_rules! zero_copy_pass {
     (required $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, $max:ident, $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
+        #[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
         impl Engine {
             pub fn $getter(&self) -> usize {
                 self.$layer.$max * 4
@@ -44,7 +44,7 @@ macro_rules! zero_copy_pass {
         }
     };
     (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
+        #[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
         impl Engine {
             pub fn $getter(&self) -> usize {
                 self.$layer.as_ref().map_or(0, |layer| layer.$max * 4)
@@ -83,7 +83,7 @@ macro_rules! zero_copy_pass {
     // text; none for scenery), so the offset is computed in the refill body — the ONE order:
     // camera slots, then each named layer's slice.
     (optional $layer:ident, $getter:ident, $fill:ident, $refill:ident, $vbuf:ident, [$($ranges:ident),*], $max:ident, values_before [$($before:ident),*], $emit:ident, $why:literal) => {
-        #[wasm_bindgen]
+        #[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
         impl Engine {
             pub fn $getter(&self) -> usize {
                 self.$layer.as_ref().map_or(0, |layer| layer.$max * 4)

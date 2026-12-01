@@ -5,12 +5,14 @@
 
 use crate::layers::scenery::schema::{PlacedObject, SceneryAsset};
 use crate::layers::text::schema::PlacedLabel;
+// Off with its attributes in the `tooling` flavor, which exports `encode_road_bytes` only.
+#[cfg(not(feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 
 /// The placed rows of a scene before the engine is built: the assets, the placed objects in the
 /// engine's record order, and the placed labels in theirs. Each method appends one row, so an index
 /// is the order of the calls. The arguments inside a call are positional.
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 #[derive(Default)]
 pub struct Rows {
     pub(crate) assets: Vec<SceneryAsset>,
@@ -18,10 +20,10 @@ pub struct Rows {
     pub(crate) labels: Vec<PlacedLabel>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 impl Rows {
     /// No rows.
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(constructor))]
     pub fn new() -> Rows {
         Rows::default()
     }

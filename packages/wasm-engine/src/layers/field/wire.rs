@@ -19,7 +19,7 @@
 
 use crate::base::atlas::AtlasGrid;
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{qm, write_u16, Reader, WireError};
+use crate::base::wire::{qm, whole, write_u16, Reader, WireError};
 use crate::layers::field::schema::{FieldSpan, Side};
 
 /// Encode the `fields` section. Refuses fail-loud (`W5`) the moment ANY span is FILE mode — checked
@@ -143,3 +143,36 @@ pub(crate) fn read_fields_atlas(
     }))
 }
 
+/// The numbers of one field span in `readRoad`'s `fieldRecords`.
+const FIELD_RECORD: usize = 4;
+
+/// The field spans of a road file: `[start, end, side, tile]` per span. An `end` of ∞ means "to the
+/// route's end", which a field span says as `None`. A road file's field is one atlas cell per tile.
+/// `None`: a record cut short, a bound that is not finite, or a side or tile that is not one. The field
+/// RULES (E1–E6) run when the track is loaded.
+pub(crate) fn field_spans_from_records(records: &[f32]) -> Option<Vec<FieldSpan>> {
+    let records = records.chunks_exact(FIELD_RECORD);
+    if !records.remainder().is_empty() {
+        return None;
+    }
+    records
+        .map(|record| {
+            let &[start, end, side, tile] = record else {
+                return None; // unreachable: `chunks_exact` gives FIELD_RECORD numbers
+            };
+            let end = (end != f32::INFINITY).then_some(end);
+            if !start.is_finite() || end.is_some_and(|end| !end.is_finite()) {
+                return None;
+            }
+            let side = u8::try_from(whole(side)?).ok()?;
+            Some(FieldSpan {
+                start,
+                end,
+                side: Side::try_from(side).ok()?,
+                texture_id: 0,
+                sprite: Some(u16::try_from(whole(tile)?).ok()?),
+                cell_span: [1, 1],
+            })
+        })
+        .collect()
+}

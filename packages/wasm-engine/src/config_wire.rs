@@ -54,16 +54,20 @@
 //! no mode bit, `sprite` is always present and `texture_id` never crosses the seam. Author order is
 //! preserved (`start` is a plain quantum, not a delta); `resolve_and_validate_fields` sorts downstream.
 
-// `wasm_bindgen` is reached ONLY by the studio-only `encode_config_bytes` export below; gate the import
-// with it so the lean `dist-core` flavor has no unused-import warning (engine-build-flavors RFC).
-#[cfg(feature = "studio")]
+// `wasm_bindgen` is reached ONLY by the two exports below, `encode_config_bytes` (studio) and
+// `encode_road_bytes` (tooling); gate the import with them so the lean `dist-core` flavor has no
+// unused-import warning (engine-build-flavors RFC).
+#[cfg(any(feature = "studio", feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 
 
+use crate::base::atlas::AtlasGrid;
 use crate::base::varint::write_uvarint;
 use crate::base::wire::{Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError};
 use crate::contract::EngineConfig;
-use crate::layers::field::wire::{read_fields, read_fields_atlas, write_fields, write_fields_atlas};
+use crate::layers::field::wire::{
+    field_spans_from_records, read_fields, read_fields_atlas, write_fields, write_fields_atlas,
+};
 use crate::layers::scenery::wire::{
     read_scenery, section_version as scenery_section_version, write_scenery,
     write_scenery_placed,
@@ -71,7 +75,10 @@ use crate::layers::scenery::wire::{
 use crate::layers::text::wire::{
     read_text, section_version as text_section_version, write_text, write_text_placed,
 };
-use crate::route::wire::{read_lanes, read_route, write_lanes, write_route};
+use crate::route::track::horizontal_length;
+use crate::route::wire::{
+    lane_spans_from_records, read_lanes, read_route, route_from_numbers, write_lanes, write_route,
+};
 
 /// The format byte that leads every file. `decode` rejects any other value (`WireError::Version`), so a
 /// reader never misreads a file of another format. The frame after it is in the module doc.
@@ -181,6 +188,64 @@ pub fn encode_config_bytes(config: JsValue) -> Result<Vec<u8>, JsError> {
     encode(&cfg).map_err(|error| JsError::new(error.code()))
 }
 
+
+// ── The road file ─────────────────────────────────────────────────────────────────────────────────
+
+/// The track of a road file (road-file, decision 8): the format byte, then the ROUTE, LANES and FIELD
+/// sections, from the numbers that `packages/moveby-build`'s `readRoad` gives. The reader has checked
+/// the road; this function only shapes the numbers and encodes them. A lane span that runs to the
+/// route's end takes the length of THIS route, measured as `from_parts` measures it. `field_grid` is the
+/// grid of the field tiles (`atlas.json`); it is written only when there is a field span. Numbers that do
+/// not have the layout, or a route with no segment, are refused (`W5`, `"road"`).
+pub fn encode_road(
+    route: &[i32],
+    lane_records: &[f32],
+    field_records: &[f32],
+    field_grid: AtlasGrid,
+) -> Result<Vec<u8>, WireError> {
+    let refused = || WireError::Unsupported("road");
+    let route = route_from_numbers(route).ok_or_else(refused)?;
+    let segments = route.to_segments().map_err(|_| refused())?;
+    if segments.is_empty() {
+        return Err(refused());
+    }
+    let lane_spans = lane_spans_from_records(lane_records, horizontal_length(&segments))
+        .ok_or_else(refused)?;
+    let fields = field_spans_from_records(field_records).ok_or_else(refused)?;
+    let fields_atlas = (!fields.is_empty()).then_some(field_grid);
+    encode(&EngineConfig {
+        route,
+        fields,
+        fields_atlas,
+        lane_spans,
+        scenery: None,
+        text: None,
+    })
+}
+
+/// The TOOLING export (road-file, decisions 8 and 79): `encode_road` for the build, in Node. It is the
+/// one export of the `tooling` flavor, and no page's `.wasm` has it. The four numbers after the records
+/// are the field grid.
+#[cfg(feature = "tooling")]
+#[wasm_bindgen]
+pub fn encode_road_bytes(
+    route: &[i32],
+    lane_records: &[f32],
+    field_records: &[f32],
+    cols: u32,
+    rows: u32,
+    px_width: u32,
+    px_height: u32,
+) -> Result<Vec<u8>, JsError> {
+    let field_grid = AtlasGrid {
+        cols,
+        rows,
+        px_width,
+        px_height,
+    };
+    encode_road(route, lane_records, field_records, field_grid)
+        .map_err(|error| JsError::new(error.code()))
+}
 
 // ── Decode ────────────────────────────────────────────────────────────────────────────────────────
 

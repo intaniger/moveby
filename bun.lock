@@ -21,6 +21,7 @@
       "name": "@repo/moveby-build",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/wasm-engine": "workspace:*",
         "ajv": "^8.17.1",
       },
     },

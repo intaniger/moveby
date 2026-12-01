@@ -59,7 +59,7 @@ impl WireError {
 }
 
 // Fixed-point grains (OQ4). `scale` is deliberately NOT quantized (carried as `f32`); see the module doc.
-const METRE_SCALE: f32 = 100.0; // metre → cm
+pub(crate) const METRE_SCALE: f32 = 100.0; // metre → cm
 const DEGREE_SCALE: f32 = 10.0; // degree → 0.1°
 
 // The rotation origin's grain: a [0,1]-bounded fraction, the divider_color u8-fraction idiom
@@ -94,6 +94,12 @@ pub const SECTION_VERSION_V1: u8 = 1;
 /// entries; TEXT: the placed labels) after the version-1 bytes. SCENERY and TEXT accept both
 /// versions; every other tag accepts `SECTION_VERSION_V1` only.
 pub const SECTION_VERSION_V2: u8 = 2;
+
+/// A number from a typed array that must be a whole number from 0 up: a count, a code, a tile index.
+/// `None` for a fraction, a negative number, NaN or ∞.
+pub(crate) fn whole(value: f32) -> Option<u32> {
+    (value >= 0.0 && value <= u32::MAX as f32 && value.fract() == 0.0).then_some(value as u32)
+}
 
 pub(crate) fn write_u16(buf: &mut Vec<u8>, v: u16) {
     buf.extend_from_slice(&v.to_le_bytes());

@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./road": "./src/road.ts"
+    "./road": "./src/road.ts",
+    "./encode": "./src/encode.ts"
   },
   "dependencies": {
+    "@repo/wasm-engine": "workspace:*",
     "ajv": "^8.17.1"
   }
 }

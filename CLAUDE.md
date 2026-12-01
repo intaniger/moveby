@@ -686,8 +686,9 @@ TypeScript binding, and a scene language. It was extracted from `~/works/interac
 
 | Path | What it holds |
 |------|---------------|
-| `packages/wasm-engine/` | the Rust crate, with two build flavors (`studio` on and off) |
+| `packages/wasm-engine/` | the Rust crate, with three build flavors: `studio` on, `studio` off, and `tooling` |
 | `packages/engine-binding/` | the TypeScript binding and the GLSL shaders |
+| `packages/moveby-build/` | the build-time TypeScript: the `road.json` schema, its reader and its encoder |
 | `.claude/tasks/_library-extraction.md` | **the board**: the single source of truth for scheduling |
 
 This repository has no `.claude/tasks/_index.md`. Where a copied document names that file, read the
@@ -697,13 +698,13 @@ board above.
 
 | Command | What it proves |
 |---------|----------------|
-| `bun run test` (at the repository root) | all tests: the Rust tests in both flavors, then the binding tests |
-| `cargo test` and `cargo test --no-default-features` (in `packages/wasm-engine/`) | the Rust tests, in both flavors |
-| `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in both flavors |
-| `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, and the scene module's tests against the real engine (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
+| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once) |
+| `cargo test`, `cargo test --no-default-features` and `cargo test --no-default-features --features tooling` (in `packages/wasm-engine/`) | the Rust tests, in the three flavors |
+| `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in the three flavors |
+| `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
 | `cargo clippy` (in `packages/wasm-engine/`) | lint. No new warning is accepted |
 | `bun run check-types` | builds the engine and type-checks the binding |
-| `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor) and `dist-core/` (lean flavor) |
+| `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor), `dist-core/` (lean flavor) and `dist-tooling/` (the build's encoder, for Node) |
 | `bun run build` | the ship build. It needs a nightly toolchain |
 
 A plan names the exact command and the exact test of each phase (§3.3). Three more rules hold for every
