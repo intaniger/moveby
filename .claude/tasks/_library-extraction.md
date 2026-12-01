@@ -318,9 +318,9 @@ Questions that Tiger deferred. Each RFC holds the full text. `approved` needs th
 | D33 | scene-wasm-handoff | 3 | a grid-only track with no TEXT section, and rows of an asset, an object and a label: which `SceneTrackError` `fit_scene_rows` returns, after how many of its three checks — and does the SCENERY section hold the asset afterwards |
 | D34 | scene-wasm-handoff | 4 | the guide scene's 22 staging slots: which two no leaf feeds and where each gets its committed value; then a NaN `tree_1.scale` — which line of `Track.draw` throws, and what `position()` reads afterwards |
 | D35 | scene-wasm-handoff | 5 | the corpus scene (193 placed objects, no road-frame object): what `max_scenery_draw_bytes()` returned before and after Phase 5, which line computes it — and which `if` in `SceneryPass` decided whether a page drew any image |
-| D36 | road-file | 1 | a file whose `route.segments` is `[]` and whose `lanes` is `[{from: 50}]`: which of `ROUTE_SHORT` and `CHANGE_ORDER` does `readRoad` throw, and which call in `readRoad` decides that order |
+| D36 | road-file | 1 | a file whose `route.segments` is `[]` and whose `lanes` is `[{from: 50}]`: which of `ROUTE_SHORT` and `CHANGE_ORDER` does `readRoad` throw, and which call order in `readRoad` decides it |
 | D37 | road-file | 2 | `segments: [{length: 80, rise: 4}, {length: 200}]`: in `smooth_slopes`, which two tangents does the first segment ramp between, and which heights does the second of them read |
-| D38 | road-file | 3 | a 4-lane span with `end` 199.98 on a 200 m straight: does `validate_lanes` open it, and what half width does the sample at 200 m then get |
-| D39 | road-file | 4 | `encodeRoad` gets a road whose last lane record ends at `Infinity`: which function replaces it and with what value, and how does a field record that holds it reach the wire |
-| D40 | road-file | 5 | `deployment-service.road.json` ends with `{from: 2326}` in `lanes`: what record does it write, and what happens to the frames near the end if it is deleted |
+| D38 | road-file | 3 | a lane span with `end` 199.98 on a 200 m straight: which comparison in `validate_lanes` decides whether it opens, and at `s` = 200 which branch of `lane_half_width` sets the width |
+| D39 | road-file | 4 | `encodeRoad` gets a road whose last lane record and last field record end at `Infinity`: which function replaces each one, and with what |
+| D40 | road-file | 5 | `deployment-service.road.json` ends its `lanes` with `{from: 2326}`: which line of `laneRecords` handles that entry, and what does the span before it get as its `end` |
 

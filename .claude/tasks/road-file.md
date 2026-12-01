@@ -365,16 +365,18 @@ input.
 
 ## Comprehension questions (deferred)
 
-- **D36, Phase 1.** A file whose `route.segments` is `[]` and whose `lanes` is `[{from: 50}]`: which of
-  `ROUTE_SHORT` and `CHANGE_ORDER` does `readRoad` throw, and which call decides that order?
+- **D36, Phase 1.** A file whose `route.segments` is `[]` and whose `lanes` is `[{from: 50}]`: which
+  of `ROUTE_SHORT` and `CHANGE_ORDER` does `readRoad` throw, and which call order in `readRoad`
+  decides it?
 - **D37, Phase 2.** `segments: [{length: 80, rise: 4}, {length: 200}]`: in `smooth_slopes`, which two
   tangents does the first segment ramp between, and which heights does the second of them read?
-- **D38, Phase 3.** A 4-lane span with `end` 199.98 on a 200 m straight: does `validate_lanes` open it,
-  and what half width does the sample at 200 m then get?
-- **D39, Phase 4.** `encodeRoad` gets a road whose last lane record ends at `Infinity`: which function
-  replaces the `Infinity`, with what value, and what writes `end` on a field record that holds it?
-- **D40, Phase 5.** The extracted `deployment-service.road.json` ends with `{from: 2326}` in `lanes`.
-  What record does that entry write, and what happens to the frames near the end if it is deleted?
+- **D38, Phase 3.** A lane span with `end` 199.98 on a 200 m straight: which comparison in
+  `validate_lanes` decides whether it opens, and at `s` = 200 which branch of `lane_half_width` sets
+  the width?
+- **D39, Phase 4.** `encodeRoad` gets a road whose last lane record and last field record end at
+  `Infinity`: which function replaces each one, and with what?
+- **D40, Phase 5.** `deployment-service.road.json` ends its `lanes` with `{from: 2326}`: which line of
+  `laneRecords` handles that entry, and what does the span before it get as its `end`?
 
 ---
 
