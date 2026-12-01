@@ -90,4 +90,20 @@ impl EngineConfig {
         }
         Ok(())
     }
+
+    /// The first asset of `rows` whose cell block does not fit the track's atlas grid
+    /// (`SceneryAsset::block_fits_grid`, the O12 rule): its index among the rows' assets, or none.
+    /// A query that builds nothing. The engine's own refusal names no asset (a code crosses the
+    /// seam, not a name); `loadTrack` asks this first, so it can name the record (`SCENE_ASSET`).
+    /// A track whose atlas is itself no grid is not this query's to name: it finds nothing, and
+    /// the construction refuses the track (O1).
+    pub fn first_asset_outside_grid(&self, rows: &Rows) -> Option<usize> {
+        let scenery = self.scenery.as_ref()?;
+        if scenery.atlas.dims_bad() {
+            return None;
+        }
+        rows.assets
+            .iter()
+            .position(|asset| !asset.block_fits_grid(&scenery.atlas))
+    }
 }

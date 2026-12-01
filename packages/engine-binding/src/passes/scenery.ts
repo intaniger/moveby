@@ -30,7 +30,7 @@ import {
 const SCENERY_FLOATS_PER_VERTEX = 5;
 
 /// The scenery's codes: its atlas grid, sprites, objects and its image.
-/// `SCENE_VALUE` is raised when a scene module hands the engine a value it cannot draw (decision 36).
+/// `SCENE_VALUE`, for a value a scene module hands the engine, is in `SCENE_MODULE_ERRORS`.
 export const SCENERY_ERRORS = {
   SCENERY_ATLAS:
     "The scenery atlas grid is bad: cols and rows are at least 1, each pixel size is a whole number of cells, and the grid has at most 65,536 cells.",
@@ -45,8 +45,6 @@ export const SCENERY_ERRORS = {
   SCENERY_ROTATION: "An object's rotation must be a finite number.",
   SCENERY_ORIGIN: "An object's rotation origin must be on the card: each part from 0 to 1.",
   SCENERY_ANIM: "An object has an animate, oscillate or shape key. Animation moved to the scene module.",
-  SCENE_VALUE:
-    "A value from the scene is out of range: not finite, a size below 0, or an alpha, a pivot part or a colour part outside 0 to 1.",
   SCENERY_CAPACITY: "The track has more scenery quads than one draw can index.",
   SCENERY_IMAGE_MISSING: "The scenery layer has no image to draw from.",
 } as const;

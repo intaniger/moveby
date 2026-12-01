@@ -2,3 +2,9 @@
 # raw-import ../shaders/*.glsl. Bun reads this file from the folder it runs in, so tests run from here.
 [loader]
 ".glsl" = "text"
+
+# Give the engine's `.wasm` its named exports in `bun test`, as a page's bundler does, so a test can load the
+# real engine (`@repo/wasm-engine`). Needs the gate build once: `bun run --cwd packages/wasm-engine build:stable`.
+# The plugin: packages/engine-binding/tests/wasm-exports.ts.
+[test]
+preload = ["./packages/engine-binding/tests/wasm-exports.ts"]

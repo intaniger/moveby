@@ -62,6 +62,28 @@ pub struct SceneryAsset {
     pub cell_span: [u32; 2],
 }
 
+impl SceneryAsset {
+    /// Whether the asset's cell block fits the grid: each span is at least 1, and the block that
+    /// starts at the asset's cell ends inside the grid. O12's rule, in its one home —
+    /// `validate_scenery` reads it, and so does the query that names an asset for a scene
+    /// (`EngineConfig::first_asset_outside_grid`). The sums are in u64 so a hostile huge span fails
+    /// loud here rather than overflowing u32 (`span_*` is caller-supplied up to u32::MAX).
+    /// A grid with no column or no row fits nothing: the query runs before O1 refuses such a track,
+    /// so this must not divide by zero.
+    pub fn block_fits_grid(&self, atlas: &AtlasGrid) -> bool {
+        if atlas.cols == 0 || atlas.rows == 0 {
+            return false;
+        }
+        let col0 = u32::from(self.cell) % atlas.cols;
+        let row0 = u32::from(self.cell) / atlas.cols;
+        let [span_cols, span_rows] = self.cell_span;
+        span_cols >= 1
+            && span_rows >= 1
+            && u64::from(col0) + u64::from(span_cols) <= u64::from(atlas.cols)
+            && u64::from(row0) + u64::from(span_rows) <= u64::from(atlas.rows)
+    }
+}
+
 /// One PLACED object's static row (lib-world-objects, Decision 1): which asset it binds to.
 /// Everything else arrives PER FRAME in the value block — `x, y, z, yaw, pitch, roll, scale`, and
 /// the pivot `origin_x, origin_y` (9 `f32` per record; scene-wasm-handoff, decision 75) — so there is
@@ -214,17 +236,9 @@ pub fn validate_scenery(
     }
     // O12 (lib-world-objects) — each ASSET: its cell in the grid and its block fitting, the O2/O7
     // twins on the asset's own table (every placed entry's `asset` index joins here, so a bad asset
-    // would poison every card that binds it). The sums are in u64 like O7, so a hostile huge span
-    // fails loud instead of overflowing u32.
+    // would poison every card that binds it). The block rule is `SceneryAsset::block_fits_grid`.
     for asset in &scenery.assets {
-        let col0 = u32::from(asset.cell) % atlas.cols;
-        let row0 = u32::from(asset.cell) / atlas.cols;
-        let [span_cols, span_rows] = asset.cell_span;
-        let bad_block = span_cols < 1
-            || span_rows < 1
-            || u64::from(col0) + u64::from(span_cols) > u64::from(atlas.cols)
-            || u64::from(row0) + u64::from(span_rows) > u64::from(atlas.rows);
-        if u32::from(asset.cell) >= cell_count || bad_block {
+        if u32::from(asset.cell) >= cell_count || !asset.block_fits_grid(&atlas) {
             return Err(SceneryError::Asset);
         }
     }

@@ -8,7 +8,8 @@ use wasm_engine::consts::CAMERA_HEIGHT;
 use wasm_engine::{
     AtlasGrid, Engine, EngineConfig, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel,
     PlacedObject, Rows, SCENERY_FLOATS_PER_VERTEX, SceneTrackError, SceneryAsset, SceneryConfig,
-    TEXT_FLOATS_PER_VERTEX, TextConfig, decode_config, encode_config,
+    SceneryError, TEXT_FLOATS_PER_VERTEX, TextConfig, decode_config, encode_config,
+    validate_scenery,
 };
 
 const POLYLINE: &str = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
@@ -346,4 +347,97 @@ fn no_rows_fit_any_track_and_a_scene_track_fits_every_row() {
         }]
     );
     assert!(text.labels.is_empty(), "the road-frame part is untouched");
+}
+
+// ── The query that names an asset O12 refuses ──────────────────────────────────────────────────────
+
+/// Assets over the 2×2 grid, each `(cell, [span_cols, span_rows])`, as the engine's own rows.
+fn scenery_assets(specs: &[(u16, [u32; 2])]) -> Vec<SceneryAsset> {
+    specs
+        .iter()
+        .map(|&(cell, span)| SceneryAsset {
+            cell,
+            cell_span: span,
+        })
+        .collect()
+}
+
+/// The same assets, as a page fills them.
+fn assets(specs: &[(u16, [u32; 2])]) -> Rows {
+    let mut rows = Rows::default();
+    for &(cell, span) in specs {
+        rows.asset(cell, span[0], span[1]);
+    }
+    rows
+}
+
+/// `first_asset_outside_grid` gives the index of the first asset whose block leaves the grid — a
+/// block too wide, too tall, a cell past the grid's last, an empty span — or none when every block
+/// fits. Its verdict is O12's own: it finds an asset exactly when `validate_scenery` refuses one.
+#[test]
+fn first_asset_outside_grid_is_o12_with_an_index() {
+    let config = decode_config(&scene_track()).expect("the scene track decodes");
+    // A 2×2 block from the first cell, and a one-by-two block from the top-right cell.
+    let fits = [(0, [1, 1]), (3, [1, 1]), (0, [2, 2]), (1, [1, 2])];
+    assert_eq!(config.first_asset_outside_grid(&assets(&fits)), None, "every block fits the 2×2 grid");
+
+    let too_wide = [(0, [1, 1]), (3, [2, 1]), (1, [1, 1])]; // cell 3 is the bottom-right: 2 cols run off
+    let too_tall = [(1, [1, 1]), (3, [1, 2])]; // … and 2 rows run off
+    let past_the_grid = [(0, [1, 1]), (4, [1, 1])]; // four cells: 0, 1, 2, 3
+    let empty_span = [(0, [1, 1]), (1, [0, 1])];
+    for specs in [&too_wide[..], &too_tall[..], &past_the_grid[..], &empty_span[..]] {
+        assert_eq!(config.first_asset_outside_grid(&assets(specs)), Some(1), "{specs:?}");
+        // O12 itself, on the same assets: refused.
+        let scenery = SceneryConfig {
+            assets: scenery_assets(specs),
+            ..grid()
+        };
+        assert_eq!(
+            validate_scenery(scenery, 100.0),
+            Err(SceneryError::Asset),
+            "the query and O12 read one rule"
+        );
+    }
+    let scenery = SceneryConfig {
+        assets: scenery_assets(&fits),
+        ..grid()
+    };
+    assert!(validate_scenery(scenery, 100.0).is_ok(), "and both accept every fitting block");
+
+    // No SCENERY section: no grid to leave. The construction refuses such rows (`SCENE_TRACK`).
+    let bare = decode_config(&encode_config(&track(None, None)).expect("the bare track encodes"))
+        .expect("the bare track decodes");
+    assert_eq!(bare.first_asset_outside_grid(&assets(&past_the_grid)), None);
+}
+
+/// The query runs before `from_parts`, so no rule has yet refused the track: a degenerate atlas (a
+/// count of 0, which the wire carries) must not make it divide by zero. It finds nothing to name;
+/// the construction refuses the track itself (`SCENERY_ATLAS`).
+#[test]
+fn first_asset_outside_grid_survives_a_degenerate_atlas() {
+    for atlas in [
+        AtlasGrid {
+            cols: 0,
+            rows: 2,
+            px_width: 64,
+            px_height: 64,
+        },
+        AtlasGrid {
+            cols: 2,
+            rows: 0,
+            px_width: 64,
+            px_height: 64,
+        },
+    ] {
+        let bytes = encode_config(&track(
+            Some(SceneryConfig {
+                atlas,
+                ..grid()
+            }),
+            None,
+        ))
+        .expect("the track encodes");
+        let config = decode_config(&bytes).expect("the track decodes");
+        assert_eq!(config.first_asset_outside_grid(&assets(&[(0, [1, 1])])), None, "{atlas:?}");
+    }
 }

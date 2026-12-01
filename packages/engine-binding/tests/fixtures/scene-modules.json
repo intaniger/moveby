@@ -1933,6 +1933,489 @@
         }
       ]
     },
+    "nested-inputs": {
+      "about": "a dynamic group (camera.x) and a using group (lamp.start)",
+      "sources": {
+        "main.moveby": "dynamic { position, camera { x } }\nusing { moveby { asset { tree } }, lamp { start } }\n\nout field camera_x = camera.x\n\nobject tree_1 = image(moveby.asset.tree) {\n    x = lamp.start, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,\n    origin_x = 0.5, origin_y = 0\n}\n"
+      },
+      "dynamic": [
+        "position",
+        "camera.x"
+      ],
+      "using": [
+        "moveby.asset.tree",
+        "lamp.start"
+      ],
+      "outOffset": 16,
+      "leaves": [
+        "camera_x",
+        "tree_1.x",
+        "tree_1.y",
+        "tree_1.z",
+        "tree_1.yaw",
+        "tree_1.pitch",
+        "tree_1.roll",
+        "tree_1.scale",
+        "tree_1.origin_x",
+        "tree_1.origin_y"
+      ],
+      "objects": [
+        {
+          "name": "tree_1",
+          "firstLeaf": 1,
+          "leafCount": 9,
+          "kind": {
+            "name": "image",
+            "id": 0,
+            "args": [
+              {
+                "kind": "using",
+                "slot": 2
+              }
+            ]
+          }
+        }
+      ],
+      "host": "AgIIcG9zaXRpb24IY2FtZXJhLngCEW1vdmVieS5hc3NldC50cmVlCmxhbXAuc3RhcnQQCghjYW1lcmFfeAh0cmVlXzEueAh0cmVlXzEueQh0cmVlXzEuegp0cmVlXzEueWF3DHRyZWVfMS5waXRjaAt0cmVlXzEucm9sbAx0cmVlXzEuc2NhbGUPdHJlZV8xLm9yaWdpbl94D3RyZWVfMS5vcmlnaW5feQEGdHJlZV8xAQkBBWltYWdlAAECAgAA",
+      "module": "AGFzbQEAAAABDQNgAAF9YAJ9fQBgAAADDg0AAAAAAAAAAAAAAQECBQQBAQEBBgYBfwFBAQsHJAQHJG1lbW9yeQIABSRpbml0AAoFJGZpbGwACwYkcmVzZXQADAqtBQ0JAQR9QQAqAgQLCQEEfUEAKgIMCwkBBH1DAAAAAAsJAQR9QwAAoEELCQEEfUMAAAAACwkBBH1DAAAAAAsJAQR9QwAAAAALCQEEfUMAAIA/CwkBBH1DAAAAPwsJAQR9QwAAAAALFABBCCAAOAIAQQwgATgCAEEBJAALrgQCAX0MfyMAIAC8QTgoAgBHciEDQQAgADgCAEE4IAC8NgIAIwAgAbxBPCgCAEdyIQRBBCABOAIAQTwgAbw2AgBBwABBADYCAEHIAEEANgIAQdAAQQA2AgBB2ABBADYCAEHgAEEANgIAQegAQQA2AgBB8ABBADYCAEH4AEEANgIAQYABQQA2AgBBiAFBADYCACAEIQUgBUUEQEHEAEEQKgIAOAIAQcAAQQE2AgALIwAhBiAGRQRAQcwAQRQqAgA4AgBByABBATYCAAsjACEHIAdFBEBB1ABBGCoCADgCAEHQAEEBNgIACyMAIQggCEUEQEHcAEEcKgIAOAIAQdgAQQE2AgALIwAhCSAJRQRAQeQAQSAqAgA4AgBB4ABBATYCAAsjACEKIApFBEBB7ABBJCoCADgCAEHoAEEBNgIACyMAIQsgC0UEQEH0AEEoKgIAOAIAQfAAQQE2AgALIwAhDCAMRQRAQfwAQSwqAgA4AgBB+ABBATYCAAsjACENIA1FBEBBhAFBMCoCADgCAEGAAUEBNgIACyMAIQ4gDkUEQEGMAUE0KgIAOAIAQYgBQQE2AgALIAUEQEEQEAA4AgALIAYEQEEUEAE4AgALIAcEQEEYEAI4AgALIAgEQEEcEAM4AgALIAkEQEEgEAQ4AgALIAoEQEEkEAU4AgALIAsEQEEoEAY4AgALIAwEQEEsEAc4AgALIA0EQEEwEAg4AgALIA4EQEE0EAk4AgALQQAkAAsCAAsAzAELbW92ZWJ5Lmhvc3QCAghwb3NpdGlvbghjYW1lcmEueAIRbW92ZWJ5LmFzc2V0LnRyZWUKbGFtcC5zdGFydBAKCGNhbWVyYV94CHRyZWVfMS54CHRyZWVfMS55CHRyZWVfMS56CnRyZWVfMS55YXcMdHJlZV8xLnBpdGNoC3RyZWVfMS5yb2xsDHRyZWVfMS5zY2FsZQ90cmVlXzEub3JpZ2luX3gPdHJlZV8xLm9yaWdpbl95AQZ0cmVlXzEBCQEFaW1hZ2UAAQICAAA=",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "camera": {
+              "x": 0.25
+            }
+          },
+          "values": [
+            0.25,
+            3,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 12,
+            "camera": {
+              "x": -1
+            }
+          },
+          "values": [
+            -1,
+            3,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 60,
+            "camera": {
+              "x": 2
+            }
+          },
+          "values": [
+            2,
+            3,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        }
+      ]
+    },
+    "faults": {
+      "about": "fault 0: x = 0 / 0; fault 1: scale −1; fault 2: origin_x 1.5; fault 3: color_r −0.5",
+      "sources": {
+        "main.moveby": "dynamic { position, fault }\nusing { moveby { asset { tree } } }\n\nout field camera_x = 0\nout field camera_y = 2\n\nobject tree_1 = image(moveby.asset.tree) {\n    x = 20 * (fault / fault), y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,\n    scale = 1 - 2 * (fault == 1),\n    origin_x = 0.5 + (fault == 2), origin_y = 0\n}\n\nobject hello = text(\"HELLO\") {\n    x = 0, y = 6, z = 50, yaw = 0, height = 3, alpha = 1,\n    color_r = 0 - 0.5 * (fault == 3), color_g = 0, color_b = 0\n}\n"
+      },
+      "dynamic": [
+        "position",
+        "fault"
+      ],
+      "using": [
+        "moveby.asset.tree"
+      ],
+      "outOffset": 12,
+      "leaves": [
+        "camera_x",
+        "camera_y",
+        "tree_1.x",
+        "tree_1.y",
+        "tree_1.z",
+        "tree_1.yaw",
+        "tree_1.pitch",
+        "tree_1.roll",
+        "tree_1.scale",
+        "tree_1.origin_x",
+        "tree_1.origin_y",
+        "hello.x",
+        "hello.y",
+        "hello.z",
+        "hello.yaw",
+        "hello.height",
+        "hello.alpha",
+        "hello.color_r",
+        "hello.color_g",
+        "hello.color_b"
+      ],
+      "objects": [
+        {
+          "name": "tree_1",
+          "firstLeaf": 2,
+          "leafCount": 9,
+          "kind": {
+            "name": "image",
+            "id": 0,
+            "args": [
+              {
+                "kind": "using",
+                "slot": 2
+              }
+            ]
+          }
+        },
+        {
+          "name": "hello",
+          "firstLeaf": 11,
+          "leafCount": 9,
+          "kind": {
+            "name": "text",
+            "id": 1,
+            "args": [
+              {
+                "kind": "literal",
+                "value": "HELLO"
+              }
+            ]
+          }
+        }
+      ],
+      "host": "AgIIcG9zaXRpb24FZmF1bHQBEW1vdmVieS5hc3NldC50cmVlDBQIY2FtZXJhX3gIY2FtZXJhX3kIdHJlZV8xLngIdHJlZV8xLnkIdHJlZV8xLnoKdHJlZV8xLnlhdwx0cmVlXzEucGl0Y2gLdHJlZV8xLnJvbGwMdHJlZV8xLnNjYWxlD3RyZWVfMS5vcmlnaW5feA90cmVlXzEub3JpZ2luX3kHaGVsbG8ueAdoZWxsby55B2hlbGxvLnoJaGVsbG8ueWF3DGhlbGxvLmhlaWdodAtoZWxsby5hbHBoYQ1oZWxsby5jb2xvcl9yDWhlbGxvLmNvbG9yX2cNaGVsbG8uY29sb3JfYgIGdHJlZV8xAgkBBWltYWdlAAECAgVoZWxsbwsJAQR0ZXh0AQEBBUhFTExPAAA=",
+      "module": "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",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 4
+          },
+          "values": [
+            0,
+            2,
+            20,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0,
+            0,
+            6,
+            50,
+            0,
+            3,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 0
+          },
+          "values": [
+            0,
+            2,
+            "NaN",
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0,
+            0,
+            6,
+            50,
+            0,
+            3,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 1
+          },
+          "values": [
+            0,
+            2,
+            20,
+            0,
+            20,
+            0,
+            0,
+            0,
+            -1,
+            0.5,
+            0,
+            0,
+            6,
+            50,
+            0,
+            3,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 2
+          },
+          "values": [
+            0,
+            2,
+            20,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            1.5,
+            0,
+            0,
+            6,
+            50,
+            0,
+            3,
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 3
+          },
+          "values": [
+            0,
+            2,
+            20,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0,
+            0,
+            6,
+            50,
+            0,
+            3,
+            1,
+            -0.5,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "nan-camera": {
+      "about": "fault 0 puts 0 / 0 into camera_x",
+      "sources": {
+        "main.moveby": "dynamic { position, fault }\nusing { moveby { asset { tree } } }\n\nout field camera_x = fault / fault\nout field camera_y = 2\n\nobject tree_1 = image(moveby.asset.tree) {\n    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,\n    origin_x = 0.5, origin_y = 0\n}\n"
+      },
+      "dynamic": [
+        "position",
+        "fault"
+      ],
+      "using": [
+        "moveby.asset.tree"
+      ],
+      "outOffset": 12,
+      "leaves": [
+        "camera_x",
+        "camera_y",
+        "tree_1.x",
+        "tree_1.y",
+        "tree_1.z",
+        "tree_1.yaw",
+        "tree_1.pitch",
+        "tree_1.roll",
+        "tree_1.scale",
+        "tree_1.origin_x",
+        "tree_1.origin_y"
+      ],
+      "objects": [
+        {
+          "name": "tree_1",
+          "firstLeaf": 2,
+          "leafCount": 9,
+          "kind": {
+            "name": "image",
+            "id": 0,
+            "args": [
+              {
+                "kind": "using",
+                "slot": 2
+              }
+            ]
+          }
+        }
+      ],
+      "host": "AgIIcG9zaXRpb24FZmF1bHQBEW1vdmVieS5hc3NldC50cmVlDAsIY2FtZXJhX3gIY2FtZXJhX3kIdHJlZV8xLngIdHJlZV8xLnkIdHJlZV8xLnoKdHJlZV8xLnlhdwx0cmVlXzEucGl0Y2gLdHJlZV8xLnJvbGwMdHJlZV8xLnNjYWxlD3RyZWVfMS5vcmlnaW5feA90cmVlXzEub3JpZ2luX3kBBnRyZWVfMQIJAQVpbWFnZQABAgIAAA==",
+      "module": "AGFzbQEAAAABEQRgAAF9YAF9AGACfX0AYAAAAw8OAAAAAAAAAAAAAAABAgMFBAEBAQEGBgF/AUEBCwckBAckbWVtb3J5AgAFJGluaXQACwUkZmlsbAAMBiRyZXNldAANCucFDg8BBH1BACoCBEEAKgIElQsJAQR9QwAAAEALCQEEfUMAAEBBCwkBBH1DAAAAAAsJAQR9QwAAoEELCQEEfUMAAAAACwkBBH1DAAAAAAsJAQR9QwAAAAALCQEEfUMAAIA/CwkBBH1DAAAAPwsJAQR9QwAAAAALDQBBCCAAOAIAQQEkAAvfBAIBfQ1/IwAgALxBOCgCAEdyIQNBACAAOAIAQTggALw2AgAjACABvEE8KAIAR3IhBEEEIAE4AgBBPCABvDYCAEHAAEEANgIAQcgAQQA2AgBB0ABBADYCAEHYAEEANgIAQeAAQQA2AgBB6ABBADYCAEHwAEEANgIAQfgAQQA2AgBBgAFBADYCAEGIAUEANgIAQZABQQA2AgAgBCEFIAVFBEBBxABBDCoCADgCAEHAAEEBNgIACyMAIQYgBkUEQEHMAEEQKgIAOAIAQcgAQQE2AgALIwAhByAHRQRAQdQAQRQqAgA4AgBB0ABBATYCAAsjACEIIAhFBEBB3ABBGCoCADgCAEHYAEEBNgIACyMAIQkgCUUEQEHkAEEcKgIAOAIAQeAAQQE2AgALIwAhCiAKRQRAQewAQSAqAgA4AgBB6ABBATYCAAsjACELIAtFBEBB9ABBJCoCADgCAEHwAEEBNgIACyMAIQwgDEUEQEH8AEEoKgIAOAIAQfgAQQE2AgALIwAhDSANRQRAQYQBQSwqAgA4AgBBgAFBATYCAAsjACEOIA5FBEBBjAFBMCoCADgCAEGIAUEBNgIACyMAIQ8gD0UEQEGUAUE0KgIAOAIAQZABQQE2AgALIAUEQEEMEAA4AgALIAYEQEEQEAE4AgALIAcEQEEUEAI4AgALIAgEQEEYEAM4AgALIAkEQEEcEAQ4AgALIAoEQEEgEAU4AgALIAsEQEEkEAY4AgALIAwEQEEoEAc4AgALIA0EQEEsEAg4AgALIA4EQEEwEAk4AgALIA8EQEE0EAo4AgALQQAkAAsCAAsAxwELbW92ZWJ5Lmhvc3QCAghwb3NpdGlvbgVmYXVsdAERbW92ZWJ5LmFzc2V0LnRyZWUMCwhjYW1lcmFfeAhjYW1lcmFfeQh0cmVlXzEueAh0cmVlXzEueQh0cmVlXzEuegp0cmVlXzEueWF3DHRyZWVfMS5waXRjaAt0cmVlXzEucm9sbAx0cmVlXzEuc2NhbGUPdHJlZV8xLm9yaWdpbl94D3RyZWVfMS5vcmlnaW5feQEGdHJlZV8xAgkBBWltYWdlAAECAgAA",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 1
+          },
+          "values": [
+            1,
+            2,
+            12,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 0,
+            "fault": 0
+          },
+          "values": [
+            "NaN",
+            2,
+            12,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        }
+      ]
+    },
+    "no-camera": {
+      "about": "no camera field at all: the default seat",
+      "sources": {
+        "main.moveby": "dynamic { position }\nusing { moveby { asset { tree } } }\n\nobject tree_1 = image(moveby.asset.tree) {\n    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,\n    origin_x = 0.5, origin_y = 0\n}\n"
+      },
+      "dynamic": [
+        "position"
+      ],
+      "using": [
+        "moveby.asset.tree"
+      ],
+      "outOffset": 8,
+      "leaves": [
+        "tree_1.x",
+        "tree_1.y",
+        "tree_1.z",
+        "tree_1.yaw",
+        "tree_1.pitch",
+        "tree_1.roll",
+        "tree_1.scale",
+        "tree_1.origin_x",
+        "tree_1.origin_y"
+      ],
+      "objects": [
+        {
+          "name": "tree_1",
+          "firstLeaf": 0,
+          "leafCount": 9,
+          "kind": {
+            "name": "image",
+            "id": 0,
+            "args": [
+              {
+                "kind": "using",
+                "slot": 1
+              }
+            ]
+          }
+        }
+      ],
+      "host": "AgEIcG9zaXRpb24BEW1vdmVieS5hc3NldC50cmVlCAkIdHJlZV8xLngIdHJlZV8xLnkIdHJlZV8xLnoKdHJlZV8xLnlhdwx0cmVlXzEucGl0Y2gLdHJlZV8xLnJvbGwMdHJlZV8xLnNjYWxlD3RyZWVfMS5vcmlnaW5feA90cmVlXzEub3JpZ2luX3kBBnRyZWVfMQAJAQVpbWFnZQABAgEAAA==",
+      "module": "AGFzbQEAAAABDANgAAF9YAF9AGAAAAMNDAAAAAAAAAAAAAEBAgUEAQEBAQYGAX8BQQELByQEByRtZW1vcnkCAAUkaW5pdAAJBSRmaWxsAAoGJHJlc2V0AAsKyAQMCQEEfUMAAEBBCwkBBH1DAAAAAAsJAQR9QwAAoEELCQEEfUMAAAAACwkBBH1DAAAAAAsJAQR9QwAAAAALCQEEfUMAAIA/CwkBBH1DAAAAPwsJAQR9QwAAAAALDQBBBCAAOAIAQQEkAAvaAwIBfQp/IwAgALxBLCgCAEdyIQJBACAAOAIAQSwgALw2AgBBMEEANgIAQThBADYCAEHAAEEANgIAQcgAQQA2AgBB0ABBADYCAEHYAEEANgIAQeAAQQA2AgBB6ABBADYCAEHwAEEANgIAIwAhAyADRQRAQTRBCCoCADgCAEEwQQE2AgALIwAhBCAERQRAQTxBDCoCADgCAEE4QQE2AgALIwAhBSAFRQRAQcQAQRAqAgA4AgBBwABBATYCAAsjACEGIAZFBEBBzABBFCoCADgCAEHIAEEBNgIACyMAIQcgB0UEQEHUAEEYKgIAOAIAQdAAQQE2AgALIwAhCCAIRQRAQdwAQRwqAgA4AgBB2ABBATYCAAsjACEJIAlFBEBB5ABBICoCADgCAEHgAEEBNgIACyMAIQogCkUEQEHsAEEkKgIAOAIAQegAQQE2AgALIwAhCyALRQRAQfQAQSgqAgA4AgBB8ABBATYCAAsgAwRAQQgQADgCAAsgBARAQQwQATgCAAsgBQRAQRAQAjgCAAsgBgRAQRQQAzgCAAsgBwRAQRgQBDgCAAsgCARAQRwQBTgCAAsgCQRAQSAQBjgCAAsgCgRAQSQQBzgCAAsgCwRAQSgQCDgCAAtBACQACwIACwCvAQttb3ZlYnkuaG9zdAIBCHBvc2l0aW9uARFtb3ZlYnkuYXNzZXQudHJlZQgJCHRyZWVfMS54CHRyZWVfMS55CHRyZWVfMS56CnRyZWVfMS55YXcMdHJlZV8xLnBpdGNoC3RyZWVfMS5yb2xsDHRyZWVfMS5zY2FsZQ90cmVlXzEub3JpZ2luX3gPdHJlZV8xLm9yaWdpbl95AQZ0cmVlXzEACQEFaW1hZ2UAAQIBAAA=",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0
+          },
+          "values": [
+            12,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 30
+          },
+          "values": [
+            12,
+            0,
+            20,
+            0,
+            0,
+            0,
+            1,
+            0.5,
+            0
+          ]
+        }
+      ]
+    },
     "missing-property": {
       "about": "SCENE_PROPERTY: an image without roll",
       "sources": {

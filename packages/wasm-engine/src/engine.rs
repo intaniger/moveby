@@ -217,6 +217,17 @@ impl Engine {
         Engine::from_config(config, rows)
     }
 
+    /// The first asset of `rows` whose cell block does not fit the atlas grid of the track in
+    /// `bytes`: its index among the rows' assets, or −1 when every one fits. A query: it builds
+    /// nothing and consumes nothing. Construction refuses such an asset too (O12), with a code that
+    /// names no asset; this lets the library name the record. `bytes` is a `Uint8Array`.
+    pub fn first_asset_outside_grid(bytes: &[u8], rows: &Rows) -> Result<i32, JsError> {
+        let config = config_wire::decode(bytes).map_err(|error| JsError::new(error.code()))?;
+        Ok(config
+            .first_asset_outside_grid(rows)
+            .map_or(-1, |index| index as i32))
+    }
+
     /// The layers this track declares, as the track file's section tags, ascending: 1 ROUTE (always),
     /// 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT. A track built from a JS object answers the same way. The
     /// binding compares this list with the layers a page lists.

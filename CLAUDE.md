@@ -700,7 +700,7 @@ board above.
 | `bun run test` (at the repository root) | all tests: the Rust tests in both flavors, then the binding tests |
 | `cargo test` and `cargo test --no-default-features` (in `packages/wasm-engine/`) | the Rust tests, in both flavors |
 | `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in both flavors |
-| `bun test` (at the repository root) | the binding tests, the error-code test, and the GL spy |
+| `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, and the scene module's tests against the real engine (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
 | `cargo clippy` (in `packages/wasm-engine/`) | lint. No new warning is accepted |
 | `bun run check-types` | builds the engine and type-checks the binding |
 | `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor) and `dist-core/` (lean flavor) |

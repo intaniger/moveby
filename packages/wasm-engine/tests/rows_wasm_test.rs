@@ -120,15 +120,77 @@ fn frame(engine: &Engine) -> Vec<f32> {
 }
 
 /// The short stable code an engine error carries across the seam (the `absent_layer_wasm_test` idiom).
-fn thrown_code(result: Result<Engine, JsError>) -> String {
+fn thrown_code<T>(result: Result<T, JsError>) -> String {
     let Err(error) = result else {
-        panic!("this construction must throw");
+        panic!("this call must throw");
     };
     String::from(
         JsValue::from(error)
             .unchecked_into::<js_sys::Error>()
             .message(),
     )
+}
+
+/// The query that names an asset crosses the seam as a number: the index of the first asset whose
+/// block leaves the grid, or −1. It consumes nothing — the same `Rows` still builds the engine — and
+/// a bad track keeps its wire code.
+#[wasm_bindgen_test]
+fn first_asset_outside_grid_is_a_number_across_the_seam() {
+    let track = scene_track(); // a 2×2 grid
+    let rows = scene_rows();
+    let outside = Engine::first_asset_outside_grid(&track, &rows);
+    assert_eq!(outside.expect("the scene track decodes"), -1);
+    Engine::from_config_bytes_with_rows(&track, rows).expect("the query consumed no rows");
+
+    let mut rows = Rows::new();
+    rows.asset(1, 1, 1);
+    rows.asset(3, 2, 1); // the bottom-right cell, two columns wide: off the grid
+    rows.image(0);
+    let outside = Engine::first_asset_outside_grid(&track, &rows);
+    assert_eq!(outside.expect("the scene track decodes"), 1);
+    // The engine's own refusal of the same rows: a code that names no asset — the reason the
+    // query exists.
+    assert_eq!(
+        thrown_code(Engine::from_config_bytes_with_rows(&track, rows)),
+        "SCENERY_ASSET"
+    );
+
+    let mut rows = Rows::new();
+    rows.asset(0, 1, 1);
+    assert_eq!(
+        thrown_code(Engine::first_asset_outside_grid(&[5], &rows)),
+        "WIRE_ROUTE",
+        "a track with no route keeps its wire code"
+    );
+}
+
+/// A track whose atlas is no grid (a count of 0, which the wire carries) is not the query's to name.
+/// It runs before any rule has refused the track, so it must not divide by zero: it answers −1, and
+/// the construction refuses the track with O1's own code.
+#[wasm_bindgen_test]
+fn a_degenerate_atlas_is_refused_by_the_construction_not_named_by_the_query() {
+    let degenerate = AtlasGrid { cols: 0, ..GRID };
+    let track = track(
+        Some(SceneryConfig {
+            atlas: degenerate,
+            sprites: Vec::new(),
+            objects: Vec::new(),
+            assets: Vec::new(),
+            placed: Vec::new(),
+        }),
+        Some(TextConfig {
+            font: font(),
+            labels: Vec::new(),
+            placed: Vec::new(),
+        }),
+    );
+    let rows = scene_rows();
+    let outside = Engine::first_asset_outside_grid(&track, &rows);
+    assert_eq!(outside.expect("the track decodes"), -1);
+    assert_eq!(
+        thrown_code(Engine::from_config_bytes_with_rows(&track, rows)),
+        "SCENERY_ATLAS"
+    );
 }
 
 /// A page fills a `Rows` object with the methods it is given, and the export builds the engine from

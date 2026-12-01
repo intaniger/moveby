@@ -5,7 +5,7 @@
 // The default checkout is ~/works/ride. The script READS that checkout and writes nothing in it: it
 // loads the language's TypeScript source by path (bun reads TypeScript with no build), so the
 // fixtures come from the commit the checkout is at. It stops when:
-//   • the checkout has a modified tracked file — the commit would not describe the source;
+//   • the checkout has a modified tracked file under `src/` — the commit would not describe the source;
 //   • the runner lacks Object.groupBy (Node 18 and 20 fail so; use Node 22, or bun);
 //   • compileSource or toWasm answers ok: false.
 // It never runs the language's own build.
@@ -43,8 +43,10 @@ if (!existsSync(join(language, "src", "index.ts"))) {
 const git = (...args: string[]): string =>
   execFileSync("git", ["-C", language, ...args], { encoding: "utf8" }).trim();
 const commit = git("rev-parse", "--short", "HEAD");
-const modified = git("status", "--porcelain", "--untracked-files=no");
-if (modified) stop(`the language checkout has modified files, so commit ${commit} is not its source:\n${modified}`);
+// The guard is as wide as what the script loads: the language's source. A note or a memory file
+// edited in the checkout changes no compiled scene.
+const modified = git("status", "--porcelain", "--untracked-files=no", "--", "src");
+if (modified) stop(`the language checkout has modified files under src/, so commit ${commit} is not its source:\n${modified}`);
 
 const lang = await import(join(language, "src", "index.ts"));
 
@@ -193,6 +195,92 @@ object board = image(moveby.asset.tree) {
     },
     using: { start: 0 },
     frames: [{ position: 0 }, { position: 50 }, { position: 90 }],
+  },
+
+  // Nested input groups: `camera.x` is a dynamic input, `lamp.start` a using one. The library reads
+  // each by its path, and `track.d.ts` types them as nested objects.
+  "nested-inputs": {
+    about: "a dynamic group (camera.x) and a using group (lamp.start)",
+    files: {
+      [ROOT]: `dynamic { position, camera { x } }
+using { moveby { asset { tree } }, lamp { start } }
+
+out field camera_x = camera.x
+
+object tree_1 = image(moveby.asset.tree) {
+    x = lamp.start, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,
+    origin_x = 0.5, origin_y = 0
+}
+`,
+    },
+    using: { "lamp.start": 3 },
+    frames: [
+      { position: 0, camera: { x: 0.25 } },
+      { position: 12, camera: { x: -1 } },
+      { position: 60, camera: { x: 2 } },
+    ],
+  },
+
+  // One input steers the faults: frame `fault` 0 puts 0 / 0 in `x`, 1 a scale of −1, 2 an origin_x
+  // of 1.5, 3 a color_r of −0.5. Any other value is a good frame.
+  faults: {
+    about: "fault 0: x = 0 / 0; fault 1: scale −1; fault 2: origin_x 1.5; fault 3: color_r −0.5",
+    files: {
+      [ROOT]: `dynamic { position, fault }
+${ASSET}
+
+out field camera_x = 0
+out field camera_y = 2
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 20 * (fault / fault), y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,
+    scale = 1 - 2 * (fault == 1),
+    origin_x = 0.5 + (fault == 2), origin_y = 0
+}
+
+object hello = text("HELLO") {
+    x = 0, y = 6, z = 50, yaw = 0, height = 3, alpha = 1,
+    color_r = 0 - 0.5 * (fault == 3), color_g = 0, color_b = 0
+}
+`,
+    },
+    frames: [
+      { position: 0, fault: 4 },
+      { position: 0, fault: 0 },
+      { position: 0, fault: 1 },
+      { position: 0, fault: 2 },
+      { position: 0, fault: 3 },
+    ],
+  },
+
+  "nan-camera": {
+    about: "fault 0 puts 0 / 0 into camera_x",
+    files: {
+      [ROOT]: `dynamic { position, fault }
+${ASSET}
+
+out field camera_x = fault / fault
+out field camera_y = 2
+
+object tree_1 = image(moveby.asset.tree) {${IMAGE}
+`,
+    },
+    frames: [
+      { position: 0, fault: 1 },
+      { position: 0, fault: 0 },
+    ],
+  },
+
+  "no-camera": {
+    about: "no camera field at all: the default seat",
+    files: {
+      [ROOT]: `dynamic { position }
+${ASSET}
+
+object tree_1 = image(moveby.asset.tree) {${IMAGE}
+`,
+    },
+    frames: [{ position: 0 }, { position: 30 }],
   },
 
   // ── The faults, one per code ──

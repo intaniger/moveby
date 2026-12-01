@@ -13,7 +13,7 @@ import {
   FIELD_ERRORS, FieldPass, ROAD_ERRORS, RoadPass, SCENERY_ERRORS, SceneryPass, SkyPass, TEXT_ERRORS,
   TextPass,
 } from "./passes";
-import { SCENE_MODULE_ERRORS } from "./scene-module";
+import { SCENE_MODULE_ERRORS, Track } from "./scene-module";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
@@ -73,12 +73,14 @@ export function text({ atlas }: { atlas: TexImageSource }): Layer {
 // ── The checks ────────────────────────────────────────────────────────────────
 // All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
 
-/// The scene's own codes: the layer list and the canvas.
+/// The scene's own codes: its layer list, its canvas, and its source (an engine, or a track).
 export const SCENE_ERRORS = {
   LAYER_DUPLICATE: "The scene lists the same layer twice.",
   LAYER_UNLISTED: "The track declares a layer that the scene does not list.",
   LAYER_MISSING: "The scene lists a layer that the track does not declare.",
   WEBGL_UNSUPPORTED: "This browser gave no WebGL context for the canvas.",
+  SCENE_NO_TRACK:
+    "This scene draws an engine the page moves itself, so it takes no dynamic inputs: scene.draw({ … }) needs a track from loadTrack.",
 } as const;
 
 /// Every code the library and its engine raise, with its message. An engine error arrives as an `Error`
@@ -151,14 +153,29 @@ function checkImages(listed: Listed): void {
 
 // ── The scene ─────────────────────────────────────────────────────────────────
 
-export interface Scene {
-  /// Draw one frame from the engine's current state. The scene never moves the engine.
+/// A scene: a canvas, an engine or a track, and the listed layers.
+/// `Dynamic` is the scene module's `SceneDynamic` type (the file `moveby build` writes to
+/// `track.d.ts`) for a track from `loadTrack`; `never` for an engine the page moves itself.
+export interface Scene<Dynamic = never> {
+  /// Draw one frame from the engine's current state: the state the page moved the engine to, or —
+  /// over a track — the one its last accepted frame left.
   draw(): void;
+  /// One frame of the scene module, then the passes: read the dynamic inputs, call `$fill`, gather
+  /// the values into the engine, commit, seek — then draw.
+  draw(dynamic: Dynamic): void;
+  /// Drop every `delta` snapshot of the scene module, for a replay from the start. Nothing to drop
+  /// over an engine alone.
+  reset(): void;
 }
 
-class LayeredScene implements Scene {
+/// The one scene class, under one interface: with a track its `draw(dynamic)` runs the scene module's
+/// frame, over an engine alone it takes none. Which one a page holds is a type-level fact (the two
+/// `createScene` overloads).
+class LayeredScene implements Scene<object> {
   private gl: WebGLRenderingContext;
   private engine: Engine;
+  /// The scene module of a track; nothing for an engine the page moves itself.
+  private track: Track | null;
   private backdrop: BackdropPass | null = null;
   private road: RoadPass | null = null;
   private field: FieldPass | null = null;
@@ -166,9 +183,10 @@ class LayeredScene implements Scene {
   private scenery: SceneryPass | null = null;
   private text: TextPass | null = null;
 
-  constructor(gl: WebGLRenderingContext, engine: Engine, listed: Listed) {
+  constructor(gl: WebGLRenderingContext, engine: Engine, listed: Listed, track: Track | null) {
     this.gl = gl;
     this.engine = engine;
+    this.track = track;
     if (listed.backdrop) {
       this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
     }
@@ -191,9 +209,16 @@ class LayeredScene implements Scene {
     }
   }
 
-  draw(): void {
+  draw(dynamic?: object): void {
     const { gl, engine } = this;
     const canvas = gl.canvas as HTMLCanvasElement;
+
+    // The scene module's frame comes first: everything below reads the engine's position and camera
+    // as this frame left them (the horizon, every pass).
+    if (dynamic !== undefined) {
+      if (!this.track) throw sceneError("SCENE_NO_TRACK", "scene.draw");
+      this.track.draw(dynamic);
+    }
 
     // The canvas pixel size follows its CSS display size, or the picture is blurry or stretched.
     if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
@@ -233,14 +258,32 @@ class LayeredScene implements Scene {
     this.scenery?.draw();
     this.text?.draw();
   }
+
+  reset(): void {
+    this.track?.reset();
+  }
 }
 
-/// Build a scene that draws `engine`'s track on `canvas` with the listed layers.
+/// Build a scene over a track from `loadTrack`. `scene.draw(dynamic)` runs the scene module's frame,
+/// then the layers. `Dynamic` is the track's `SceneDynamic` type.
+export function createScene<Dynamic extends object>(
+  canvas: HTMLCanvasElement,
+  track: Track,
+  layers: readonly Layer[],
+): Scene<Dynamic>;
+/// Build a scene over an engine the page moves itself. `scene.draw()` draws its current state.
 export function createScene(
   canvas: HTMLCanvasElement,
   engine: Engine,
   layers: readonly Layer[],
-): Scene {
+): Scene;
+export function createScene(
+  canvas: HTMLCanvasElement,
+  source: Engine | Track,
+  layers: readonly Layer[],
+): Scene<object> {
+  const track = source instanceof Track ? source : null;
+  const engine = source instanceof Track ? source.engine : source;
   const listed = listByKind(layers);
   checkDeclared(listed, engine.layers());
   checkImages(listed);
@@ -252,5 +295,5 @@ export function createScene(
   const gl = canvas.getContext("webgl", { alpha: false });
   if (!gl) throw sceneError("WEBGL_UNSUPPORTED", "getContext('webgl')");
 
-  return new LayeredScene(gl, engine, listed);
+  return new LayeredScene(gl, engine, listed, track);
 }

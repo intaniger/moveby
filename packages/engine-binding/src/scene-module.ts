@@ -18,10 +18,11 @@
 //   block   [camera_x, camera_y][width, height × A][object record 9 × O][label record 9 × L]
 //   map     the `out[]` index of each block slot, or −1 where no leaf feeds it
 
+import type { Engine } from "@repo/wasm-engine";
 import { MovebyError } from "./errors";
 
-/// The scene module's codes: its host table, its objects, and its assets. Each fault names its leaf
-/// path, object or asset in the parentheses.
+/// The scene module's codes: its host table, its objects, its assets, its inputs and its values.
+/// Each fault names its leaf path, object, asset or input in the parentheses.
 export const SCENE_MODULE_ERRORS = {
   SCENE_HOST:
     "The scene module is not one this library reads: it has no moveby.host section of version 2, or that section is malformed. Build it again.",
@@ -34,6 +35,10 @@ export const SCENE_MODULE_ERRORS = {
     "An image does not bind an asset of the scene's moveby.asset group, or the page's asset records do not fit the scene.",
   SCENE_TRACK:
     "The track file and the scene do not fit: the track holds placed rows of its own, or it lacks the atlas grid or the font that the scene needs. Build the track again beside the scene.",
+  SCENE_USING: "A using input of the scene gets no value at load, or one that is not a finite number.",
+  SCENE_DYNAMIC: "A dynamic input is missing from the draw call, or is not a finite number.",
+  SCENE_VALUE:
+    "A value from the scene is out of range: not finite, a size below 0, or an alpha, a pivot part or a colour part outside 0 to 1. It is never clamped: the frame is rejected as a whole.",
 } as const;
 
 function sceneError(code: keyof typeof SCENE_MODULE_ERRORS, detail: string): MovebyError {
@@ -418,4 +423,352 @@ function gatherMap(assetCount: number, rows: SceneRows): Int32Array {
     });
   }
   return map;
+}
+
+// ── The page's side: assets, the load, the frame ────────────────────────────────
+
+/** One asset record, as `asset()` makes it: the page's data for a look the scene binds by name. */
+export interface Asset {
+  /** The name the scene binds: the leaf `moveby.asset.<name>`. */
+  readonly name: string;
+  /** The atlas cell at the block's top-left. */
+  readonly cell: number;
+  /** The block's span in cells. Each is 1 by default (decision 41's defaults). */
+  readonly cols: number;
+  readonly rows: number;
+  /** Metres, before the object's `scale`. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * One asset record for `loadTrack`. The library reads a record once, at load (decision 77): its cell
+ * and its span go to the engine's asset table, its size to the value block. To swap a cell, declare
+ * two assets and two objects, and hide one object with `scale = 0`.
+ */
+export function asset(
+  name: string,
+  look: { cell: number; cols?: number; rows?: number; width: number; height: number },
+): Asset {
+  return {
+    name,
+    cell: look.cell,
+    cols: look.cols ?? 1,
+    rows: look.rows ?? 1,
+    width: look.width,
+    height: look.height,
+  };
+}
+
+/// The scene module's four exports, as the host contract names them (`loading-the-module.md`).
+interface SceneModule {
+  readonly $memory: WebAssembly.Memory;
+  readonly $init: (...using: number[]) => void;
+  readonly $fill: (...dynamic: number[]) => void;
+  readonly $reset: () => void;
+}
+
+/**
+ * `$fill` with its arguments listed by count. A spread, or `apply`, builds an argument list on each
+ * call. A scene of more than eight dynamic inputs takes `apply` (the corpus's scenes have two).
+ */
+const FILL_BY_ARITY: ReadonlyArray<(fill: (...values: number[]) => void, values: ArrayLike<number>) => void> = [
+  (fill) => fill(),
+  (fill, v) => fill(v[0]!),
+  (fill, v) => fill(v[0]!, v[1]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!, v[3]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!),
+  (fill, v) => fill(v[0]!, v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!),
+];
+const FILL_MANY = (fill: (...values: number[]) => void, values: ArrayLike<number>): void =>
+  Reflect.apply(fill, undefined, values);
+
+/// The value at a dotted path of a nested object: `{ a: { b: 2 } }` at `a.b` is 2. It allocates
+/// nothing: the path's keys were split once, at load.
+function readPath(values: object, keys: readonly string[]): unknown {
+  let value: unknown = values;
+  for (let i = 0; i < keys.length; i++) {
+    if (typeof value !== "object" || value === null) return undefined;
+    value = (value as Record<string, unknown>)[keys[i]!];
+  }
+  return value;
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/// The records of the assets the scene binds, in the engine's asset-table order (the order of
+/// `names`, which is the order the library numbers them). A bound name with no record, or two
+/// records of one name, is `SCENE_ASSET`. A record of a name the scene does not bind is ignored. A
+/// record's numbers must be finite and its size not below 0 (`SCENE_VALUE`), and its cell and block
+/// whole, positive cells (`SCENE_ASSET`).
+function bindAssets(names: readonly string[], records: readonly Asset[] | undefined): Asset[] {
+  const byName = new Map<string, Asset>();
+  for (const record of records ?? []) {
+    if (byName.has(record.name)) throw sceneError("SCENE_ASSET", `two records named ${record.name}`);
+    byName.set(record.name, record);
+  }
+  return names.map((name) => {
+    const record = byName.get(name);
+    if (!record) throw sceneError("SCENE_ASSET", `no record for ${name}`);
+    const { cell, cols, rows, width, height } = record;
+    if (![cell, cols, rows, width, height].every(Number.isFinite)) {
+      throw sceneError("SCENE_VALUE", `asset ${name} holds a value that is not finite`);
+    }
+    if (width < 0 || height < 0) {
+      throw sceneError("SCENE_VALUE", `asset ${name}: a size below 0 (${width} × ${height})`);
+    }
+    if (![cell, cols, rows].every((n) => Number.isInteger(n)) || cols < 1 || rows < 1) {
+      throw sceneError(
+        "SCENE_ASSET",
+        `${name}: cell ${cell} with a block of ${cols} × ${rows} is not whole cells`,
+      );
+    }
+    return record;
+  });
+}
+
+/// The `$init` arguments: each asset leaf its index, and every other using leaf the page's value by
+/// path. A missing value, or one that is not a finite number, is `SCENE_USING`.
+function usingValues(paths: readonly string[], using: object | undefined): number[] {
+  const values: number[] = [];
+  let asset = 0;
+  for (const path of paths) {
+    if (path.startsWith(ASSET_GROUP)) {
+      values.push(asset++);
+    } else {
+      const value = readPath(using ?? {}, path.split("."));
+      if (!isNumber(value)) throw sceneError("SCENE_USING", path);
+      values.push(value);
+    }
+  }
+  return values;
+}
+
+/** What `loadTrack` takes beside the two files. */
+export interface LoadInputs<Using extends object = object> {
+  /** The asset records: one for each name the scene binds. A record of a name it does not bind is ignored. */
+  readonly assets?: readonly Asset[];
+  /** Every using input outside `moveby.asset`, by path: `{ lamp: { start: 3 } }` for `lamp.start`. */
+  readonly using?: Using;
+}
+
+/**
+ * A track with its scene module: what `loadTrack` gives a page. The engine draws the track; the
+ * module computes each frame's values. `createScene(canvas, track, layers)` builds a scene over it
+ * whose `draw(dynamic)` runs this class's `draw`, then the passes. The engine is public for a page
+ * that draws with its own passes.
+ */
+export class Track {
+  readonly engine: Engine;
+  private readonly scene: SceneModule;
+  private readonly plan: GatherPlan;
+  private readonly leaves: readonly string[];
+  /** The module's `out[]`, one f32 per leaf. Read only: it is the module's memo too. */
+  private readonly out: Float32Array;
+  /** Each asset's width and height, read from its record once (decision 77). */
+  private readonly sizes: Float32Array;
+  /** The frame's dynamic inputs, in `$fill` argument order. */
+  private readonly inputs: Float64Array;
+  private readonly dynamicKeys: readonly (readonly string[])[];
+  private readonly fillWith: (fill: (...values: number[]) => void, values: ArrayLike<number>) => void;
+  /** Where `position` sits among the dynamic inputs. */
+  private readonly positionAt: number;
+
+  constructor(
+    engine: Engine,
+    scene: SceneModule,
+    table: HostTable,
+    plan: GatherPlan,
+    records: readonly Asset[],
+    out: Float32Array,
+  ) {
+    this.engine = engine;
+    this.scene = scene;
+    this.plan = plan;
+    this.leaves = table.leaves;
+    this.out = out;
+    this.sizes = Float32Array.from(records.flatMap((record) => [record.width, record.height]));
+    this.inputs = new Float64Array(plan.dynamic.length);
+    this.dynamicKeys = plan.dynamic.map((path) => path.split("."));
+    this.fillWith = FILL_BY_ARITY[plan.dynamic.length] ?? FILL_MANY;
+    this.positionAt = plan.dynamic.indexOf("position");
+  }
+
+  /**
+   * One frame of the scene module (decision 11): read each dynamic input once by its path, call
+   * `$fill`, gather `out[]` into the engine's staging block, commit, then seek. A missing input, or
+   * one that is not a finite number, is `SCENE_DYNAMIC`. A value the engine refuses — a NaN, a size
+   * below 0, an alpha, a pivot part or a colour part outside 0 to 1, the camera's too — is
+   * `SCENE_VALUE` with its leaf path, and the frame changes nothing. Nothing here allocates except
+   * the staging view, which each engine call of its kind makes. No reference to the page's records.
+   */
+  draw(dynamic: object): void {
+    const paths = this.plan.dynamic;
+    for (let i = 0; i < paths.length; i++) {
+      const value = readPath(dynamic, this.dynamicKeys[i]!);
+      if (!isNumber(value)) throw sceneError("SCENE_DYNAMIC", paths[i]!);
+      this.inputs[i] = value;
+    }
+    this.fillWith(this.scene.$fill, this.inputs);
+
+    // The gather: the module's order into the engine's. A slot no leaf feeds keeps what it holds:
+    // an asset's size, or the camera's default seat.
+    const stage = this.engine.value_view();
+    const { map } = this.plan;
+    const out = this.out;
+    for (let i = 0; i < map.length; i++) {
+      const leaf = map[i]!;
+      if (leaf >= 0) stage[i] = out[leaf]!;
+    }
+    for (let i = 0; i < this.sizes.length; i++) stage[CAMERA_SLOTS + i] = this.sizes[i]!;
+
+    const bad = this.engine.commit_value_block();
+    if (bad >= 0) throw sceneError("SCENE_VALUE", `${this.pathOf(bad)} is ${stage[bad]}`);
+    this.engine.seek(this.inputs[this.positionAt]!);
+  }
+
+  /** `$reset` (decision 12): drop every `delta` snapshot, so a replay from the start begins at a rising edge. */
+  reset(): void {
+    this.scene.$reset();
+  }
+
+  /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, or `tree.width`.
+  private pathOf(slot: number): string {
+    const leaf = this.plan.map[slot]!;
+    if (leaf >= 0) return this.leaves[leaf]!;
+    if (slot < CAMERA_SLOTS) return CAMERA_FIELDS[slot]!;
+    // The asset slots run two per asset: width at an even slot, height at an odd one.
+    const asset = Math.floor((slot - CAMERA_SLOTS) / ASSET_SLOTS);
+    const size = slot % ASSET_SLOTS === 0 ? "width" : "height";
+    return `${this.plan.assets[asset]!}.${size}`;
+  }
+}
+
+/**
+ * Load a track with its scene module (decisions 5, 6 and 10). The module is compiled
+ * asynchronously, and its host table is read and checked (`checkScene`). The page's inputs fill the
+ * module's using inputs and its asset records. The load calls `$init`, and no `$fill`: the first
+ * `scene.draw` is the module's first frame. Each kind argument is read from the module's memory
+ * after `$init`, and becomes a row of the engine, with the page's assets. Then the engine is built
+ * from the track bytes and the rows together.
+ */
+export async function loadTrack<Using extends object = object>(
+  trackBytes: Uint8Array,
+  sceneBytes: Uint8Array<ArrayBuffer>,
+  inputs: LoadInputs<Using> = {},
+): Promise<Track> {
+  // Browsers limit a synchronous compile of a large module: compile, do not `new Module`.
+  let module: WebAssembly.Module;
+  try {
+    module = await WebAssembly.compile(sceneBytes);
+  } catch (error) {
+    // Bytes that are no WebAssembly at all (a `CompileError`): not a scene module this library reads.
+    throw sceneError("SCENE_HOST", error instanceof Error ? error.message : String(error));
+  }
+  const [section] = WebAssembly.Module.customSections(module, HOST_SECTION);
+  if (!section) throw sceneError("SCENE_HOST", "the module has no moveby.host section");
+  const table = readHostTable(new Uint8Array(section));
+  const plan = checkScene(table);
+  const records = bindAssets(plan.assets, inputs.assets);
+  const using = usingValues(table.using, inputs.using);
+
+  const { exports } = await WebAssembly.instantiate(module, {});
+  const scene = exports as unknown as SceneModule;
+  // The rest of the host contract, checked before the first call into the module: its four exports,
+  // and `out[]` inside its memory, at a word boundary. The page can load any bytes.
+  if (
+    !(scene.$memory instanceof WebAssembly.Memory) ||
+    typeof scene.$init !== "function" ||
+    typeof scene.$fill !== "function" ||
+    typeof scene.$reset !== "function"
+  ) {
+    throw sceneError("SCENE_HOST", "the module does not export $memory, $init, $fill and $reset");
+  }
+  const { byteLength } = scene.$memory.buffer;
+  if (table.outOffset % 4 !== 0 || table.outOffset + 4 * table.leaves.length > byteLength) {
+    throw sceneError("SCENE_HOST", `out[] is not inside the module's memory: it starts at byte ${table.outOffset} of ${byteLength}`);
+  }
+  scene.$init(...using);
+  // The asset index of each object is its kind argument's word, which `$init` has written.
+  const words = new Float32Array(scene.$memory.buffer);
+  const { Engine, Rows } = await import("@repo/wasm-engine");
+  const rows = new Rows();
+  for (const record of records) rows.asset(record.cell, record.cols, record.rows);
+  for (const object of plan.objects) rows.image(words[object.assetSlot]!);
+  for (const label of plan.labels) rows.text(label.text);
+
+  // The track's atlas must hold every cell block. The engine refuses one too, with a code that names
+  // no asset; the query tells which record, so this fault names it.
+  const outside = Engine.first_asset_outside_grid(trackBytes, rows);
+  if (outside >= 0) {
+    const record = records[outside]!;
+    throw sceneError(
+      "SCENE_ASSET",
+      `${record.name}: cell ${record.cell} with a block of ${record.cols} × ${record.rows} is outside the track's atlas`,
+    );
+  }
+  const engine = Engine.from_config_bytes_with_rows(trackBytes, rows);
+  // The memory never grows, so this view of `out[]` stays valid.
+  const out = new Float32Array(scene.$memory.buffer, table.outOffset, table.leaves.length);
+  return new Track(engine, scene, table, plan, records, out);
+}
+
+// ── track.d.ts ──────────────────────────────────────────────────────────────────
+
+/// A path tree: a leaf (a number) is `null`, a group is a record of its parts, in first-seen order.
+interface TypeNode {
+  [key: string]: TypeNode | null;
+}
+
+function typeLines(node: TypeNode, depth: number): string[] {
+  const indent = "  ".repeat(depth);
+  return Object.entries(node).flatMap(([key, part]) =>
+    part === null
+      ? [`${indent}${key}: number;`]
+      : [`${indent}${key}: {`, ...typeLines(part, depth + 1), `${indent}};`],
+  );
+}
+
+/// The body of an interface from dotted paths: `camera.x` and `camera.y` become `camera: { x: number; y: number }`.
+function interfaceBody(paths: readonly string[]): string[] {
+  const root: TypeNode = {};
+  for (const path of paths) {
+    const keys = path.split(".");
+    let node = root;
+    for (const key of keys.slice(0, -1)) {
+      node[key] ??= {};
+      node = node[key] as TypeNode;
+    }
+    node[keys[keys.length - 1]!] = null;
+  }
+  return typeLines(root, 1);
+}
+
+/**
+ * The text of `track.d.ts` for a scene (decision 13): `SceneDynamic`, the argument of
+ * `scene.draw`, and `SceneUsing`, the `using` of `loadTrack`. A dotted path becomes a nested type.
+ * The assets are not typed here: `asset()` declares them. A pure function of the host table;
+ * `moveby build` writes its output.
+ */
+export function trackTypes(table: HostTable): string {
+  const using = table.using.filter((path) => !path.startsWith(ASSET_GROUP));
+  return [
+    "// Generated by moveby from the scene module. Do not edit: build the scene again.",
+    "",
+    "/** The dynamic inputs, one number each per frame: `scene.draw(dynamic)`. */",
+    "export interface SceneDynamic {",
+    ...interfaceBody(table.dynamic),
+    "}",
+    "",
+    "/** The using inputs the page gives once: `loadTrack(trackBytes, sceneBytes, { using })`. An asset is not among them: `asset()` declares it. */",
+    "export interface SceneUsing {",
+    ...interfaceBody(using),
+    "}",
+    "",
+  ].join("\n");
 }
