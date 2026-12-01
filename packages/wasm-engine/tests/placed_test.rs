@@ -5,7 +5,7 @@
 //! (Decision 4). The riskiest geometry is verified here, not in GL (Core Principle 1).
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT};
+use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, VALUES_CAMERA_SLOTS};
 use wasm_engine::test_ext::world_from_road;
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
@@ -65,10 +65,12 @@ fn placed_engine(origin: [f32; 2]) -> Engine {
 }
 
 /// The block for one asset + one placed card:
-/// `[camera 0, 0][width, height][x, y, z, yaw, pitch, roll, scale]` (Decision 7's order).
+/// `[camera 0, CAMERA_HEIGHT][width, height][x, y, z, yaw, pitch, roll, scale]` (Decision 7's order).
+/// The camera slots carry the DEFAULT seat: a block now seats the camera from its first two slots
+/// (lib-value-entry, decision 62), so `0, 0` here would drop the eye onto the road surface.
 fn one_card_block(size: [f32; 2], record: [f32; 7]) -> Vec<f32> {
     vec![
-        0.0, 0.0, size[0], size[1], record[0], record[1], record[2], record[3], record[4],
+        0.0, CAMERA_HEIGHT, size[0], size[1], record[0], record[1], record[2], record[3], record[4],
         record[5], record[6],
     ]
 }
@@ -468,4 +470,119 @@ fn placed_and_road_objects_sort_together() {
         (placed_cz - 15.0).abs() < 1.0,
         "the placed card (cz ≈ 15) must come second in the buffer (got {placed_cz})"
     );
+}
+
+// ── lib-value-entry Phase 1: the staging block and its commit ────────────────────────────────────
+
+/// Write a block the way the page does — into the staging block `value_view` is a view of — then
+/// commit. The native twin of `view.set_index(i, v)` per slot +
+/// `engine.commit_value_block()` (`value_entry_wasm_test.rs` runs the real view).
+fn stage(engine: &mut Engine, block: &[f32]) -> i32 {
+    engine.staging.copy_from_slice(block);
+    engine.commit_value_block()
+}
+
+/// The two entries run one body, so the Rust tests cover what the page runs: a commit of a good
+/// block lands the same frame as `set_value_block` of that block — the live block, the emitted
+/// cards and the camera basis are equal. The staging block survives the commit as written.
+#[test]
+fn a_commit_equals_set_value_block() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut committed = placed_engine([0.5, 0.0]);
+    let mut set = placed_engine([0.5, 0.0]);
+    let lp = set.sample(object.s);
+    let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
+
+    assert_eq!(stage(&mut committed, &good), -1, "a good block commits");
+    set.set_value_block(&good).expect("the good block passes");
+
+    assert_eq!(committed.values, good, "the commit copied the block into the live block");
+    assert_eq!(committed.values, set.values);
+    assert_eq!(committed.staging, good, "the staging block comes back as written");
+    committed.seek(45.0);
+    set.seek(45.0);
+    assert_eq!(committed.scenery_buffer().len(), 4 * STRIDE, "the committed card draws");
+    assert_eq!(committed.scenery_buffer(), set.scenery_buffer());
+    assert_eq!(committed.camera_basis(), set.camera_basis());
+}
+
+/// All-or-nothing through the commit: a NaN at slot `k` (the record's `x`, block index 4) returns
+/// `k` and leaves the live block — and so the next draw — exactly the last good frame's.
+#[test]
+fn a_rejected_commit_changes_nothing() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut engine = placed_engine([0.5, 0.0]);
+    let lp = engine.sample(object.s);
+    let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
+    assert_eq!(stage(&mut engine, &good), -1);
+    engine.seek(45.0);
+    let frame = engine.scenery_buffer();
+
+    let mut nan_x = good.clone();
+    nan_x[4] = f32::NAN;
+    assert_eq!(stage(&mut engine, &nan_x), 4, "the fault names its slot");
+    assert_eq!(engine.values, good, "the live block is the last good frame's");
+    assert_eq!(engine.scenery_buffer(), frame, "so is the draw");
+}
+
+/// The camera is inside the all-or-nothing deal (decision 62): a bad camera slot rejects the WHOLE
+/// frame and moves the camera not at all. `set_camera_offset`'s fail-soft silence does not reach
+/// this path — the fault names slot 1.
+#[test]
+fn a_bad_camera_slot_rejects_the_frame_and_keeps_the_seat() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut engine = placed_engine([0.5, 0.0]);
+    let lp = engine.sample(object.s);
+    let good = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
+    assert_eq!(stage(&mut engine, &good), -1);
+    let seat = engine.camera_basis();
+
+    let mut nan_y = good.clone();
+    nan_y[1] = f32::NAN;
+    assert_eq!(stage(&mut engine, &nan_y), 1, "slot 1 is the camera's y");
+    assert_eq!(engine.camera_basis(), seat, "the camera keeps its seat");
+    assert_eq!(engine.values, good, "and the block keeps the last good frame");
+}
+
+/// A good commit seats the camera from slots 0 and 1 (decision 62): the same basis
+/// `set_camera_offset(1.5, 3.0)` gives on a twin. At `s = 0` the MOCK track is the flat straight
+/// (heading 0 ⇒ N = (1, 0, 0)), so the eye is `(1.5, 3.0, 0)` — 1.5 m right of, and 1 m above, the
+/// default seat `(0, 2, 0)`.
+#[test]
+fn a_commit_seats_the_camera_from_the_block() {
+    let (object, sprite) = static_object(60.0, 2.0, [0.5, 0.0]);
+    let mut committed = placed_engine([0.5, 0.0]);
+    let mut twin = placed_engine([0.5, 0.0]);
+    let lp = committed.sample(object.s);
+    let mut block = one_card_block(sprite.world_size, world_from_road(&object, sprite.world_size, &lp));
+    block[0] = 1.5;
+    block[1] = 3.0;
+
+    assert_eq!(stage(&mut committed, &block), -1);
+    twin.set_camera_offset(1.5, 3.0);
+    assert_eq!(committed.camera_basis(), twin.camera_basis());
+    let basis = committed.camera_basis();
+    for (got, want, axis) in [(basis[0], 1.5, "x"), (basis[1], 3.0, "y"), (basis[2], 0.0, "z")] {
+        assert!(
+            (got - want).abs() < 1e-6,
+            "the eye's {axis} is {got}, not the block's seat {want}"
+        );
+    }
+}
+
+/// A track with no scenery and no text has the two camera slots alone: the staging block is
+/// `VALUES_CAMERA_SLOTS` long, starts at the default seat, and commits untouched — the camera does
+/// not move, and the live block takes the seat. (The view's own length is
+/// `value_entry_wasm_test.rs`'s to pin.)
+#[test]
+fn a_bare_track_commits_its_untouched_view() {
+    let mut engine = Engine::demo();
+    assert_eq!(engine.value_block_len(), VALUES_CAMERA_SLOTS);
+    assert_eq!(engine.staging.len(), VALUES_CAMERA_SLOTS);
+    assert_eq!(engine.staging, vec![0.0, CAMERA_HEIGHT], "the default seat");
+
+    let seat = engine.camera_basis();
+    assert_eq!(engine.commit_value_block(), -1, "the untouched view is a legal frame");
+    assert_eq!(engine.camera_basis(), seat, "at the seat it started from");
+    assert_eq!(engine.values, vec![0.0, CAMERA_HEIGHT]);
 }

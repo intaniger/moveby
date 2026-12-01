@@ -131,7 +131,8 @@ impl SceneryLayer {
 
         // ── The placed part ── (lib-world-objects, Decision 5). `check_values` has bounded every
         // value already (finite; sizes and `scale` ≥ 0 — a 0 hides the card), so the pass reads them
-        // as found; `set_value_block` validated all-or-nothing before any of them landed.
+        // as found; the value entry (`adopt_value_block`) validated all-or-nothing before any of
+        // them landed.
         let assets = scenery.assets.len();
         for (index, placed) in scenery.placed.iter().enumerate() {
             let record = &values[assets * 2 + index * 7..assets * 2 + index * 7 + 7];

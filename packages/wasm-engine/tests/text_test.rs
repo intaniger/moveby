@@ -784,7 +784,7 @@ fn placed_label_matches_road_label() {
     .expect("the placed text engine builds");
     placed
         .set_value_block(&[
-            0.0, 0.0, record[0], record[1], record[2], record[3], record[4], record[5],
+            0.0, CAMERA_HEIGHT, record[0], record[1], record[2], record[3], record[4], record[5],
         ])
         .expect("the converted record passes the value check");
 
@@ -831,7 +831,8 @@ fn a_bad_placed_label_value_fails_loud() {
     .expect("the placed text engine builds");
     let len = engine.value_block_len();
     assert_eq!(len, 2 + 6, "2 camera slots + 1 placed label × 6");
-    let good = [0.0, 0.0, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0];
+    // The camera slots carry the default seat: the block seats the camera from them (decision 62).
+    let good = [0.0, CAMERA_HEIGHT, 2.0, 0.0, 30.0, 0.0, 2.0, 1.0];
     engine.set_value_block(&good).expect("the good block passes");
     engine.seek(0.0);
     assert_eq!(engine.text_buffer().len(), 12 * T_STRIDE, "\"Ag!\" lays out 3 glyph quads");

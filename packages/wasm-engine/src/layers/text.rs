@@ -179,7 +179,8 @@ impl TextLayer {
 
         // ── The placed part ── (lib-world-objects, Decision 2). `check_values` has bounded every
         // value already (finite; `height` ≥ 0 — a 0 hides the sign; `alpha` in 0..=1), so the pass
-        // reads them as found; `set_value_block` validated all-or-nothing before any of them landed.
+        // reads them as found; the value entry (`adopt_value_block`) validated all-or-nothing
+        // before any of them landed.
         for (index, card) in text.placed.iter().enumerate() {
             let record = &values[index * 6..index * 6 + 6];
             let [x, y, z, yaw_deg, height, alpha] = *record else {

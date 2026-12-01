@@ -6,8 +6,8 @@ pub const SEGMENT_LENGTH: f32 = 0.5;
 
 /// The frame's value block's leading camera-offset slots (lib-world-objects, Decision 7): 2 `f32`
 /// (`x`, `y` — the route-relative offsets of `lib-route-camera`, decisions 25–27) ahead of each
-/// layer's slice. ONE home for the number: the engine's slicing (`install_layers`, the refill macro,
-/// `check_value_block`) and `scene-grammar`'s lowering all read it.
+/// layer's slice. A commit seats the camera from them (lib-value-entry, decision 62). ONE home for
+/// the number: the engine's slicing (`install_layers`, the refill macro, `check_value_block`) reads it.
 pub const VALUES_CAMERA_SLOTS: usize = 2;
 
 /// Curvature κ below which a segment is treated as straight (avoids `integrate_arc`'s 1/k blow-up near

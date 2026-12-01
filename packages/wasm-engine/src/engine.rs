@@ -6,7 +6,7 @@
 //! each owner's schema + rules beside it, and the test-only API in test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
-use crate::base::consts::{SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
+use crate::base::consts::{CAMERA_HEIGHT, SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
 use crate::base::atlas::AtlasGrid;
 use crate::layers::field::schema::{
     FieldSpan, resolve_and_validate_fields, validate_field_atlas_cells,
@@ -52,10 +52,20 @@ pub struct Engine {
     /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
     /// 2·A][placed object records 7·O][label records 6·L]`, in the track's order. Sized ONCE by
     /// `install_layers` from the declared layers (a copy never allocates), written all-or-nothing by
-    /// `set_value_block` (the Rust-only entry; the JS entry is `scene-wasm-handoff`'s), read by each
-    /// layer's emit through its slice. `#[wasm_bindgen(skip)]`: off the JS surface.
+    /// its two entries — `set_value_block` (Rust-only, the tests) and `commit_value_block` (the JS
+    /// entry, lib-value-entry), both through `adopt_value_block` — and read by each layer's emit
+    /// through its slice. `#[wasm_bindgen(skip)]`: off the JS surface.
     #[wasm_bindgen(skip)]
     pub values: Vec<f32>,
+    /// The frame's STAGING block (lib-value-entry): the same length as `values`, the block JavaScript
+    /// writes through `value_view`. `commit_value_block` checks it, copies it into `values` and seats
+    /// the camera from its slots 0–1 (decision 62). One copy inside the engine, no allocation per
+    /// frame: a `&[f32]` argument would make the generated glue call `__wbindgen_malloc` on every
+    /// call (`from_config_bytes`'s glue does). Its two camera slots start at the default seat, so a
+    /// commit that wrote only the layer slots keeps the camera. `#[wasm_bindgen(skip)] pub`: off the
+    /// JS surface (the view is `value_view`), Rust-public so `tests/` can write it natively.
+    #[wasm_bindgen(skip)]
+    pub staging: Vec<f32>,
 }
 
 zero_copy_pass!(
@@ -107,8 +117,10 @@ zero_copy_pass!(
 #[wasm_bindgen]
 impl Engine {
     /// Assemble an Engine around a core: the road layer and, when there are field spans, the field layer,
-    /// each with its store sized. Scenery and text are set by the caller. Private — `Core` is not a JS
-    /// type, so this is not exported.
+    /// each with its store sized. Scenery and text are set by the caller. The value block is sized
+    /// HERE to a bare track's two camera slots (`install_layers(None, None)`), so every engine has
+    /// one — a caller that then sets scenery or text re-sizes it through the same function. Private
+    /// — `Core` is not a JS type, so this is not exported.
     pub(crate) fn from_core(
         core: Core,
         field_spans: Vec<FieldSpan>,
@@ -116,14 +128,17 @@ impl Engine {
     ) -> Engine {
         let road = RoadLayer::new(&core);
         let field = FieldLayer::new(&core, field_spans, fields_atlas);
-        Engine {
+        let mut engine = Engine {
             core,
             road,
             field,
             scenery: None, // set by the caller: this layer is validated against the core before it exists here
             text: None,    // set by the caller, like the scenery
-            values: Vec::new(), // sized by `install_layers` when the layers are set
-        }
+            values: Vec::new(), // sized below, then by `install_layers` when the layers are set
+            staging: Vec::new(), // the same length as `values`, always
+        };
+        engine.install_layers(None, None);
+        engine
     }
 
     /// Set the viewport aspect ratio (canvasW / canvasH). The binding calls this each frame from the live
@@ -136,10 +151,12 @@ impl Engine {
 
     /// Set the camera's ride offsets — `x` metres along the road's right vector, `y` metres above the
     /// route's surface (decisions 25–27, lib-route-camera). The camera's heading stays the road's
-    /// tangent; only the eye's seat moves. The library calls this each frame with the scene's camera
-    /// block; a host that never calls it gets the centreline camera. Fail-soft on a non-finite value
-    /// (either one): keep the prior offsets — a NaN here would put a NaN in the eye and garble every
-    /// later frame (the `set_aspect` contract).
+    /// tangent; only the eye's seat moves. A scene seats the camera through the value block:
+    /// `commit_value_block` reads slots 0–1 (lib-value-entry, decision 62) and calls this. This
+    /// method stays for a page with no scene; the last write of either wins, and a host that writes
+    /// neither gets the centreline camera. Fail-soft on a non-finite value (either one): keep the
+    /// prior offsets — a NaN here would put a NaN in the eye and garble every later frame (the
+    /// `set_aspect` contract).
     pub fn set_camera_offset(&mut self, x: f32, y: f32) {
         self.core.set_camera_offset(x, y);
     }
@@ -348,6 +365,36 @@ impl Engine {
             .as_ref()
             .map_or_else(Vec::new, TextLayer::draw_ranges)
     }
+
+    /// A `Float32Array` view of the frame's STAGING block (lib-value-entry) — the JS entry's write
+    /// side. JavaScript writes one frame of values into it (`value_block_len()` long, the layout of
+    /// `values`), then calls `commit_value_block`. A pure query (`&self`): it changes nothing. The
+    /// view aliases WebAssembly memory and dies when that memory grows, so JavaScript takes a new
+    /// view each frame (the `fill_*_and_view` contract). The block was sized by `install_layers`, so
+    /// the view allocates nothing in WebAssembly memory.
+    pub fn value_view(&self) -> js_sys::Float32Array {
+        unsafe { js_sys::Float32Array::view(&self.staging) }
+    }
+
+    /// The JS entry of the frame's value block (lib-value-entry): check the staging block that
+    /// `value_view` handed out; on success copy it into the live block and seat the camera from its
+    /// slots 0 and 1 (decision 62). ALL-OR-NOTHING, like `set_value_block`: a bad value changes
+    /// nothing — the live block AND the camera — so the next draw never mixes two frames' values and
+    /// never rides a seat no good frame named. Returns −1 on success, else the first bad value's
+    /// index in the block. A number only: the binding names the fault (`SCENE_VALUE`); the engine
+    /// sends no prose across the seam.
+    pub fn commit_value_block(&mut self) -> i32 {
+        // Take the staging block OUT so `adopt_value_block` can hold `&mut self` and the block
+        // disjointly (E0502 — the refill macro's idiom). It goes back on both paths, allocation
+        // untouched: a view JavaScript took earlier still aliases it.
+        let staging = std::mem::take(&mut self.staging);
+        let result = self.adopt_value_block(&staging);
+        self.staging = staging;
+        match result {
+            Ok(()) => -1,
+            Err(index) => index as i32,
+        }
+    }
 }
 
 impl Engine {
@@ -423,7 +470,9 @@ impl Engine {
     /// Set the scenery and text layers and size the frame's value block (lib-world-objects,
     /// Decision 7) — the SINGLE site for the `layers ↔ values` invariant: the block is sized ONCE
     /// from the declared layers (2 camera slots + each layer's slice), so a copy never allocates
-    /// (rule 2 of `07-one-frame.md`). Every construction path lands here.
+    /// (rule 2 of `07-one-frame.md`). The staging block (lib-value-entry) gets the same length.
+    /// Every construction path lands here: `from_core` for a bare track, then `from_parts` or a
+    /// `demo*` constructor when it sets scenery or text.
     pub(crate) fn install_layers(&mut self, scenery: Option<SceneryLayer>, text: Option<TextLayer>) {
         let mut len = VALUES_CAMERA_SLOTS;
         if let Some(layer) = &scenery {
@@ -433,6 +482,12 @@ impl Engine {
             len += layer.value_len();
         }
         self.values = vec![0.0; len];
+        // The staging block starts at the default seat (lib-value-entry): a page that writes only the
+        // layer slots and commits keeps the centreline camera. `values` stays all zeros — the camera
+        // moves at a commit, never at a draw (its slots are read by `adopt_value_block` alone).
+        let mut staging = vec![0.0; len];
+        staging[1] = CAMERA_HEIGHT;
+        self.staging = staging;
         self.scenery = scenery;
         self.text = text;
     }
@@ -472,23 +527,36 @@ impl Engine {
     }
 
     /// The Rust-only entry to the frame's value block (lib-world-objects, Decision 6/8; the JS entry
-    /// is `scene-wasm-handoff`'s). ALL-OR-NOTHING: a wrong length or any bad value writes nothing, so
-    /// a rejected frame leaves the previous frame's block untouched — the next draw never mixes two
-    /// frames' values. Returns `SCENE_VALUE`'s index: the first bad value's index in the block, or —
-    /// for a wrong length — the EXPECTED length (there is no offending value; the fault is the size).
+    /// is `commit_value_block`, lib-value-entry — both run `adopt_value_block`). ALL-OR-NOTHING: a
+    /// wrong length or any bad value writes nothing, so a rejected frame leaves the previous frame's
+    /// block AND the camera untouched — the next draw never mixes two frames' values. Returns
+    /// `SCENE_VALUE`'s index: the first bad value's index in the block, or — for a wrong length — the
+    /// EXPECTED length (there is no offending value; the fault is the size). The staging block is
+    /// always the right length, so only this entry can report a length fault.
     pub fn set_value_block(&mut self, values: &[f32]) -> Result<(), usize> {
         if values.len() != self.values.len() {
             return Err(self.values.len());
         }
+        self.adopt_value_block(values)
+    }
+
+    /// The body of both entries (lib-value-entry, decision 62): check, copy, seat the camera — in
+    /// that order, so a rejected block moves neither the live block nor the camera. Slots 0 and 1
+    /// are the camera's ride offsets (`lib-route-camera`); the check made them finite, so
+    /// `set_camera_offset` applies them and its fail-soft branch cannot fire here. The caller has
+    /// matched the length (`set_value_block`) or holds the staging block, sized to it.
+    fn adopt_value_block(&mut self, values: &[f32]) -> Result<(), usize> {
         self.check_value_block(values)?;
         self.values.copy_from_slice(values);
+        self.core.set_camera_offset(values[0], values[1]);
         Ok(())
     }
 
     /// Validate a would-be block against this track's layout (lib-world-objects, Decision 8):
-    /// the camera offsets finite (their consumer is `lib-route-camera`; the rule is decision 36's —
-    /// a scene value must be finite), then each declared layer's slice. Returns the first bad
-    /// value's index in the block. Pure — reads nothing but the input and the layer configs.
+    /// the camera offsets finite (a commit seats the camera from them — decision 62,
+    /// `adopt_value_block`; the rule is decision 36's — a scene value must be finite), then each
+    /// declared layer's slice. Returns the first bad value's index in the block. Pure — reads
+    /// nothing but the input and the layer configs.
     pub(crate) fn check_value_block(&self, values: &[f32]) -> Result<(), usize> {
         debug_assert_eq!(values.len(), self.values.len());
         for (i, value) in values.iter().take(VALUES_CAMERA_SLOTS).enumerate() {
