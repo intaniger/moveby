@@ -16,7 +16,7 @@ use wasm_engine::{
     WIRE_VERSION, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
-use wasm_engine::{decode_config, encode_config, encode_road};
+use wasm_engine::{decode_config, encode_config, encode_track};
 
 // ── Builders ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1515,7 +1515,7 @@ const EXAMPLE_GRID: AtlasGrid = AtlasGrid {
 };
 
 fn example_road_bytes() -> Vec<u8> {
-    encode_road(&EXAMPLE_ROUTE, &EXAMPLE_LANES, &EXAMPLE_FIELDS, EXAMPLE_GRID)
+    encode_track(&EXAMPLE_ROUTE, &EXAMPLE_LANES, &EXAMPLE_FIELDS, EXAMPLE_GRID, &[], &[])
         .expect("the example road encodes")
 }
 
@@ -1570,7 +1570,7 @@ fn road_sections_round_trip() {
 
     // A road with a route alone: points with heights, no LANES and no FIELD section, and no grid.
     let points = [1, 1, 137_000_000, 1_007_672_000, 0, 137_010_000, 1_007_673_000, 150];
-    let bytes = encode_road(&points, &[], &[], EXAMPLE_GRID).expect("a route alone encodes");
+    let bytes = encode_track(&points, &[], &[], EXAMPLE_GRID, &[], &[]).expect("a route alone encodes");
     let config = decode_config(&bytes).expect("it decodes");
     assert_eq!(
         config.route,
@@ -1590,7 +1590,7 @@ fn road_sections_round_trip() {
 #[test]
 fn road_numbers_with_a_wrong_layout_are_refused() {
     let refused = |route: &[i32], lanes: &[f32], fields: &[f32]| {
-        encode_road(route, lanes, fields, EXAMPLE_GRID) == Err(WireError::Unsupported("road"))
+        encode_track(route, lanes, fields, EXAMPLE_GRID, &[], &[]) == Err(WireError::Unsupported("road"))
     };
     assert!(refused(&[], &[], &[]), "no route");
     assert!(refused(&[3, 0], &[], &[]), "an unknown form");
@@ -1607,6 +1607,172 @@ fn road_numbers_with_a_wrong_layout_are_refused() {
     let mut fields = EXAMPLE_FIELDS;
     fields[2] = f32::NAN;
     assert!(refused(&EXAMPLE_ROUTE, &[], &fields), "a side that is not a number");
+}
+
+// ── The sprite grid and the font beside a road (moveby-build, decision 82) ────────────────────────
+
+/// A sprite atlas: the resume's objects-sprite grid, 8 × 8 cells of 128 pixels.
+const SPRITE_GRID: [u32; 4] = [8, 8, 1024, 1024];
+/// A font in the numbers the build reads from a BMFont file: a 256-pixel atlas, then two glyphs of the
+/// Minecraft font, the space (id 32) and the exclamation mark (id 33). Per glyph: `id`, `x`, `y`,
+/// `width`, `height`, `xoffset`, `yoffset`, `xadvance`.
+const FONT: [f32; 20] = [
+    256.0, 256.0, 17.0, 12.0, //
+    32.0, 71.0, 61.0, 3.0, 3.0, -1.0, 11.0, 5.0, //
+    33.0, 25.0, 219.0, 4.0, 14.0, -1.0, -1.0, 3.0,
+];
+/// The SCENERY section of `SPRITE_GRID`, by hand: tag 4, version 1, 8 bytes. The grid (cols, rows,
+/// then the pixel sizes as varints: 1024 is `80 08`), then no sprite and no object.
+const SCENERY_SECTION: [u8; 11] = [4, 1, 8, 8, 8, 0x80, 0x08, 0x80, 0x08, 0, 0];
+/// The TEXT section of `FONT`, by hand: tag 5, version 1, 28 bytes. The atlas sizes as f32 (256.0 is
+/// `00 00 80 43`), the line box, the glyph count, each glyph (its id and its place as varints, then
+/// its five metrics zig-zagged: −1 is 1), then the label count: no label.
+const TEXT_SECTION: [u8; 31] = [
+    5, 1, 28, //
+    0x00, 0x00, 0x80, 0x43, 0x00, 0x00, 0x80, 0x43, 34, 24, 2, //
+    0x20, 0x47, 0x3d, 1, 22, 6, 6, 10, //
+    0x21, 0x19, 0xdb, 1, 1, 8, 28, 6, //
+    0,
+];
+
+/// The example road, with a sprite grid and a font beside it.
+fn track_bytes(sprite_grid: &[u32], font: &[f32]) -> Result<Vec<u8>, WireError> {
+    encode_track(
+        &EXAMPLE_ROUTE,
+        &EXAMPLE_LANES,
+        &EXAMPLE_FIELDS,
+        EXAMPLE_GRID,
+        sprite_grid,
+        font,
+    )
+}
+
+/// A sprite grid gives a SCENERY section, and a font a TEXT section. Each holds its grid or its font
+/// alone, at version 1: no sprite, no object, no label and no placed row (decision 66). Each is
+/// optional, one does not move the other, and the road's own sections do not move either.
+#[test]
+fn road_with_a_grid_and_a_font_gives_scenery_and_text_version_1() {
+    let road = example_road_bytes();
+    let with_scenery = track_bytes(&SPRITE_GRID, &[]).expect("a sprite grid encodes");
+    let with_font = track_bytes(&[], &FONT).expect("a font encodes");
+    let with_both = track_bytes(&SPRITE_GRID, &FONT).expect("a grid and a font encode");
+    assert_eq!(&with_scenery[..road.len()], &road[..], "the road keeps its bytes");
+    assert_eq!(&with_scenery[road.len()..], SCENERY_SECTION);
+    assert_eq!(&with_font[road.len()..], TEXT_SECTION);
+    assert_eq!(
+        with_both,
+        [&road[..], &SCENERY_SECTION, &TEXT_SECTION].concat()
+    );
+    assert_eq!(track_bytes(&[], &[]), Ok(road), "a road with neither is the road");
+
+    let config = decode_config(&with_both).expect("it decodes");
+    assert_eq!(
+        config.scenery,
+        Some(SceneryConfig {
+            atlas: AtlasGrid {
+                cols: 8,
+                rows: 8,
+                px_width: 1024,
+                px_height: 1024,
+            },
+            sprites: vec![],
+            objects: vec![],
+            assets: vec![],
+            placed: vec![],
+        })
+    );
+    // Each rect is what the studio divides in JavaScript for the same BMFont entry: 71 / 256 is
+    // 0.27734375, and (71 + 3) / 256 is 0.2890625. Both are exact, as a power-of-two scale makes them.
+    assert_eq!(
+        config.text,
+        Some(wasm_engine::TextConfig {
+            font: FontConfig {
+                scale_w: 256.0,
+                scale_h: 256.0,
+                line_height: 17.0,
+                base: 12.0,
+                glyphs: vec![
+                    GlyphRecord {
+                        id: 32,
+                        u0: 0.27734375,
+                        v0: 0.23828125,
+                        u1: 0.2890625,
+                        v1: 0.25,
+                        xoffset: -1.0,
+                        yoffset: 11.0,
+                        width: 3.0,
+                        height: 3.0,
+                        xadvance: 5.0,
+                    },
+                    GlyphRecord {
+                        id: 33,
+                        u0: 0.09765625,
+                        v0: 0.85546875,
+                        u1: 0.11328125,
+                        v1: 0.91015625,
+                        xoffset: -1.0,
+                        yoffset: -1.0,
+                        width: 4.0,
+                        height: 14.0,
+                        xadvance: 3.0,
+                    },
+                ],
+            },
+            labels: vec![],
+            placed: vec![],
+        })
+    );
+    let engine = Engine::from_config_bytes(&with_both)
+        .ok()
+        .map(|engine| engine.track_length());
+    assert_eq!(
+        engine,
+        Some(400.0),
+        "the engine loads the road with its grid and its font"
+    );
+}
+
+/// A font the wire cannot carry byte-exact is refused (`W7`): an atlas side that is not a power of two,
+/// or a glyph metric that is not a whole pixel. Numbers without a layout are refused too (`W5`, with
+/// the member): a header or a glyph record cut short, an id a `u32` cannot hold, a grid that is not
+/// four numbers.
+#[test]
+fn a_font_that_does_not_fit_the_wire_is_refused() {
+    let refused = |member: &'static str| Err(WireError::Unsupported(member));
+
+    let mut font = FONT;
+    font[0] = 200.0; // scale_w is not a power of two
+    assert_eq!(
+        track_bytes(&[], &font),
+        Err(WireError::GlyphMetric(usize::MAX))
+    );
+    let mut font = FONT;
+    font[7] = 3.5; // the first glyph's width is not a whole pixel
+    assert_eq!(track_bytes(&[], &font), Err(WireError::GlyphMetric(0)));
+
+    assert_eq!(track_bytes(&[], &FONT[..3]), refused("font"));
+    assert_eq!(track_bytes(&[], &FONT[..19]), refused("font"));
+    let mut font = FONT;
+    font[4] = 32.5; // an id that is not a whole number
+    assert_eq!(track_bytes(&[], &font), refused("font"));
+    font[4] = f32::NAN;
+    assert_eq!(track_bytes(&[], &font), refused("font"));
+    assert_eq!(track_bytes(&SPRITE_GRID[..3], &[]), refused("sprite_grid"));
+    assert_eq!(
+        track_bytes(&[8, 8, 1024, 1024, 1], &[]),
+        refused("sprite_grid")
+    );
+
+    // The codes that cross the seam.
+    let code = |sprite_grid: &[u32], font: &[f32]| {
+        track_bytes(sprite_grid, font)
+            .map_err(|error| error.code())
+            .expect_err("it is refused")
+    };
+    let mut font = FONT;
+    font[0] = 200.0;
+    assert_eq!(code(&[], &font), "WIRE_GLYPH_METRIC");
+    assert_eq!(code(&[], &FONT[..3]), "WIRE_UNSUPPORTED");
 }
 
 /// The bytes of the example road are a committed file. The build writes it through the same code in

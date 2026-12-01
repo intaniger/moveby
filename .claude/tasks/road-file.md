@@ -34,7 +34,7 @@ The build differs from the letter of this plan in these places. Tiger can revers
   (`end` = ∞), and the records say `Infinity` for "to the route's end". The cost is a tolerance rule in
   the engine. The other option was an optional `end` and a LANES version 2.
 - 12 test files changed for the new route input, not 7.
-- In the `tooling` flavor, every other `#[wasm_bindgen]` is off (`cfg_attr`), so `encode_road_bytes` is
+- In the `tooling` flavor, every other `#[wasm_bindgen]` is off (`cfg_attr`), so `encode_track_bytes` is
   the one export. The wasm tests of the page's surface still compile and run there.
 - The `tooling` flavor builds with `--target nodejs`, not `bundler`: the build loads it in Node.
 - The export gives a whole track file: the format byte, then ROUTE, LANES and FIELD.
@@ -43,6 +43,9 @@ The build differs from the letter of this plan in these places. Tiger can revers
 - The schema says "string or null" with `anyOf`. The first form, `nullable`, is an `ajv` keyword. An
   editor rejected a side named `null`.
 - The verdict test reads the two real road files as valid, because their names state no verdict.
+- `moveby-build` (2026-12-02, decision 82) renamed the export `encode_road_bytes` to
+  `encode_track_bytes`, and `encodeRoad` to `encodeTrack`. It also takes the sprite grid and the font.
+  The names below are the current ones.
 
 Known limits, not fixed here:
 
@@ -164,14 +167,15 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 6. **The first road files** come from the two committed tracks by a one-time extraction: decode the
    track, write `road.json` in the `gps` form.
 7. **The tooling build** (decision 79; Foundations §6 hook). A third cargo feature, `tooling`, holds one
-   `#[wasm_bindgen]` export, `encode_road_bytes`. The export gives the ROUTE, LANES and FIELD sections as
+   `#[wasm_bindgen]` export, `encode_track_bytes`. The export gives the ROUTE, LANES and FIELD sections as
    bytes. It is `#[cfg(feature = "tooling")]`. The page's `.wasm` is the lean flavor, built with
    `--no-default-features`. The export does not exist there (Q17; `lib-package` Decision 2).
 8. **The export takes plain numbers in typed arrays, one record layout per section**
    (Architecture, option D). JavaScript validates. Rust encodes. No JSON text crosses the boundary.
 9. **The grid of the field tiles lives in `atlas.json`** (decisions 46, 81). `road.json` has no
-   `fields.grid`. `encode_road_bytes` takes the grid as four numbers: `cols`, `rows`, `px_width`,
-   `px_height` (`AtlasGrid`, `base/atlas.rs:14-19`).
+   `fields.grid`. `encode_track_bytes` takes the grid as four numbers: `cols`, `rows`, `px_width`,
+   `px_height` (`AtlasGrid`, `base/atlas.rs:14-19`). `moveby-build` (decision 82) gave the export its
+   current name, and two more arguments: the sprite grid and the font.
 
 ---
 
@@ -189,7 +193,7 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 ### The build-time path (decisions 44, 78 and 79)
 
 ```
- road.json ──► readRoad (TypeScript) ──► numbers in typed arrays ──► encode_road_bytes (Rust, tooling build)
+ road.json ──► readRoad (TypeScript) ──► numbers in typed arrays ──► encode_track_bytes (Rust, tooling build)
                packages/moveby-build/      schema (ajv), then 6 codes   packages/wasm-engine/, feature `tooling`
                                                                               │
                                                               ROUTE v2 · LANES · FIELD, as bytes
@@ -204,7 +208,7 @@ The reader and the encoder run at build time, in Node. Neither ships in the page
 | `road.schema.json` | `packages/moveby-build/road.schema.json` | none |
 | `readRoad` | `packages/moveby-build/src/road.ts` | none |
 | the validator (`ajv`, decision 80) | `packages/moveby-build/src/road.ts` | none. A dependency of that package only |
-| `encode_road_bytes` | `packages/wasm-engine/src/config_wire.rs` | `tooling` → `dist-tooling/` |
+| `encode_track_bytes` | `packages/wasm-engine/src/config_wire.rs` | `tooling` → `dist-tooling/` |
 
 The crate has three builds after this RFC:
 
@@ -212,7 +216,7 @@ The crate has three builds after this RFC:
 |---|---|---|---|
 | `dist/` | `build:stable:full` | default (`studio`) | the authoring surface: `Engine::new(JsValue)`, `encode_config_bytes` |
 | `dist-core/` | `build:stable:core` | `--no-default-features` | the page's `.wasm`: `from_config_bytes`, render |
-| `dist-tooling/` | `build:stable:tooling` | `--no-default-features --features tooling` | `encode_road_bytes` only |
+| `dist-tooling/` | `build:stable:tooling` | `--no-default-features --features tooling` | `encode_track_bytes` only |
 
 ### Options considered — the route input
 
@@ -224,7 +228,7 @@ input.
 | **B. One enum, `RouteInput`, with three forms (chosen)** | `EngineConfig` changes shape. 16 test literals in 7 files change with it. `decode.rs` changes one site. `engine.rs` changes `from_parts` and its two callers. | one route input. A track with no route, or with two routes, cannot be written |
 | C. A second, optional field beside `polyline` | no test literal changes | two route inputs in one struct. "Both set" and "neither set" can be written. `from_parts` must pick one |
 
-### Options considered — the arguments of `encode_road_bytes`
+### Options considered — the arguments of `encode_track_bytes`
 
 | Option | Cost | Verdict |
 |---|---|---|
@@ -318,7 +322,7 @@ input.
    `build:stable:tooling`, a third leg in `test` and in `test:wasm`, and `build:stable` calls the new
    script. The root `check-types` builds the tooling flavor before it checks `packages/moveby-build`.
    `CLAUDE.md` §10: the test table gains the tooling leg.
-2. The export. `config_wire.rs`: `encode_road_bytes`, under `#[cfg(feature = "tooling")]`. Its arguments
+2. The export. `config_wire.rs`: `encode_track_bytes`, under `#[cfg(feature = "tooling")]`. Its arguments
    are typed arrays: the route (`Int32Array`), `laneRecords` (`Float32Array`), `fieldRecords`
    (`Float32Array`) and the field grid as four numbers: `cols`, `rows`, `px_width`, `px_height`
    (`AtlasGrid`, `base/atlas.rs:14-19`). It builds the three sections and calls the
@@ -327,14 +331,14 @@ input.
 3. Tests. Native, in `tests/config_wire_test.rs`: `road_sections_round_trip` and
    `road_example_bytes_are_the_committed_fixture` (the file `tests/fixtures/road/example.road.bin`). The
    wasm boundary, in a new file `tests/road_tooling_wasm_test.rs` (`feature = "tooling"`, wasm32):
-   `encode_road_bytes_gives_the_committed_bytes`. The lean gate, `tests/core_flavor_wasm_test.rs`: its
+   `encode_track_bytes_gives_the_committed_bytes`. The lean gate, `tests/core_flavor_wasm_test.rs`: its
    `cfg` also requires `not(feature = "tooling")`. Bun, in `tests/road-encode.test.mts`:
    `road_json_gives_the_committed_bytes` (it reads `tests/fixtures/road/valid.example.road.json`).
 4. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test --no-default-features --features tooling`
    is green, `cargo clippy --no-default-features --features tooling` shows no new warning,
    `bun run test:wasm` is green on three legs, and `bun run build:stable` is green.
    `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts` are identical to the base.
-   `dist-tooling/wasm_engine.d.ts` is new, and `encode_road_bytes` is its one moveby export. At the root,
+   `dist-tooling/wasm_engine.d.ts` is new, and `encode_track_bytes` is its one moveby export. At the root,
    `bun run test` is green, and
    `bun run --cwd packages/wasm-engine build:stable:tooling && bun test packages/moveby-build/tests`
    is green.
@@ -375,7 +379,7 @@ input.
 - **D38, Phase 3.** A lane span with `end` 199.98 on a 200 m straight: which comparison in
   `validate_lanes` decides whether it opens, and at `s` = 200 which branch of `lane_half_width` sets
   the width?
-- **D39, Phase 4.** `encodeRoad` gets a road whose last lane record and last field record end at
+- **D39, Phase 4.** `encodeTrack` gets a road whose last lane record and last field record end at
   `Infinity`: which function replaces each one, and with what?
 - **D40, Phase 5.** `deployment-service.road.json` ends its `lanes` with `{from: 2326}`: which line of
   `laneRecords` handles that entry, and what does the span before it get as its `end`?
@@ -394,7 +398,7 @@ input.
 
 - [x] No polyline text in any file this RFC writes.
 - [ ] The schema validates in VS Code with no plugin (a `$schema` key in the file).
-- [x] `encode_road_bytes` is absent from `dist-core/wasm_engine.d.ts` and from `dist/wasm_engine.d.ts`.
+- [x] `encode_track_bytes` is absent from `dist-core/wasm_engine.d.ts` and from `dist/wasm_engine.d.ts`.
 - [x] `ajv` is a dependency of `packages/moveby-build/package.json` only.
 - [x] `road.schema.json` has no `fields.grid`.
 
@@ -426,7 +430,7 @@ of the reader, the tooling flavor, the validator and the grid of the field tiles
 - **Build-time input is trusted only after the reader** (`feedback_build_time_input_not_untrusted.md`);
   the engine's own decoder stays adversarial.
 - **A tooling export never ships in the page's `.wasm`** (Q17; `lib-package.md` Decision 2; the
-  Foundations §6 hook). `encode_road_bytes` is `#[cfg(feature = "tooling")]`.
+  Foundations §6 hook). `encode_track_bytes` is `#[cfg(feature = "tooling")]`.
 - **The validator is a dependency of the build-time package only** (decision 80). It is not a dependency
   of `wasm-engine` or of `engine-binding`.
 

@@ -4,7 +4,7 @@
 //! `#[wasm_bindgen]` JS export among the schema types.
 
 use crate::base::atlas::AtlasGrid;
-// Off with its attributes in the `tooling` flavor, which exports `encode_road_bytes` only.
+// Off with its attributes in the `tooling` flavor, which exports `encode_track_bytes` only.
 #[cfg(not(feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 

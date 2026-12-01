@@ -3,7 +3,7 @@
 //! lane GEOMETRY (split + per-sample width and style) lives in `route/track.rs`; the route IMPORTER
 //! (`RouteInput::to_segments`) lives in `route/polyline.rs`. The data + the error types live here.
 
-// Off with its attributes in the `tooling` flavor, which exports `encode_road_bytes` only.
+// Off with its attributes in the `tooling` flavor, which exports `encode_track_bytes` only.
 #[cfg(not(feature = "tooling"))]
 use wasm_bindgen::prelude::*;
 

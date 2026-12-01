@@ -26,7 +26,7 @@ js-sys = "0.3"
 # The feature changes WHICH extraction paths compile, never any math/ordering/emit ⇒ determinism preserved
 # (CP13): a config built either way, or on either flavor, produces byte-identical buffers.
 #   • `packages/moveby-build` (the build, in Node) → `--no-default-features --features tooling` →
-#     `dist-tooling/` (`@repo/wasm-engine/tooling`): one export, `encode_road_bytes`. Every other
+#     `dist-tooling/` (`@repo/wasm-engine/tooling`): one export, `encode_track_bytes`. Every other
 #     `#[wasm_bindgen]` is off there (`cfg_attr`), and no page's `.wasm` holds the export (road-file).
 [features]
 default = ["studio"]

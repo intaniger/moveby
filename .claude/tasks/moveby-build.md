@@ -9,15 +9,42 @@
 
 ## Status — latest (2026-12-02)
 
-`proposed`. Tiger answered Q50–Q56 on 2026-12-02. The answers are decisions 82–89, folded below. Open
-Questions: *None*. Tiger also answered the two parts of Q50 that his first answer left open: this row
-builds the engine change, and the export is renamed `encode_track_bytes` (decision 82).
+`in-progress:2`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
+on its test gate alone. Its comprehension question goes into the debt `D` (below, "Comprehension
+questions"). Open Questions: *None*. Q50–Q56 are decisions 82–89, and Tiger confirmed the seven
+readings the same day.
 
-The fold filled seven more gaps by Claude's reading: the `tsc` type file, the font numbers, the font
-path and schema, `SCENE_INTERNAL`, the file-only line, the watched files, and the three atlas codes.
-Tiger confirmed all seven on 2026-12-02 ("It's all OK"), with the two renames of Decision 9. They are
-part of Decisions 9–14 below. The plan is ready for T3. It is PARKED: the rows that hold `decode` are not
-`approved`, and ride's `bun` export line is not committed (board, row 11).
+**Phase 1 is verified (2026-12-02).** `encode_track_bytes` writes the whole track. Beside the numbers
+of the road, it takes the sprite grid and the font. A road with neither gives the bytes it gave: the
+three committed road fixtures do not change. Gate on `11f22c2` and Phase 1: 786 Rust (262 × 3), 71
+wasm, 144 bun, `tsc` green in both packages, clippy 0 in three flavors, goldens unblessed. The `.d.ts`
+of `dist/` and of `dist-core/` is byte-identical to the base. `dist-tooling/wasm_engine.d.ts` differs
+in one function. `dist-tooling/` is 63 122 → 64 903 B.
+
+The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
+
+- The rename touches 11 files, not 10. A comment in `packages/wasm-engine/Cargo.toml` named the export.
+- `FieldGrid` is `AtlasGrid` (`src/encode.ts`). The sprites' grid has the same four keys.
+  `encodeTrack(road, parts)` takes the two optional parts in one object, `TrackParts`.
+- The export has two more arguments. Both are typed arrays. `sprite_grid` is a `Uint32Array`: empty, or
+  four numbers. `font` is a `Float32Array`: empty, or the header, then eight numbers per glyph. An empty
+  array says that the track has no such section.
+- The glyph derive is `text_from_font`, in `config_wire.rs`, beside `encode_track`. The other home was
+  `layers/text/wire.rs`. Module placement is Tiger's decision.
+- The page `.wasm` files have the sizes of the base and other bytes. In `dist-core/` the data is
+  identical. Three sibling functions are emitted in another order, and the calls that reach them
+  follow. In `dist/` one string of four bytes, `"font"`, moved to the head of the string table: LLVM
+  merged the key that `decode.rs` reads with the same literal in `text_of_font`, which is dead code in
+  that flavor. Each pointer to it follows. No instruction changed its opcode. Each function kept its
+  size. The bun tests passed against the new `dist/`, with no bless.
+
+Known limits of Phase 1, not fixed here (road-file keeps the same two for its lanes and fields):
+
+- The encoder does not run the rules of the engine. A sprite atlas whose pixels are not a whole number
+  of cells builds. The page refuses it at load (`SCENERY_ATLAS`, rule O1).
+- A font with a glyph rect of size zero builds. Many BMFonts have one, for the space. The page refuses
+  it at load (`TEXT_GLYPH`, rule T2). Two glyphs of one id are refused there too (`TEXT_GLYPH_DUP`,
+  rule T3).
 
 ---
 
@@ -94,10 +121,11 @@ command runs on bun only. Each machine needs SSH access to the private language 
 - **No value check** (decision 73). The build does not run the module. It does not check that the pivot
   or the colour reads no dynamic input (decision 75, Q43 = (d)). A value is checked at the frame only.
 
-**What the engine writes today.** `encode_road` gives ROUTE, LANES and FIELD. It passes `scenery: None`
-and `text: None` (`packages/wasm-engine/src/config_wire.rs:200-224`). The SCENERY and TEXT writers exist
-(`write_scenery`, `write_text`), and `encode` calls them (`config_wire.rs:120-161`). Only the studio
-flavor's `encode_config_bytes` reaches them today, and its route is always the polyline form.
+**What the engine wrote before this RFC.** `encode_road` gave ROUTE, LANES and FIELD. It passed
+`scenery: None` and `text: None`. The SCENERY and TEXT writers existed (`write_scenery`, `write_text`),
+and `encode` called them (`packages/wasm-engine/src/config_wire.rs:122`). Only the studio flavor's
+`encode_config_bytes` reached them, and its route was always the polyline form. Phase 1 widened the
+export: it is `encode_track` now (`config_wire.rs:219-356`).
 
 **What the language gives the build** (guide `compiling.md`, `running.md`, `many-files.md`):
 
@@ -381,6 +409,13 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 
 ---
 
+## Comprehension questions (deferred)
+
+- **D41, Phase 1.** `encode_track` gets `sprite_grid = [8, 8, 1024]` and a whole font: which function
+  refuses it, with which member — and is `encode` reached?
+
+---
+
 ## Requirements
 
 ### Functional
@@ -389,7 +424,7 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
       road left out, it exits `2` (decision 28). With an asset, a sign or a field tile and no `atlas.json`,
       it exits `1` and names the first one (decision 55).
 - [ ] `track.bin` holds no placed rows (decision 66). `loadTrack` accepts it with the built `scene.wasm`.
-- [ ] A road with no sprite grid and no font encodes to the same bytes as before Phase 1.
+- [x] A road with no sprite grid and no font encodes to the same bytes as before Phase 1.
 - [ ] No output is written when an input has an error.
 - [ ] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
       one of `readRoad` (`RoadErrorCode`), or `ATLAS_SCHEMA`, `ATLAS_MISSING`, `FONT_SCHEMA`.
@@ -400,7 +435,7 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 - [ ] Same inputs, same compiler commit, same bytes.
 - [ ] A build of the `guide` scene takes less than 1 s on Tiger's machine, after the first start-up of
       the compiler.
-- [ ] `encode_track_bytes` is absent from `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`.
+- [x] `encode_track_bytes` is absent from `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`.
 
 ---
 
@@ -464,7 +499,7 @@ await fs.rename(tmp, path);          // same folder ⇒ same file system ⇒ POS
 | The scene check and the types | `packages/engine-binding/src/scene-module.ts` (`checkScene`, `sceneError`, `loadTrack`, `trackTypes`); `scene-wasm-handoff.md` |
 | The font conversion today | `apps/studio/lib/font.ts` (`bmfontToGlyphTable`); `apps/studio/public/minecraft_fnt.json` |
 | The road reader and the encoder | `road-file.md`; `packages/moveby-build/src/road.ts` (`readRoad`, `RoadError`), `src/encode.ts` (`encodeRoad`, `FieldGrid`; renamed `encodeTrack` in Phase 1) |
-| The track frame and the road encoder | `packages/wasm-engine/src/config_wire.rs:5-20`, `:120-161` (`encode`), `:200-248` (`encode_road`, `encode_road_bytes`; renamed in Phase 1) |
+| The track frame and the track encoder | `packages/wasm-engine/src/config_wire.rs:5-20`, `:122` (`encode`), `:219-356` (`encode_track`, `scenery_of_grid`, `text_of_font`, `encode_track_bytes`) |
 | The font's wire check | `packages/wasm-engine/src/layers/text/wire.rs` (`is_pot_scale`, `GlyphMetric`) |
 | A new export declares its flavor | `.claude/ENGINE_FOUNDATIONS.md` §6, RFC hook |
 | The error type | `packages/engine-binding/src/errors.ts` (`MovebyError`: `code`, `message`) |
