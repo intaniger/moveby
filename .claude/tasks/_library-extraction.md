@@ -21,11 +21,14 @@ Extract the engine and the binding, with the scene language, into one library: *
   that proves it.
 - **Stage B** moves objects and signs to world `x`, `y`, `z` (decisions 18–20, 30, 34–36), and gives the
   camera its side and height offsets on the route (decisions 25–27).
-- **Stage C** adds the scene language and its `scene.wasm`.
+- **Stage C** joins the scene language to the engine. The language is moveby-lang (`~/works/ride`). It
+  compiles a scene to one module (`$fill`, `out[]`, a host table). Stage C deletes the engine's own
+  animation, gives the value block a JS entry, and loads the module.
 - **Stage D** adds the road file, the build command and the package. Then the two consumers in
   interactive-resume, `studio-preview` and `resume-on-moveby`, switch to the package.
 
-Two rows are outside this repository: ride's many-export change (`~/works/ride`), and the two consumers.
+Two rows are outside this repository: the language's package-layout defect (`~/works/ride`), and the two
+consumers.
 
 ## 2. The board
 
@@ -43,13 +46,13 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
 | lib-split-by-owner | **implemented** | — | 5 of 5 | **every engine sector, move only, no bless** — `packages/wasm-engine/src/`: `geometry.rs`, `contract.rs`, `config_wire.rs` split by owner (chosen: `layers/`, `anim/`, `route/`, `base/`); `engine-binding/tests/errors.test.mts` (recursive read) | lib-core-and-layers · lib-tagged-track · lib-layer-composer (none is `approved`; OQ4 = b overrides, §4) | **None** — Tiger answered all six on 2026-11-28 (OQ1 c · OQ2 a · OQ3 Route · OQ4 b · OQ5 a · OQ6 a), folded into the RFC. T3 + T4 by Tiger's executive order 2026-11-28 (§4); standing T5 deferral — each phase's Q goes into D. Built through Phase 5; merged to `main` (fast-forward, §3); pushed; D16–D20 owed (§5). Review (T8) waits for Tiger |
 | lib-world-objects | **implemented** | — | 3 of 3 — T8 awaits Tiger | scenery, text, projection, caller, vram-buffer — a value-driven **placed object/label** path beside the road-frame path (world basis, `cz`-only cull, one shared `cz` sort, shared `emit_card` tail), SCENERY/TEXT section v2; the frame's one value block + `check_values` (decisions 58–59; the JS entry is row 9's); yaw clockwise (decision 34); the `SCENE_VALUE` rules (decisions 36, 60). Road-frame path byte-identical, no bless. (caller: `decode.rs` builds the new config literals) | lib-core-and-layers · lib-tagged-track · lib-layer-composer · lib-split-by-owner (implemented; the lock, §4) | **None** (decisions 34–36, 58–61) — Q27–Q30 answered 2026-11-29; the review's pivot defect fixed in the RFC. **T3 + T4 by Tiger's executive order 2026-11-29 (§4)**; standing T5 deferral — each phase's Q goes into D (D21–D23, §5) |
 | lib-route-camera | **implemented** | 6 | 2 of 2 — T8 awaits Tiger | projection, caller — two camera offsets in `Core` (`camera_x` = 0, `camera_y` = `CAMERA_HEIGHT` by default) + `set_camera_offset(x, y)`; eye = `C(s) + N(s)·x + (0, y, 0)` at `s = position`, forward = `T(s)` (decisions 25–27); integrator removed (velocity/paused). The apps change when they switch (decision 54). Defaults = today's camera: **no bless**. Both phases: 351×2 green, goldens unblessed, clippy 0, bun 37, tsc green, `.d.ts` proven both flavors. | lib-core-and-layers | **None** — T3 ✓ 2026-11-28; **T4 by Tiger's executive order 2026-11-29** (§4), standing T5 deferral — D24, D25 booked (§5). **Scope changed by decision 54** (the app steps left): Tiger confirms the T3 holds |
-| scene-grammar | proposed | 7 | — (K=4) | **no engine sector:** `packages/moveby-scene` (decision 54): Langium `Moveby` grammar importing ride's rules, checks (`SCENE_CAMERA/KIND/ASSET/PROPERTY/NAME/POSITION`), lowering to plain ride, `track.d.ts` + STATE section + SCENERY/TEXT v2 placed entries | ext: ride grammar (read only) · lib-world-objects (record shape) | **None** (decisions 38–41, 54) — ready for T3 |
-| scene-handoff-spike | **accepted** | 8 | — (K=2) | **no engine sector:** `.claude/research/scene-handoff-spike/` (hand-written `.wat` modules + page + harness) + `.claude/research/scene-handoff-spike-<date>.md`. Measures per-property calls vs one batch vs shared memory, and imported vs in-module `sin`. | — | **None** — T3 ✓ 2026-11-28. F1 was chosen before it ran (decision 42): keep, narrow or drop is Tiger's call |
-| scene-wasm-handoff | proposed | 9 | — (K=4) | scenery, text, caller — compile lowered ride → `scene.wasm` (one export per lowered fn); `loadTrack(trackBytes, sceneBytes)` + `SCENE_EXPORT`; `createScene<SceneState>` + `scene.draw(state)` + `STATE_FIELD`; `seek(state.position)` + `set_camera_offset`; F1 = (2): `fill` + one copy (decision 42); `SCENE_VALUE` | lib-world-objects · lib-route-camera · lib-layer-composer · scene-grammar · scene-handoff-spike · ext: ride-many-exports | **None** (decision 57) — ready for T3 |
+| lib-retire-animation | **implemented** | 7 | 4 of 4 — T8 awaits Tiger | scenery, text, projection (`core.rs`, `layers/scenery.rs`, `layers/text.rs`), caller, decode, consts, shader (one comment); also `CLAUDE.md` §10 surface row, `tests/baseline_test.rs` (row 1's file), `engine-binding/tests/{errors.test.mts,fake-engine.mts}`, `passes/{scenery,text}.ts`, `ENGINE_FOUNDATIONS.md` §6 — delete `anim/`, `base/expr.rs`, the `animate`/`oscillate`/`shape` channels + O8–O10/T7–T8 + codecs + JSON decoders, `PropTriggers`/`arm`/`reconcile`/cull margin, `update`/`time`/`Core::advance`; wire anim bits → `WIRE_ANIM`; binding messages; fixtures re-encoded; `baseline_test.rs` harness (no dwells/`update`) — **two blesses by design** (Ph1 re-base A: scenery/text/state only; Ph4 re-base B: state only) | — (needs nothing from the language) | **None** — ready for T3. **T3 + T4 by Tiger's executive order 2026-12-01 (§4)** — the clearance park is overridden; standing T5 deferral. Branch `rfc/lib-retire-animation` off `138a995` (= the oracle's `ENGINE=` base). Built 2026-12-01, four phases test-gated (456 Rust, 44 wasm, 37 binding, clippy 0, `check-types` via a one-run `nightly` alias); **merged to `main`** by fast-forward (§3), pushed to `origin/main` 2026-12-01; D26–D29 booked (§5). Core `.wasm` 190645 → 167876. Also removed: the "past" cull + `CULL_PAST_MARGIN_M` (dead without animation). Debt kept: D1, D7, D10, D25 ask about code it deletes. Record the base commit at Ph1: ride's oracle `copy.sh` copies `anim/`+`expr.rs` from this tree by default. Splits §4's "work with no row" bullet: animation only; the road-frame paths wait for F5 |
+| lib-value-entry | proposed | 8 | — (K=1) | caller — `engine.rs`: `staging` block + `#[wasm_bindgen]` `value_view()` / `commit_value_block()` (both flavors, no `__wbindgen_malloc`); `set_value_block` stays Rust-only; **commit seats the camera from slots 0–1** (Q36c = c, 2026-12-01; shared private fn); also consts (comment), `tests/{placed_test,text_test}.rs` | lib-world-objects | **None** — ready for T3. **PARKED** (same locks as row 7). Collides with row 7 on `caller` (`engine.rs`): run after it, or the two edits rebase |
+| scene-wasm-handoff | proposed (re-planned 2026-12-01; Q31–Q40 answered and folded the same day) | 9 | — (K=4) | caller, **scenery, text** (Ph2: construction from track bytes + rows); **read first: `~/works/ride/guide/` @ `0e08146`**; + new `engine-binding/src/scene-module.ts` (legend row at Ph1) — own host-table v2 reader, `checkScene`, fixtures + regen script, `loadTrack(track, module, {assets, using})`, `asset()`, rows derived at load, `scene.draw`/`reset`, `trackTypes`; codes `SCENE_{HOST,POSITION,KIND,PROPERTY,NAME,ASSET,USING,TRACK,DYNAMIC,VALUE}`; Ph4 Chrome+Safari measurement. **Collides** with lib-retire-animation (scenery, text, caller) and lib-value-entry (caller) | lib-value-entry · lib-retire-animation · lib-world-objects · lib-route-camera · lib-layer-composer | **Q42–Q45** (names of pivot/colour; a changing pivot; form of rows; asset cell after load) |
 | road-file | proposed | 10 | — (K=4) | decode, sample-table — `road.schema.json` + reader (7 codes) + the Rust encoder as build-only WASM (G2, decision 44); ROUTE section v2 (form 1 points as numbers, form 2 segments → `TrackSegment` + the shared vertical smoothing); change lists → `LaneSpan`/`FieldSpan`; one-time extraction of the 2 committed roads (same frames, no bless) | lib-tagged-track | **None** (decisions 44, 45) — ready for T3 |
-| moveby-build | proposed | 11 | — (K=3) | **no engine sector:** the `moveby build <scene.moveby> <road.json> [atlas.json] [--out] [--watch]` command (scene + road required, decision 28; `atlas.json` only when used, decisions 46, 55) + a pure `build()` core, beside the scene compiler; diagnostics `file:line:col CODE message`, exit 1/2, atomic writes, `fs.watch` + 50 ms debounce | scene-grammar · scene-wasm-handoff · road-file | **None** (decision 55) — ready for T3 |
-| lib-package | proposed | 13 | — (K=4) | **packaging, no engine sector** (comments only, Phase 3): `@i7r/moveby`, from this repository (decision 54) — prebuilt core `.wasm` (M1), shaders inlined, compiled JS + `.d.ts`, `bin: moveby`, no React, atlas by URL, ride's compiler bundled into `bin: moveby` (decision 56); smoke projects (Vite + plain HTML) from the packed tarball; stops at `npm publish --dry-run` | lib-layer-composer · scene-wasm-handoff · moveby-build | **None** (decision 56) — ready for T3 |
-| *external:* ride-many-exports | *outside this repository (`~/works/ride`)* | — | — | — (no write here) | — | also emits `fill` (decision 57) |
+| moveby-build | proposed | 11 | — (K=3) | **no engine sector:** the `moveby build <scene.moveby> <road.json> [atlas.json] [--out] [--watch]` command (scene + road required, decision 28; `atlas.json` only when used, decisions 46, 55) + a pure `build()` core, beside the scene compiler; diagnostics `file:line:col CODE message`, exit 1/2, atomic writes, `fs.watch` + 50 ms debounce | scene-wasm-handoff · road-file · ext: moveby-lang package layout | **None** (decision 55) — **text stale since 2026-12-01**: build writes the atlas grid + font and NO placed rows (decision 66), no value sampling (73); Q43 may add a read-set check; read `~/works/ride/guide/{compiling,running,many-files}.md`: a compile error's `at` is NOT a location (its `file:line:col` format has no source for compile errors), `toWasm` can return `ok:false` (depth); no lowering; it calls `compileSource` (disk resolver) → `toWasm` → `checkScene`/`trackTypes` (guide §10). Fold before T3 |
+| lib-package | proposed | 13 | — (K=4) | **packaging, no engine sector** (comments only, Phase 3): `@i7r/moveby`, from this repository (decision 54) — prebuilt core `.wasm` (M1), shaders inlined, compiled JS + `.d.ts`, `bin: moveby`, no React, atlas by URL, ride's compiler bundled into `bin: moveby` (decision 56); smoke projects (Vite + plain HTML) from the packed tarball; stops at `npm publish --dry-run` | lib-layer-composer · scene-wasm-handoff · moveby-build · ext: moveby-lang package layout | **None** (decision 56) — ready for T3. Its "Untyped config" row still names `scene-grammar` |
+| *external:* moveby-lang package layout | *`~/works/ride`, filed there as D21 (with D22 `InitError` path, D23 no browser entry), `6de2f74`; guide issues B1, B2, B5* | — | — | — (no write here) | — | `tsc` writes `out/src/index.js`, `package.json` names `out/index.js`: `import('moveby-lang')` fails; `parse-worker.mjs` misplaced (guide §10, probe C). Blocks rows 11, 13 (row 9 reads `out/src/` by path, decision 72) |
 | *external:* the consumers — `studio-preview` (12), `resume-on-moveby` (14) | *`~/works/interactive-resume`, its own board* | — | — | — (no write here) | lib-package | — |
 
 ## 3. Dependency picture
@@ -61,17 +64,19 @@ Two rows are outside this repository: ride's many-export change (`~/works/ride`)
  STAGE B                                                         ├─► 5 lib-world-objects
                                                                  └─► 6 lib-route-camera
 
- STAGE C   5 ─► 7 scene-grammar ◄── ext: ride grammar (read only)
-           8 scene-handoff-spike (no deps; measurement only)
-           4, 5, 6, 7, 8 + ext: ride-many-exports ─► 9 scene-wasm-handoff
+ STAGE C   7 lib-retire-animation (implemented; deleted the engine's animation)
+           5 ─► 8 lib-value-entry (after 7: both write engine.rs)
+           4, 5, 6, 8 (+ 7, order) ─► 9 scene-wasm-handoff ◄── ext: moveby-lang module, host table v2 (read only)
 
  STAGE D   3 ─► 10 road-file
-           7, 9, 10 ─► 11 moveby-build
-           4, 9, 11 ─► 13 lib-package ─► interactive-resume: 12 studio-preview, 14 resume-on-moveby
+           9, 10 + ext: package layout ─► 11 moveby-build
+           4, 9, 11 + ext: package layout ─► 13 lib-package ─► interactive-resume: 12 studio-preview, 14 resume-on-moveby
 ```
 
-**Accepted (T3, Tiger 2026-11-28):** rows 6 `lib-route-camera` and 8 `scene-handoff-spike`. Row 8 begins
-(T4) when Tiger says so. Decision 54 took the app steps out of row 6, so Tiger confirms that its T3 holds.
+**Accepted (T3, Tiger 2026-11-28):** row 6 `lib-route-camera`. Decision 54 took the app steps out of row
+6, so Tiger confirms that its T3 holds. `scene-handoff-spike` (accepted the same day) was deleted on
+2026-12-01, at Tiger's word ("you can simply remove tasks"): the language measured its module (guide §11),
+and the browser number is Q38 of `scene-wasm-handoff`.
 
 **Ordered (Tiger, 2026-11-28):** build rows 0 and 2, every phase, without a T5 stop. Each phase advances
 on its test gate, and its comprehension question goes into `D` (§5). Rows 0 and 2 are `implemented`.
@@ -86,8 +91,9 @@ The order confirms the T3 of row 3. Row 4 had no Open Question, so Claude reads 
 T4. Each phase advances on its test gate. Its comprehension question goes into `D` (§5). Row 2 is not
 `approved`, so the order also overrides the clearance rule (`CLAUDE.md` §10) for rows 3 and 4.
 
-**Ready for T3 (no Open Question):** rows 5 `lib-world-objects`, 7
-`scene-grammar`, 9 `scene-wasm-handoff`, 10 `road-file`, 11 `moveby-build`, 13 `lib-package`.
+**Ready for T3 (no Open Question):** rows 8 `lib-value-entry`, 10 `road-file`, 11 `moveby-build` (fold
+its stale text first), 13 `lib-package`. Row 8 is PARKED by the clearance rule until the engine locks
+clear (§4), unless Tiger overrides. Row 7 is now one of those locks (`caller`).
 
 **Implemented (2026-11-28):** rows 0, 1, 2, 3 and 4. Tiger ordered every phase built without a stop. Each
 phase advances on its test gate, and its comprehension question goes into the debt `D` (§5, D1–D15).
@@ -122,8 +128,16 @@ and re-run green on `main` after the merge. The branch and its remote stay for h
 - row 4: `b37c438..878ceca`. The range also holds `a7e1fd4` (a golden-bless test removed) and `878ceca`
   (a docs fix).
 
-**Waiting for an answer:** row 8's purpose (Q26). Row 9 also waits for `ride-many-exports`, outside this
-repository.
+**Merged (Tiger, 2026-12-01):** "merge to main". `rfc/lib-retire-animation` is on `main`, by fast-forward
+`138a995..f9e5dd0` (9 commits), without a PR, before review. Gated again on `main` after the merge: 456
+Rust, 44 wasm, 37 binding, clippy 0 in three forms, `build:stable`, `tsc`. A merge changes no status: row 7
+stays `implemented`, and T8, T9 and D26–D29 are still owed. **Local only: `origin/main` is at `138a995`.**
+The branch stays for history. Review range: `138a995..f9e5dd0`.
+
+**Waiting for an answer:** row 9 `scene-wasm-handoff`, Q42–Q45. They follow from the answers of
+2026-12-01 (Q31–Q40 and Q36c = decisions 62–73), which are folded. Q41 (road values) is on the Decision
+Queue for the resume's move. Q26 closed with the spike's deletion. `ride-many-exports` dissolved: the
+language's `wasm-backend` (`implemented`) gives `$fill` and `out[]`.
 
 ## 4. Collisions, drift and unowned work
 
@@ -151,7 +165,7 @@ be checked against them.
 - Row 4: a missing field image can show at the first frame, not at `createScene` (a getter would close it).
 - Row 4: Decision 2 says the last frame stays without `backdrop()`. With a default context it does not.
 
-**`lib-split-by-owner` (proposed 2026-11-28, Tiger asked for it).** It moves code that rows 2, 3 and 4 wrote. It also writes files that rows 5, 9 and 10 write. Row 6 overlaps in `use` lines only. **Override of Tiger, 2026-11-28 (its OQ4 = b):** run it now, before rows 2, 3 and 4 are `approved`. The six answers are folded into the RFC. While it is in flight it holds every engine sector: rows 5, 6, 9 and 10 wait until it is `approved`. PR #1 must merge before its Phase 5 step 4. The six answers are not yet in `10-decisions.md` or on the Decision Queue.
+**`lib-split-by-owner` (proposed 2026-11-28, Tiger asked for it).** It moves code that rows 2, 3 and 4 wrote. It also writes files that rows 5, 9 and 10 write. Row 6 overlaps in `use` lines only. **Override of Tiger, 2026-11-28 (its OQ4 = b):** run it now, before rows 2, 3 and 4 are `approved`. The six answers are folded into the RFC. While it is in flight it holds every engine sector: rows 5, 6, 7, 8, 9 and 10 wait until it is `approved`. PR #1 must merge before its Phase 5 step 4. The six answers are not yet in `10-decisions.md` or on the Decision Queue.
 
 **T3 + T4 by executive order, 2026-11-28.** Tiger's "TAKE OFF CLEARANCE … EVERY Phases CONTINUOUSLY
 WITHOUT T5 gates interruption" (citing `CLAUDE.md:167`) is the R8 order on an `OQ = ∅` row: T3 `approve`
@@ -186,12 +200,19 @@ as rows 3, 4, 5 and world-objects. Each phase advances on its test gate alone; t
 ≤3-line question at the boundary and books it into `D`. `test ✓` is never deferred. The row stops at
 `implemented` (T8 is Tiger's to ask for).
 
+**T3 + T4 by executive order, 2026-12-01 (row 7, `lib-retire-animation`).** Tiger: "TAKE OFF CLEARANCE
+with an EXECUTIVE ORDER to starts your works on lib-retire-animation.md EVERY Phases CONTINUOUSLY
+WITHOUT T5 gates interruption", citing `CLAUDE.md:167`. The R8 order on an `OQ = ∅` row: T3 `approve` +
+T4 `begin`, with a standing T5 deferral over all four phases. The row was PARKED by the clearance rule, so
+the order also overrides that rule for this row (the rows 3 and 4 precedent). Each phase advances on its
+test gate alone. Its comprehension question goes into `D` (§5). The row stops at `implemented`.
+
 **Work with no row yet:**
 - `route_point(s)` (decision 51): an engine query that `resume-on-moveby` calls. It is engine code, so it
   belongs here.
-- The library-side cleanup after the resume switches: the road-frame object and label paths, the springs,
-  `expr.rs`'s evaluator and parser, `decode.rs`, ROUTE v1, `seek`, `update` and `time`. Until decision 54,
-  `resume-on-moveby` Decision 7 deleted them.
+- The road-frame object and label paths, and ROUTE v1. Row 7 `lib-retire-animation` took the animation
+  part (springs, `expr.rs`, the anim decoders, `update`, `time`) on 2026-12-01. The rest waits for Fork F5
+  (road values: 399 of the corpus's 584 channels), on the consumer side. Q41 on the Decision Queue.
 
 ## 5. Comprehension debt (D)
 
@@ -224,4 +245,8 @@ Questions that Tiger deferred. Each RFC holds the full text. `approved` needs th
 | D18 | lib-split-by-owner | 3 | which item the geometry split widens, and which two stores it sizes |
 | D19 | lib-split-by-owner | 4 | why the owner codecs call the reader's methods, and where the impl must stay |
 | D20 | lib-split-by-owner | 5 | which ROUTE codec stayed in the frame, and which cycle its placement avoids |
+| D26 | lib-retire-animation | 1 | what made the old `track` dwells long, and why they fell to 180 |
+| D27 | lib-retire-animation | 2 | what the label reader would misread if it ignored an animation bit |
+| D28 | lib-retire-animation | 3 | why the removed "past" check could never be true any more |
+| D29 | lib-retire-animation | 4 | why dropping `update` changed no drawn part, and what `state` still holds |
 
