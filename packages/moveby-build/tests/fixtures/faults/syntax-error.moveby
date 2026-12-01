@@ -1,0 +1,3 @@
+dynamic { time }
+
+out field y = 

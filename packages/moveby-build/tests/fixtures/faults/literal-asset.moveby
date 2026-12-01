@@ -1,0 +1,7 @@
+dynamic { position }
+out field camera_x = 0
+
+object tree_1 = image(7) {
+    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,
+    origin_x = 0.5, origin_y = 0
+}

@@ -1,0 +1,7 @@
+dynamic { position }
+using { moveby { asset { tree } } }
+
+move "./part.moveby" as a with { moveby }
+
+out field camera_x = 0
+out field camera_y = 2

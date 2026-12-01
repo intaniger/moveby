@@ -9,10 +9,32 @@
 
 ## Status — latest (2026-12-02)
 
-`in-progress:3`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
+`in-progress:4`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
 on its test gate alone. Its comprehension question goes into the debt `D` (below, "Comprehension
 questions"). Open Questions: *None*. Q50–Q56 are decisions 82–89, and Tiger confirmed the seven
 readings the same day.
+
+**Phase 3 is verified (2026-12-02).** Each code prints its line and exits `1`. A bad argument exits `2`.
+After an error the three outputs of the last good build are unchanged, and no temporary file is left.
+Gate: 786 Rust (262 × 3), 71 wasm, 176 bun (149 + 27), `tsc` green in both packages, clippy 0 in three
+flavors.
+
+Phase 3 differs from the letter of this plan in these places. Tiger can reverse each one at review.
+
+- One diagnostic is one physical line. `diagnosticLine` folds the whitespace of a message: the
+  language's message of a syntax error holds line breaks.
+- `run(args, io, control)` takes the compiler in `control`. Three codes cannot come from the real
+  compiler, so their tests stand in for it: `SCENE_VERIFY` (the compiler never writes such bytecode),
+  `SCENE_INTERNAL` (a throw), and `SCENE_HOST` for a module with no host table. `SCENE_COMPILE`,
+  `SCENE_DEPTH` and `SCENE_LIMIT` are measured on the real compiler.
+- The `SCENE_DEPTH` scene is made by the test, not kept as a file. It is a chain of 1200 `let`
+  functions of 24 parameters each. The language's stack bound is 248 588 bytes. A plain chain crosses
+  it at 5177 calls and takes 2.3 s to compile. This shape crosses it at 1089 and takes about 1 s.
+- A field tile with no `atlas.json` prints `ATLAS_MISSING` at the JSON path of the first side in the
+  road that names a tile.
+- The tests go past the plan's list in five places: a syntax error, four more ways a font file can be
+  wrong, the tile, the entry as a child process (the subcommand, the exit code), and a build that fails
+  after a good one.
 
 **Phase 2 is verified (2026-12-02).** `moveby build` builds the `guide` scene from the scene, the road
 and `atlas.json`. The same inputs give the same three files on both roads. The built `scene.wasm` is
@@ -450,6 +472,8 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 - **D42, Phase 2.** The `guide` scene is built with no `atlas.json`, and the command prints
   `main.moveby:9 ATLAS_MISSING`: which function found the image `tree_1`, and from which two numbers of
   the plan did it compute the using word that the image binds?
+- **D43, Phase 3.** `atlas.json` names a font file that is not there: which function throws, with which
+  exit code — and why is that not `2`, when a missing `road.json` is?
 
 ---
 
@@ -457,13 +481,13 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 
 ### Functional
 
-- [ ] `moveby build scene.moveby road.json [atlas.json]` writes the three outputs. With the scene or the
+- [x] `moveby build scene.moveby road.json [atlas.json]` writes the three outputs. With the scene or the
       road left out, it exits `2` (decision 28). With an asset, a sign or a field tile and no `atlas.json`,
       it exits `1` and names the first one (decision 55).
 - [x] `track.bin` holds no placed rows (decision 66). `loadTrack` accepts it with the built `scene.wasm`.
 - [x] A road with no sprite grid and no font encodes to the same bytes as before Phase 1.
-- [ ] No output is written when an input has an error.
-- [ ] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
+- [x] No output is written when an input has an error.
+- [x] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
       one of `readRoad` (`RoadErrorCode`), or `ATLAS_SCHEMA`, `ATLAS_MISSING`, `FONT_SCHEMA`.
 - [ ] `--watch` rebuilds once per save burst, also for an imported file and the font file.
 

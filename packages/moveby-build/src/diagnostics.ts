@@ -37,5 +37,7 @@ export function diagnosticLine(diagnostic: Diagnostic): string {
   const { file, line, path, code, message } = diagnostic;
   const place =
     line !== undefined ? `${file}:${line}` : path !== undefined ? `${file}#${path}` : file;
-  return `${place}  ${code}  ${message}`;
+  // One diagnostic is one physical line. The language's messages can hold line breaks (a syntax
+  // error lists the tokens it expected), and an editor's problem matcher reads line by line.
+  return `${place}  ${code}  ${message.replace(/\s+/g, " ")}`;
 }

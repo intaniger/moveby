@@ -11,6 +11,7 @@ import type { Resolver } from "moveby-lang";
 import { build, type BuildInputs, type BuildResult, type InputFile } from "./build";
 import { diagnosticLine } from "./diagnostics";
 import { language } from "./language";
+import type { SceneCompiler } from "./scene";
 
 /// What the command prints, and the folder that its relative paths start from. A test gives its own.
 export interface Io {
@@ -37,8 +38,9 @@ interface Arguments {
 }
 
 /// Run `moveby build`. The result is the exit code: 0 for a build, 1 for a fault in an input, 2 for a
-/// usage error. A named file that cannot be read is a usage error.
-export async function run(args: readonly string[], io: Io): Promise<number> {
+/// usage error. A named file that cannot be read is a usage error. `compiler` is the language; a test
+/// stands in for a compiler that answers in a way the real one does not.
+export async function run(args: readonly string[], io: Io, compiler: SceneCompiler = language): Promise<number> {
   const parsed = parseArguments(args, io.cwd);
   if (typeof parsed === "string") {
     io.err(`moveby build: ${parsed}`);
@@ -55,7 +57,7 @@ export async function run(args: readonly string[], io: Io): Promise<number> {
   }
 
   const started = performance.now();
-  const result = await build(inputs, language);
+  const result = await build(inputs, compiler);
   report(result, started, io);
   if (!result.ok) return 1;
 

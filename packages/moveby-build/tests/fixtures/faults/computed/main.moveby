@@ -1,0 +1,7 @@
+dynamic { position }
+using { start }
+
+move "./part.moveby" as c with { look = start + 2 }
+
+out field camera_x = 0
+out field camera_y = 2

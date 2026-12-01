@@ -1,0 +1,7 @@
+dynamic { position }
+using { moveby { asset { tree } } }
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0,
+    opacity = 1
+}
