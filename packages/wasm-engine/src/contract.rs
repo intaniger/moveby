@@ -9,6 +9,7 @@ use crate::layers::field::schema::FieldSpan;
 use crate::layers::scenery::schema::SceneryConfig;
 use crate::layers::text::schema::TextConfig;
 use crate::route::schema::LaneSpan;
+use crate::rows::Rows;
 
 /// The whole construction config — what `decode.rs` produces from the JS object and `new` (engine.rs)
 /// threads into `from_parts`. `pub` (+ `Debug`/`PartialEq`): the `tests/` idiom — the decoder round-trip
@@ -28,3 +29,65 @@ pub struct EngineConfig {
     pub text: Option<TextConfig>,
 }
 
+/// Why a track and a scene's rows do not fit (scene-wasm-handoff, decision 8). A pure Rust error (not
+/// `JsError`) so `EngineConfig::fit_scene_rows` is a `cargo test` seam to the EXACT rule;
+/// `Engine::from_config` maps each one to the short stable code `SCENE_TRACK`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum SceneTrackError {
+    /// The track holds placed rows of its own: a version-2 SCENERY section (an asset table or placed
+    /// entries) or a version-2 TEXT section (placed labels).
+    TrackHoldsRows,
+    /// An asset or an object needs the atlas grid, and the track has no SCENERY section.
+    NoAtlasGrid,
+    /// A label needs the font, and the track has no TEXT section.
+    NoFont,
+}
+
+impl SceneTrackError {
+    /// One code for all three: the page can tell them apart by building the track again.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            SceneTrackError::TrackHoldsRows => "SCENE_TRACK",
+            SceneTrackError::NoAtlasGrid => "SCENE_TRACK",
+            SceneTrackError::NoFont => "SCENE_TRACK",
+        }
+    }
+}
+
+impl EngineConfig {
+    /// Put a scene's placed rows into a decoded track (scene-wasm-handoff, decision 76): the assets
+    /// and the objects become the SCENERY section's placed part, the labels the TEXT section's. The
+    /// rows are the track's ONE placed part, so the track must bring none of its own — a second
+    /// source would drift with no message — and it must hold each section a row needs: the atlas
+    /// grid for an asset or an object, the font for a label. On a fault nothing is written. The
+    /// rows' own rules (O12, O13, T6) run later, in `from_parts`, as a track's do.
+    pub fn fit_scene_rows(&mut self, rows: Rows) -> Result<(), SceneTrackError> {
+        let Rows {
+            assets,
+            placed,
+            labels,
+        } = rows;
+        let track_holds_rows = self
+            .scenery
+            .as_ref()
+            .is_some_and(|s| !(s.assets.is_empty() && s.placed.is_empty()))
+            || self.text.as_ref().is_some_and(|t| !t.placed.is_empty());
+        if track_holds_rows {
+            return Err(SceneTrackError::TrackHoldsRows);
+        }
+        if !(assets.is_empty() && placed.is_empty()) && self.scenery.is_none() {
+            return Err(SceneTrackError::NoAtlasGrid);
+        }
+        if !labels.is_empty() && self.text.is_none() {
+            return Err(SceneTrackError::NoFont);
+        }
+        if let Some(scenery) = &mut self.scenery {
+            scenery.assets = assets;
+            scenery.placed = placed;
+        }
+        if let Some(text) = &mut self.text {
+            text.placed = labels;
+        }
+        Ok(())
+    }
+}

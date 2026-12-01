@@ -3,9 +3,9 @@
 //! and project in the vertex shader; text is still projected in Rust (a pass-through vertex shader).
 //! Thin manifest: module declarations + the flat `pub use` re-exports `tests/` and the JS surface reach
 //! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
-//! file per layer, the pure geometry leaves beside their owners (route/sample, base/atlas,
-//! layers/{road,field/mesh,text/layout}), each owner's schema + rules beside it
-//! (route/schema, layers/{field,scenery,text}/schema, base/{atlas,color}), and the test-only API in
+//! file per layer, the scene's placed rows in rows.rs, the pure geometry leaves beside their owners
+//! (route/sample, base/atlas, layers/{road,field/mesh,text/layout}), each owner's schema + rules beside
+//! it (route/schema, layers/{field,scenery,text}/schema, base/{atlas,color}), and the test-only API in
 //! test_ext.rs.
 
 // ── Notation ──────────────────────────────────────────────────────────────────
@@ -63,6 +63,7 @@ mod decode;
 mod engine;
 mod layers;
 mod macros;
+mod rows;
 mod route;
 pub mod test_ext;
 
@@ -77,7 +78,7 @@ pub use consts::{
     VERTS_PER_QUAD_INDEXED,
 };
 pub use base::atlas::AtlasGrid;
-pub use contract::EngineConfig;
+pub use contract::{EngineConfig, SceneTrackError};
 pub use layers::field::schema::{
     FieldError, FieldSpan, Side, resolve_and_validate_fields, validate_field_atlas_cells,
 };
@@ -94,6 +95,7 @@ pub use route::schema::{DividerPattern, LaneError, LaneSpan};
 #[cfg(feature = "studio")]
 pub use config_wire::encode_config_bytes;
 pub use engine::Engine;
+pub use rows::Rows;
 pub use base::atlas::grid_cell_uv;
 pub use layers::field::mesh::{clip_lambda, field_tile_anchor, span_strip_range};
 pub use layers::road::dash_anchor;

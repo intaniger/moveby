@@ -8,19 +8,17 @@
 use crate::config_wire::{self, SectionTag};
 use crate::base::consts::{CAMERA_HEIGHT, SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
 use crate::base::atlas::AtlasGrid;
+use crate::contract::EngineConfig;
 use crate::layers::field::schema::{
     FieldSpan, resolve_and_validate_fields, validate_field_atlas_cells,
 };
 use crate::layers::scenery::schema::SceneryConfig;
 use crate::layers::text::schema::TextConfig;
 use crate::route::schema::LaneSpan;
-// `EngineConfig` is named only in the studio-only `Engine::new` (JS-object constructor); gate the import
-// so the lean flavor has no unused-import warning (engine-build-flavors RFC).
-#[cfg(feature = "studio")]
-use crate::contract::EngineConfig;
 use crate::core::Core;
 use crate::layers::field::FieldLayer;
 use crate::macros::zero_copy_pass;
+use crate::rows::Rows;
 use crate::route::polyline;
 use crate::layers::road::RoadLayer;
 use crate::layers::scenery::SceneryLayer;
@@ -206,6 +204,17 @@ impl Engine {
             cfg.scenery,
             cfg.text,
         )
+    }
+
+    /// Construction from the track bytes AND the scene's placed rows (scene-wasm-handoff, decision
+    /// 76). `rows` holds what a scene module declares: its assets, its objects and its labels. The
+    /// track holds the rest — the route, the atlas grid, the font. The engine consumes `rows`. The
+    /// track must declare no placed rows of its own, and must hold each section a row needs (the
+    /// atlas grid for an asset or an object, the font for a label): else `SCENE_TRACK`. Then the same
+    /// rules apply as for `from_config_bytes` (O12, O13, T6). `bytes` is a `Uint8Array`.
+    pub fn from_config_bytes_with_rows(bytes: &[u8], rows: Rows) -> Result<Engine, JsError> {
+        let config = config_wire::decode(bytes).map_err(|error| JsError::new(error.code()))?;
+        Engine::from_config(config, rows)
     }
 
     /// The layers this track declares, as the track file's section tags, ascending: 1 ROUTE (always),
@@ -465,6 +474,27 @@ impl Engine {
         engine.road.declares_lanes = !lane_spans.is_empty();
         engine.install_layers(scenery, text);
         Ok(engine)
+    }
+
+    /// Build an engine from a DECODED track and the scene's placed rows (scene-wasm-handoff,
+    /// decision 76) — the core of `from_config_bytes_with_rows`, and its `cargo test` seam.
+    /// `EngineConfig::fit_scene_rows` puts the rows into the track's placed part; its refusals cross
+    /// as `SCENE_TRACK` (the rule itself is a pure fn, tested natively). Then `from_parts` runs, so
+    /// the existing rules apply (O12, O13, T6). Plain impl: Rust-`pub` for `tests/`, never exported
+    /// (`EngineConfig` is not a JS type).
+    pub fn from_config(mut config: EngineConfig, rows: Rows) -> Result<Engine, JsError> {
+        config
+            .fit_scene_rows(rows)
+            .map_err(|error| JsError::new(error.code()))?;
+        Engine::from_parts(
+            &config.polyline,
+            config.elevation.as_deref(),
+            config.fields,
+            config.fields_atlas,
+            config.lane_spans,
+            config.scenery,
+            config.text,
+        )
     }
 
     /// Set the scenery and text layers and size the frame's value block (lib-world-objects,

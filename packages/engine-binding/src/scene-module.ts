@@ -32,6 +32,8 @@ export const SCENE_MODULE_ERRORS = {
   SCENE_NAME: "An out field of the scene is not camera_x or camera_y.",
   SCENE_ASSET:
     "An image does not bind an asset of the scene's moveby.asset group, or the page's asset records do not fit the scene.",
+  SCENE_TRACK:
+    "The track file and the scene do not fit: the track holds placed rows of its own, or it lacks the atlas grid or the font that the scene needs. Build the track again beside the scene.",
 } as const;
 
 function sceneError(code: keyof typeof SCENE_MODULE_ERRORS, detail: string): MovebyError {
