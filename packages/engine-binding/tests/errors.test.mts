@@ -3,19 +3,22 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import {
-  CORE_ERRORS, ERROR_MESSAGES, FIELD_ERRORS, ROAD_ERRORS, SCENE_ERRORS, SCENERY_ERRORS, TEXT_ERRORS,
+  CORE_ERRORS, ERROR_MESSAGES, FIELD_ERRORS, ROAD_ERRORS, SCENE_ERRORS, SCENE_MODULE_ERRORS,
+  SCENERY_ERRORS, TEXT_ERRORS,
 } from '@repo/engine-binding/scene'
 
 const TABLES: Array<Record<string, string>> = [
-  CORE_ERRORS, SCENE_ERRORS, ROAD_ERRORS, FIELD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS,
+  CORE_ERRORS, SCENE_ERRORS, ROAD_ERRORS, FIELD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS, SCENE_MODULE_ERRORS,
 ]
 
 // Raised by the binding, not by the engine. SCENE_VALUE belongs to the scene module of a later RFC
-// (decision 36), and both the scenery and the text tables hold it.
+// (decision 36), and both the scenery and the text tables hold it. The SCENE_MODULE codes are the
+// check of a module's host table (scene-module.ts).
 const NOT_FROM_THE_ENGINE = [
   'LAYER_DUPLICATE', 'LAYER_UNLISTED', 'LAYER_MISSING', 'WEBGL_UNSUPPORTED', 'FIELD_IMAGE_MISSING',
   'SCENERY_IMAGE_MISSING', 'TEXT_IMAGE_MISSING', 'SCENERY_CAPACITY', 'TEXT_CAPACITY', 'SCENE_VALUE',
   'ROAD_CAPACITY', 'FIELD_CAPACITY', 'FIELD_IMAGE_SIZE', 'TEXT_IMAGE_SIZE',
+  'SCENE_HOST', 'SCENE_POSITION', 'SCENE_KIND', 'SCENE_PROPERTY', 'SCENE_NAME', 'SCENE_ASSET',
 ]
 
 /// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions and the codes it

@@ -13,10 +13,12 @@ import {
   FIELD_ERRORS, FieldPass, ROAD_ERRORS, RoadPass, SCENERY_ERRORS, SceneryPass, SkyPass, TEXT_ERRORS,
   TextPass,
 } from "./passes";
+import { SCENE_MODULE_ERRORS } from "./scene-module";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
 export { FIELD_ERRORS, ROAD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS } from "./passes";
+export { SCENE_MODULE_ERRORS } from "./scene-module";
 
 // ── The layers ────────────────────────────────────────────────────────────────
 // A layer is a plain description: its kind and its inputs. Nothing happens until createScene.
@@ -88,6 +90,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ...FIELD_ERRORS,
   ...SCENERY_ERRORS,
   ...TEXT_ERRORS,
+  ...SCENE_MODULE_ERRORS,
 };
 
 function sceneError(code: keyof typeof SCENE_ERRORS, detail: string): MovebyError {
