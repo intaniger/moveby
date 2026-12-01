@@ -43,7 +43,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use wasm_engine::{Engine, EngineTestExt, decode_config, encode_config};
+use wasm_engine::{Engine, EngineConfig, EngineTestExt, decode_config, encode_config};
 
 /// One track the gate rides. `bin` is interactive-resume's file at `663e262`, migrated to format 5
 /// (lib-tagged-track) with its animation channels dropped (lib-retire-animation). The files that still
@@ -526,4 +526,49 @@ fn baseline_detects_a_changed_aspect() {
     assert_ne!(wider, ASPECTS[0], "the step is below f32 precision");
     let changed = lines_of(TRACK.bin, wider, &first);
     assert!(differing_parts(golden, &changed).contains("camera"));
+}
+
+// ── The road files give the same frames ──────────────────────────────────────
+
+/// `bin` with its route, lanes and fields taken from `road`, the bytes a `road.json` encodes to.
+/// Scenery and text stay the old track's.
+fn on_road(bin: &[u8], road: &[u8]) -> Vec<u8> {
+    let old = decode_config(bin).expect("the fixture decodes");
+    let road = decode_config(road).expect("the road bytes decode");
+    assert_ne!(old.route, road.route, "the road is held as numbers, not as the polyline");
+    let config = EngineConfig {
+        scenery: old.scenery,
+        text: old.text,
+        ..road
+    };
+    encode_config(&config).expect("the combined config encodes")
+}
+
+/// road-file: each committed road, written as `road.json` and encoded by the build, draws the frames of
+/// its committed track, on the whole script at both aspects. The `.road.bin` files are what
+/// `moveby-build/tests/extracted-roads.test.mts` makes from the JSON.
+#[test]
+fn extracted_roads_give_the_same_frames() {
+    if is_on("BASELINE_BLESS") {
+        return;
+    }
+    let rides: [(&Ride, &[u8]); 2] = [
+        (&HOME, include_bytes!("fixtures/road/home.road.bin")),
+        (&TRACK, include_bytes!("fixtures/road/track.road.bin")),
+    ];
+    for (ride, road) in rides {
+        let bin = on_road(ride.bin, road);
+        let length = open(&bin).track_length();
+        assert_eq!(length, open(ride.bin).track_length(), "{}: length", ride.name);
+        let steps = script(length);
+        let golden = read_golden(&golden_path(ride.name)).1;
+        let lines: Vec<String> = ASPECTS
+            .iter()
+            .flat_map(|&aspect| lines_of(&bin, aspect, &steps))
+            .collect();
+        assert_eq!(lines.len(), golden.len(), "{}: golden line count", ride.name);
+        for (index, (now, was)) in lines.iter().zip(&golden).enumerate() {
+            assert_eq!(now, was, "{}: line {index}", ride.name);
+        }
+    }
 }

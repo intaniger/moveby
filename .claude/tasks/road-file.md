@@ -8,8 +8,14 @@
 
 ## Status — latest (2026-12-02)
 
-Phases 1 to 4 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
-order defers every comprehension question (`D`, on the board).
+All 5 phases are built and pass their test gates, on branch `rfc/road-file`. The plan is
+`implemented`. It is not reviewed (T8) and not merged. Tiger's executive order deferred every
+comprehension question: D36 to D40 below.
+
+The two committed roads, as `road.json` files, draw the committed goldens bit for bit, with no bless.
+Measured against the base `bc98113`: `.wasm` full 219 949 → 223 633 B, lean 174 360 → 176 989 B, and
+`dist-tooling/` is new at 63 122 B. Both page `.d.ts` files are identical to the base.
+`bun run check-types` did not run: it needs a `nightly` toolchain alias. Both `tsc` legs ran alone.
 
 The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
 
@@ -31,6 +37,17 @@ The build differs from the letter of this plan in these places. Tiger can revers
 - The `tooling` flavor builds with `--target nodejs`, not `bundler`: the build loads it in Node.
 - The export gives a whole track file: the format byte, then ROUTE, LANES and FIELD.
 - The encoder refuses numbers that do not have the record layout (`WIRE_UNSUPPORTED`).
+- A metre value in `road.json` is at most 10 000 km. A larger one wrapped around in the `Int32Array`.
+- The schema says "string or null" with `anyOf`. The first form, `nullable`, is an `ajv` keyword. An
+  editor rejected a side named `null`.
+- The verdict test reads the two real road files as valid, because their names state no verdict.
+
+Known limits, not fixed here:
+
+- The encoder does not run the lane and field rules. A fault such as `LANE_TAPER` shows when the track
+  is loaded, not at build.
+- `CHANGE_PAST_END` accepts a `from` equal to the route's length. A span that starts there fails at load.
+- The track decoder does not bound a route's length. This was already true of a polyline.
 - The smoothing spreads a rise over the neighbour segments. `[80 m, rise 4] [200 m]` is 2.57 m high at
   80 m, and 4 m high at the end. The net rise is kept. The rise of one segment is not.
 
@@ -356,6 +373,8 @@ input.
   and what half width does the sample at 200 m then get?
 - **D39, Phase 4.** `encodeRoad` gets a road whose last lane record ends at `Infinity`: which function
   replaces the `Infinity`, with what value, and what writes `end` on a field record that holds it?
+- **D40, Phase 5.** The extracted `deployment-service.road.json` ends with `{from: 2326}` in `lanes`.
+  What record does that entry write, and what happens to the frames near the end if it is deleted?
 
 ---
 
@@ -363,17 +382,17 @@ input.
 
 ### Functional
 
-- [ ] Both route forms load. A `segments` road needs no map.
-- [ ] Every reader error has a code, a JSON path and a message.
-- [ ] The two extracted roads give the same frames as today.
+- [x] Both route forms load. A `segments` road needs no map.
+- [x] Every reader error has a code, a JSON path and a message.
+- [x] The two extracted roads give the same frames as today.
 
 ### Non-functional
 
-- [ ] No polyline text in any file this RFC writes.
+- [x] No polyline text in any file this RFC writes.
 - [ ] The schema validates in VS Code with no plugin (a `$schema` key in the file).
-- [ ] `encode_road_bytes` is absent from `dist-core/wasm_engine.d.ts` and from `dist/wasm_engine.d.ts`.
-- [ ] `ajv` is a dependency of `packages/moveby-build/package.json` only.
-- [ ] `road.schema.json` has no `fields.grid`.
+- [x] `encode_road_bytes` is absent from `dist-core/wasm_engine.d.ts` and from `dist/wasm_engine.d.ts`.
+- [x] `ajv` is a dependency of `packages/moveby-build/package.json` only.
+- [x] `road.schema.json` has no `fields.grid`.
 
 ---
 

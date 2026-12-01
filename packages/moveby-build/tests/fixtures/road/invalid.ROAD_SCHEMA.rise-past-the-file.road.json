@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [{ "length": 100, "rise": 30000000 }]
+  }
+}

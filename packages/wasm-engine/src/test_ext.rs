@@ -17,7 +17,7 @@ use crate::layers::scenery::SceneryLayer;
 use crate::layers::text::TextLayer;
 use crate::route::track::{
     SegmentKind, TrackPoint, TrackSegment, assign_lane_types, assign_lane_widths,
-    integrate_track, lane_breakpoints, split_segments_at, validate_lanes,
+    horizontal_length, integrate_track, lane_breakpoints, split_segments_at, validate_lanes,
 };
 use crate::{Engine, FieldSpan};
 use wasm_bindgen::prelude::*;
@@ -144,7 +144,7 @@ impl EngineTestExt for Engine {
     /// per-sample width AND divider style) on the MOCK segments, so `tests/` can emit the per-span divider
     /// STYLE on the known opening straight (seg 0). Plain impl: Rust-`pub` for `tests/`, off the JS surface.
     fn demo_with_lanes(lane_spans: Vec<LaneSpan>) -> Result<Engine, JsError> {
-        let seg_total: f32 = MOCK_SEGMENTS.iter().map(|s| s.length).sum();
+        let seg_total = horizontal_length(&MOCK_SEGMENTS);
         let lane_spans =
             validate_lanes(lane_spans, seg_total).map_err(|e| JsError::new(e.code()))?;
         // split_segments_at reconstructs the segments 1:1 when breakpoints are empty (no `to_vec`/Clone needed).

@@ -11,7 +11,7 @@ wasm-bindgen = "0.2.122"
 # config object with — replacing serde + serde-wasm-bindgen (−30% release brotli; Core Principle 1).
 js-sys = "0.3"
 
-# Build FLAVORS (engine-build-flavors RFC). ONE crate, two `.wasm` artifacts — the shipped module serves
+# Build FLAVORS (engine-build-flavors RFC). ONE crate. Two `.wasm` artifacts for pages — the shipped module serves
 # two consumers with disjoint construction needs. The `studio` feature gates the AUTHORING surface: the
 # JS-object constructor `Engine::new(JsValue)` (+ its private `mod decode`, the js-sys `Reflect` walk) and
 # the `encode_config_bytes` export (JS-object → X2 bytes). DEFAULT-ON, so `cargo test` / `wasm-pack test`

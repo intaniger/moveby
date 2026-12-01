@@ -6,6 +6,9 @@ import { readRoad, RoadError } from '../src/road'
 
 const FIXTURES = new URL('./fixtures/road/', import.meta.url)
 const SUFFIX = '.road.json'
+/// The two committed roads (`extracted-roads.test.mts`). They are real roads, so they carry no verdict
+/// in their name, and both must read.
+const REAL_ROADS = new Set(['home.road.json', 'deployment-service.road.json'])
 
 /// The parsed example file of that name.
 function example(name: string): unknown {
@@ -164,6 +167,20 @@ describe('readRoad', () => {
     expect(road.fieldRecords).toHaveLength(0)
   })
 
+  it('ROAD_SCHEMA: a metre value past what the track file holds', () => {
+    // 3e7 m is 3e9 cm: past an Int32, where it would wrap to a negative rise with no fault.
+    const error = fault('invalid.ROAD_SCHEMA.rise-past-the-file')
+    expect(error.code).toBe('ROAD_SCHEMA')
+    expect(error.path).toBe('/route/segments/0/rise')
+  })
+
+  it('the schema holds standard keywords only', () => {
+    // An editor reads the schema with no `ajv`. `nullable` is a keyword `ajv` knows and an editor does
+    // not: a side named null would show as an error there.
+    const schema = readFileSync(new URL('../road.schema.json', import.meta.url), 'utf8')
+    expect(schema).not.toContain('"nullable"')
+  })
+
   it('each example file gets its verdict', () => {
     // A name is `valid.<name>` or `invalid.<CODE>.<name>`: the verdict, then why.
     let valid = 0
@@ -171,7 +188,7 @@ describe('readRoad', () => {
     for (const file of readdirSync(FIXTURES).filter((name) => name.endsWith(SUFFIX))) {
       const [verdict, code] = file.split('.')
       const name = file.slice(0, -SUFFIX.length)
-      if (verdict === 'valid') {
+      if (verdict === 'valid' || REAL_ROADS.has(file)) {
         expect(() => readRoad(example(name))).not.toThrow()
         valid += 1
       } else if (verdict === 'invalid' && code !== undefined) {

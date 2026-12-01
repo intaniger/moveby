@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../road.schema.json",
+  "version": 1,
+  "route": {
+    "gps": [
+      { "lat": 13.70499, "lng": 100.7684, "height": 0 },
+      { "lat": 13.68147, "lng": 100.76222, "height": 0 }
+    ]
+  },
+  "lanes": [
+    { "from": 0, "count": 3, "divider": "dashed", "color": "#ffffff", "dash": [1, 3] },
+    { "from": 2650 }
+  ],
+  "fields": {
+    "tiles": { "tile0": 0 },
+    "along": [
+      { "from": 0, "left": "tile0", "right": "tile0" }
+    ]
+  }
+}
