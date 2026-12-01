@@ -87,12 +87,13 @@ together in one back-to-front order. §15: the cull is camera depth only, and it
    - An asset: static, in the SCENERY section, its atlas cell and its cell span. Values, 2 `f32` each
      frame: `width, height`, in metres before `scale`. This is today's `Sprite`
      (`layers/scenery/schema.rs:17-26`), with `world_size` filled each frame.
-   - A placed object: static, in the SCENERY section, its asset and its rotation origin. Values, one
-     record of 7 `f32` each frame: `x, y, z, yaw, pitch, roll, scale`. `y` is the foot of the card. Its size
+   - A placed object: static, in the SCENERY section, its asset. Values, one record of 9 `f32` each
+     frame: `x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`. `y` is the foot of the card. Its size
      is its asset's `width` and `height` times `scale`, as today's emit joins an object to its sprite.
-2. **A placed label** has static data in the TEXT section (its text and colour) and values each frame,
-   one record of 6 `f32`: `x, y, z, yaw, height, alpha`. Its baseline runs along its own right vector,
-   not `N(s)`.
+     The pivot left the static row for the record (`scene-wasm-handoff`, decision 75).
+2. **A placed label** has static data in the TEXT section (its text) and values each frame, one
+   record of 9 `f32`: `x, y, z, yaw, height, alpha, color_r, color_g, color_b`. Its baseline runs along
+   its own right vector, not `N(s)`. The colour left the static row for the record (decision 75).
 3. **The basis is the world's.** For a placed object, right = (1, 0, 0) and facing = (0, 0, 1) before
    its own yaw. Yaw is positive clockwise, seen from above (decision 34): at +90° the card faces +X.
    Today's rotation (`layers/scenery.rs:444-465`) turns a +90° card to −X: its facing is

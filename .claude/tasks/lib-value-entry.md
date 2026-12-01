@@ -93,7 +93,8 @@ that can set the camera.
 ```
 
 - The block: `values: Vec<f32>` (`engine.rs:58`), sized once by `install_layers` (`:427`). Its length is
-  `value_block_len()` (`:470`). Its layout is `[camera 2][asset 2·A][object 7·O][label 6·L]`.
+  `value_block_len()` (`:470`). Its layout is `[camera 2][asset 2·A][object 9·O][label 9·L]` (the
+  records grew from 7 and 6 to 9 each: `scene-wasm-handoff`, decision 75).
 - The check: `check_value_block` (`:492`) calls each layer's `check_values` (`layers/scenery.rs:301`,
   `layers/text.rs:137`). It returns the first bad index.
 - **The camera slots.** `check_value_block` checks slots 0 and 1, and no code reads them. The camera
