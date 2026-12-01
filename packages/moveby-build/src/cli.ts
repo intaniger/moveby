@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // The entry of the `moveby` command: the one place that exits the process. It reads the subcommand.
 // Everything else is `run`, which a test can call.
-import { run, USAGE, type Io } from "./command";
+import { run, USAGE } from "./command";
+import type { Io } from "./shell";
 
 const io: Io = {
   cwd: process.cwd(),

@@ -52,7 +52,7 @@ async function moveby(args: readonly string[], compiler?: SceneCompiler, cwd = F
   const code = await run(
     args,
     { cwd, out: (line) => out.push(line), err: (line) => err.push(line) },
-    compiler,
+    { compiler },
   )
   return { code, out, err }
 }
@@ -348,14 +348,20 @@ it('a bad argument exits 2', async () => {
     [['a', 'b', 'c', 'd'], 'moveby build: one file too many: d'],
     [['a', 'b', '--wat'], 'moveby build: unknown option --wat'],
     [['a', 'b', '--out'], 'moveby build: --out needs a folder'],
-    [['no-such.moveby', ROAD], 'moveby build: cannot read no-such.moveby: ENOENT'],
   ]
   for (const [args, why] of cases) {
     const built = await moveby(args)
     expect(built.err[0], why).toBe(why)
     expect(built.code, why).toBe(2)
+    // Nothing ran: no line of a build.
     expect(built.out, why).toEqual([])
   }
+  // A named file that is not there is a usage error too. A build was tried, so it says its line.
+  const missing = await moveby(['no-such.moveby', ROAD])
+  expect(missing.err[0]).toBe('moveby build: cannot read no-such.moveby: ENOENT')
+  expect(missing.out).toHaveLength(1)
+  expect(missing.out[0]).toMatch(/^\d\d:\d\d:\d\d  not built: a file cannot be read  \d+ ms$/)
+  expect(missing.code).toBe(2)
 })
 
 it('after an error the previous outputs are unchanged', async () => {
@@ -388,18 +394,18 @@ it('a scene with no asset and no sign builds from two inputs', async () => {
 
 it('the entry reads the subcommand, and exits with the code of the build', async () => {
   const entry = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
-  const good = Bun.spawnSync(['bun', entry, 'build', SCENE, ROAD, ATLAS, '--out', outputs('entry')], {
+  const good = Bun.spawnSync([process.execPath, entry, 'build', SCENE, ROAD, ATLAS, '--out', outputs('entry')], {
     cwd: FAULTS,
   })
   expect(good.exitCode).toBe(0)
   expect(good.stderr.toString()).toBe('')
   expect(Object.keys(outputsOf(outputs('entry')))).toEqual(['scene.wasm', 'track.bin', 'track.d.ts'])
 
-  const bad = Bun.spawnSync(['bun', entry, 'bild', 'a', 'b'], { cwd: FAULTS })
+  const bad = Bun.spawnSync([process.execPath, entry, 'bild', 'a', 'b'], { cwd: FAULTS })
   expect(bad.exitCode).toBe(2)
   expect(bad.stderr.toString().split('\n')[0]).toBe('moveby: unknown command "bild"')
 
-  const fault = Bun.spawnSync(['bun', entry, 'build', 'compile-error.moveby', ROAD, '--out', outputs('entry-fault')], {
+  const fault = Bun.spawnSync([process.execPath, entry, 'build', 'compile-error.moveby', ROAD, '--out', outputs('entry-fault')], {
     cwd: FAULTS,
   })
   expect(fault.exitCode).toBe(1)

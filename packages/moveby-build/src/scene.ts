@@ -60,8 +60,8 @@ export interface SceneBuilt {
   readonly manifest: Manifest;
 }
 
-/// The files of the scene, as the scene path read them. `read` holds URIs: the scene's, then each file
-/// its resolver gave.
+/// The files of the scene, as the scene path asked for them. `read` holds URIs: the scene's, then each
+/// file that its resolver looked for. A file that was not there is among them: the watch follows them.
 export interface SceneFiles {
   readonly uri: string;
   readonly read: readonly string[];
@@ -91,11 +91,11 @@ export async function compileScene(scene: SceneInput, compiler: SceneCompiler): 
   const given = scene.resolve;
   const resolve: Resolver | undefined = given
     ? async (path, importer) => {
-        const text = await given(path, importer);
-        if (typeof text === "string") {
+        // Asked for, found or not: a file that was not there is one that its author may still write.
+        if (urlOf(path, importer).startsWith("file:")) {
           read.push(urlOf(path, importer));
         }
-        return text;
+        return given(path, importer);
       }
     : undefined;
   const failed = (diagnostics: readonly Diagnostic[]): SceneResult => ({

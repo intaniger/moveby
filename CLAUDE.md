@@ -688,7 +688,7 @@ TypeScript binding, and a scene language. It was extracted from `~/works/interac
 |------|---------------|
 | `packages/wasm-engine/` | the Rust crate, with three build flavors: `studio` on, `studio` off, and `tooling` |
 | `packages/engine-binding/` | the TypeScript binding and the GLSL shaders |
-| `packages/moveby-build/` | the build-time TypeScript: the `road.json` schema, its reader and its encoder |
+| `packages/moveby-build/` | the build-time TypeScript: the `road.json` and `atlas.json` schemas, their readers, the encoder, and the `moveby build` command (`src/cli.ts`). Its compiler, `moveby-lang`, is a git dependency on a private repository, so `bun install` needs SSH |
 | `.claude/tasks/_library-extraction.md` | **the board**: the single source of truth for scheduling |
 
 This repository has no `.claude/tasks/_index.md`. Where a copied document names that file, read the
@@ -698,7 +698,7 @@ board above.
 
 | Command | What it proves |
 |---------|----------------|
-| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once) |
+| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once, and the compiler that `bun install` fetches: `moveby-lang` is a git dependency on a private repository, so the install needs SSH) |
 | `cargo test`, `cargo test --no-default-features` and `cargo test --no-default-features --features tooling` (in `packages/wasm-engine/`) | the Rust tests, in the three flavors |
 | `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in the three flavors |
 | `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |

@@ -46,8 +46,8 @@ export interface BuiltFiles {
 }
 
 /// A build's result: the three files, or the diagnostics. `read` lists the files of the scene that the
-/// build read, as URIs: the scene's, then each file that its resolver gave. A build that failed read
-/// files too, so the watch keeps watching them.
+/// build asked for, as URIs: the scene's, then each file that its resolver looked for. A file that was
+/// not there is among them. A build that failed asked for them too. The watch follows them.
 export type BuildResult =
   | { readonly ok: true; readonly files: BuiltFiles; readonly read: readonly string[] }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[]; readonly read: readonly string[] };

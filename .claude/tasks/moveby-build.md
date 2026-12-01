@@ -9,10 +9,46 @@
 
 ## Status — latest (2026-12-02)
 
-`in-progress:4`. Tiger's executive order of 2026-12-02 is the T3 + T4 of this row. Each phase advances
-on its test gate alone. Its comprehension question goes into the debt `D` (below, "Comprehension
-questions"). Open Questions: *None*. Q50–Q56 are decisions 82–89, and Tiger confirmed the seven
-readings the same day.
+`implemented`. All four phases are built and pass their test gates. Tiger's executive order of
+2026-12-02 is the T3 + T4 of this row. Each phase advanced on its test gate alone. Its comprehension
+question went into the debt `D` (below, "Comprehension questions"): D41–D44. Open Questions: *None*.
+Q50–Q56 are decisions 82–89, and Tiger confirmed the seven readings the same day. The row is not
+reviewed (T8 is Tiger's to ask for), and nothing is pushed.
+
+**Phase 4 is verified (2026-12-02).** `--watch` builds again after each burst of saves: one build for
+two saves inside 50 ms, one for a road, an imported file or the font file, two for two saves by
+temporary file and rename, and none for the build's own writes. Gate: 786 Rust (262 × 3), 71 wasm, 189
+bun, `tsc` green in both packages, clippy 0 in three flavors. The `bun` suite takes 20 s. It took 6 s
+before this row. The 13 tests of the watch take 17 s of it: each one runs the real command as a child
+process.
+
+Phase 4 differs from the letter of this plan in these places. Tiger can reverse each one at review.
+
+- Three modules, not one. `shell.ts` is the shell of one build (`buildOnce`): read, build, print, write.
+  `command.ts` reads the arguments, then runs one build or the watch. `watch.ts` is the watch. The
+  single command and the watch call the same `buildOnce`. With one module, `command.ts` and the watch
+  would import each other.
+- The watch follows the files that the last build **asked for**, found or not (decision 14 says "the
+  files that the last build read"). So it sees a missing import appear, a missing font file appear,
+  and a named file come back. Without this, the watch went dead in each of the three cases.
+- A folder of interest that is not there cannot be watched: `fs.watch` throws. Its parent watches for
+  the folder's own name. A watched folder is also a name of interest in its parent. So a folder that
+  goes away, and one that comes back, each start a build. A folder with two folders missing above it
+  is watched after the next build.
+- A build that cannot read a file says its line on stdout too: `not built: a file cannot be read`. One
+  line per build (decision 7) holds for the single command too.
+- An event that names no file is dropped. On this machine every event names one (measured). A rebuild
+  that the build itself caused would never end.
+- `run(args, io, control)` takes the compiler and an `AbortSignal` in `control`. The signal stops the
+  watch. The command itself has no handler for Ctrl-C: the process ends, as before.
+- The watch test runs the real entry as a child process. It starts it with `process.execPath`, not with
+  `bun` from `PATH`: on Tiger's machine that is a shim, and a killed shim leaves the watch running.
+  The first version of the test left 28 watchers on the machine. They were killed, and the test was
+  fixed.
+- The tests go past the plan's six: a build that fails and the next save; an imported file in a folder
+  that is not there yet; a folder that goes away and comes back; a missing import that appears; a
+  missing font file that appears; a named file that goes away and comes back; a missing named file at
+  the start exits `2`.
 
 **Phase 3 is verified (2026-12-02).** Each code prints its line and exits `1`. A bad argument exits `2`.
 After an error the three outputs of the last good build are unchanged, and no temporary file is left.
@@ -474,6 +510,9 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
   the plan did it compute the using word that the image binds?
 - **D43, Phase 3.** `atlas.json` names a font file that is not there: which function throws, with which
   exit code — and why is that not `2`, when a missing `road.json` is?
+- **D44, Phase 4.** The scene imports `./lib/more.moveby`, and `lib/` is deleted under the watch: which
+  watcher's event starts the rebuild, with which name — and why does the next `follow` not put a
+  watcher on `lib/`?
 
 ---
 
@@ -489,7 +528,7 @@ The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once.
 - [x] No output is written when an input has an error.
 - [x] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
       one of `readRoad` (`RoadErrorCode`), or `ATLAS_SCHEMA`, `ATLAS_MISSING`, `FONT_SCHEMA`.
-- [ ] `--watch` rebuilds once per save burst, also for an imported file and the font file.
+- [x] `--watch` rebuilds once per save burst, also for an imported file and the font file.
 
 ### Non-functional
 
