@@ -13,14 +13,14 @@
 //!   Back      s = track_length, track_length − 50, …, 0
 //! ```
 //!
-//! Each dwell needs its rewind. The forward ride arms every time-driven animation, and `seek` keeps the
-//! clock of one that stays armed, so a dwell could show animations that already finished. The rewind
-//! disarms them all, and the dwell starts them at zero.
+//! The fixtures hold no animation (`lib-retire-animation` Phase 1), so a held position must draw one
+//! picture for as long as it is held.
 //!
 //! Rewrite the goldens ("bless"): `BASELINE_BLESS=1 cargo test --test baseline_test`.
 //!
-//! **Who may bless.** Only an RFC that changes the output by design, in its own commit. No RFC on the
-//! board does (2026-11-28): lib-core-and-layers, lib-tagged-track, lib-layer-composer, lib-world-objects,
+//! **Who may bless.** Only an RFC that changes the output by design, in its own commit.
+//! `lib-retire-animation` does, twice: its Phase 1 (the fixtures lose their animation) and its Phase 4
+//! (the clock goes). lib-core-and-layers, lib-tagged-track, lib-layer-composer, lib-world-objects,
 //! lib-route-camera, road-file, scene-wasm-handoff and lib-package each say "no bless". So a red gate is
 //! a defect until an RFC says otherwise.
 //!
@@ -38,7 +38,7 @@
 
 #![cfg(not(target_arch = "wasm32"))] // it reads and writes files
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,8 +61,7 @@ struct Ride {
     dwells: [f32; 3],
 }
 
-/// `home.bin` has no time-driven spring. Its only time-driven content is two oscillating objects (3 and
-/// 4, at s = 14.99 and 15), so all three dwells keep them ahead of the camera.
+/// The dwells keep objects 3 and 4 (s = 14.99 and 15) ahead of the camera.
 const HOME: Ride = Ride {
     name: "home",
     bin: include_bytes!("fixtures/home.bin"),
@@ -71,19 +70,13 @@ const HOME: Ride = Ride {
     dwells: [0.0, 5.0, 10.0],
 };
 
-/// Each dwell is past the point where its objects arm (`s + at`) and short of the objects.
-///
-/// - 156: objects 8 and 10 (s = 169.5 and 170, armed from 154.5): springs of 3 s and 2 s, and
-///   oscillation.
-/// - 777: objects 45 and 46 (s = 791, armed from 776): a 0.3 s spring and shape sweeps of 1.7 s and
-///   8.6 s. No oscillator is in view, so only the armed animations can move.
-/// - 2244: objects 188 and 192 (s = 2270 and 2280, armed from 2237 and 2243): springs of 1.5 s and 1 s.
-///   No oscillator is ahead.
+/// The dwells are short of objects 8 and 10 (s = 169.5 and 170), 45 and 46 (s = 791) and 188 and 192
+/// (s = 2270 and 2280).
 const TRACK: Ride = Ride {
     name: "track",
     bin: include_bytes!("fixtures/track.bin"),
     has_text: true,
-    has_time_animations: true,
+    has_time_animations: false,
     dwells: [156.0, 777.0, 2244.0],
 };
 
@@ -107,6 +100,11 @@ enum Segment {
 
 /// The seek position of every frame, in order: a function of the track's content alone.
 fn script(config: &EngineConfig, length: f32, dwells: [f32; 3]) -> Vec<(Segment, f32)> {
+    script_with(length, dwells, dwells.map(|at| dwell_frames(config, at)))
+}
+
+/// `script` with the three dwell lengths (frames) given.
+fn script_with(length: f32, dwells: [f32; 3], held_for: [usize; 3]) -> Vec<(Segment, f32)> {
     let forward = (0u16..)
         .map(|i| f32::from(i) * FORWARD_STEP_M)
         .take_while(|&s| s < length)
@@ -115,7 +113,7 @@ fn script(config: &EngineConfig, length: f32, dwells: [f32; 3]) -> Vec<(Segment,
     for (i, &at) in dwells.iter().enumerate() {
         steps.push((Segment::Rewind, REWIND_TO_M));
         let held = (Segment::Dwell(i), at);
-        steps.extend(std::iter::repeat_n(held, dwell_frames(config, at)));
+        steps.extend(std::iter::repeat_n(held, held_for[i]));
     }
     let back = (0u16..)
         .map(|i| length - f32::from(i) * BACK_STEP_M)
@@ -413,9 +411,10 @@ impl Coverage {
             "{name}: text drawn on the forward ride"
         );
         for (seen, at) in self.dwell_scenery.iter().zip(ride.dwells) {
-            assert!(
-                seen.len() > 1,
-                "{name}: nothing moved in the dwell at s = {at}"
+            assert_eq!(
+                seen.len(),
+                1,
+                "{name}: the picture changed in the dwell at s = {at}"
             );
         }
     }
@@ -583,6 +582,72 @@ fn every_dwell_starts_its_time_animations_at_zero() {
     }
 }
 
+// ── lib-retire-animation: re-base A ──────────────────────────────────────────
+//
+// The Phase 1 bless is checked against the goldens it replaced (`fixtures/pre-retire/`). The old
+// fixtures stop decoding in Phase 2, so the old run's dwell lengths are stated here, as measured with
+// the animation-aware `dwell_frames` at commit 138a995.
+
+const OLD_DWELL_FRAMES: [[usize; 3]; 2] = [[180, 180, 180], [240, 576, 180]]; // home, track
+
+/// Each golden line's `part=…` tokens under its frame key: the aspect, the segment, `s`, and how many
+/// earlier frames of that aspect had the same segment and `s`. The frame index is not part of the key.
+fn keyed<'a>(
+    golden: &'a [String],
+    steps: &[(Segment, f32)],
+) -> BTreeMap<(usize, String, usize), Vec<&'a str>> {
+    assert_eq!(golden.len(), ASPECTS.len() * steps.len(), "the script does not fit the golden");
+    let mut frames = BTreeMap::new();
+    for (aspect, block) in golden.chunks(steps.len()).enumerate() {
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        for (line, (segment, s)) in block.iter().zip(steps) {
+            let position = format!("{segment:?} {s}");
+            let nth = seen.entry(position.clone()).or_default();
+            frames.insert((aspect, position, *nth), line.split(' ').skip(2).collect());
+            *nth += 1;
+        }
+    }
+    frames
+}
+
+#[test]
+fn rebase_a_changes_only_animated_parts() {
+    if is_on("BASELINE_BLESS") {
+        return;
+    }
+    let name_of = |token: &str| token.split('=').next().expect("a part token").to_string();
+    for (ride, old_frames) in [&HOME, &TRACK].into_iter().zip(OLD_DWELL_FRAMES) {
+        let config = decode_config(ride.bin).expect("the fixture decodes");
+        let length = open(ride.bin).track_length();
+        let old_steps = script_with(length, ride.dwells, old_frames);
+        let new_steps = script(&config, length, ride.dwells);
+        let old_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("tests/fixtures/pre-retire/baseline/{}.txt", ride.name));
+        let old_lines = read_golden(&old_path).1;
+        let new_lines = read_golden(&golden_path(ride.name)).1;
+        let old = keyed(&old_lines, &old_steps);
+        let new = keyed(&new_lines, &new_steps);
+
+        let mut changed = BTreeSet::new();
+        for (key, now) in &new {
+            // The new dwells are no longer than the old ones, so every new frame has an old one.
+            let was = old.get(key).unwrap_or_else(|| panic!("{}: no old frame {key:?}", ride.name));
+            let names = |tokens: &[&str]| tokens.iter().map(|t| name_of(t)).collect::<Vec<_>>();
+            assert_eq!(names(was), names(now), "{}: the parts of {key:?}", ride.name);
+            let differing = was.iter().zip(now).filter(|(a, b)| a != b);
+            changed.extend(differing.map(|(a, _)| name_of(a)));
+        }
+        let allowed = ["scenery", "text", "state"].map(str::to_string);
+        assert!(
+            changed.iter().all(|part| allowed.contains(part)),
+            "{}: re-base A changed {changed:?}",
+            ride.name
+        );
+        assert!(changed.contains("scenery"), "{}: nothing was re-based", ride.name);
+        eprintln!("{}: {} shared frames, changed {changed:?}", ride.name, new.len());
+    }
+}
+
 // ── The gate can fail ────────────────────────────────────────────────────────
 //
 // The two tests below change one input and require a difference. Each first runs the unchanged input as
@@ -631,7 +696,7 @@ fn baseline_detects_a_moved_object() {
         "re-encoding alone changed the frames"
     );
 
-    // Move one object that nothing animates by 1 cm.
+    // Move one visible object that nothing animates by 1 cm.
     let objects = &mut config
         .scenery
         .as_mut()
@@ -639,7 +704,7 @@ fn baseline_detects_a_moved_object() {
         .objects;
     let index = objects
         .iter()
-        .position(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none())
+        .position(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none() && o.scale != 0.0)
         .expect("track.bin has a static object");
     let before = objects[index].s;
     objects[index].s += 0.01;

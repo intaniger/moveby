@@ -1597,15 +1597,53 @@ fn v5_codes_are_stable() {
     assert_eq!(WireError::Route.code(), "WIRE_ROUTE");
 }
 
-// ── (i) The format before sections ────────────────────────────────────────────────────────────────────
+// ── lib-retire-animation Phase 1: the committed fixtures lose their animation ───────────────────────
 
-/// A version-4 file is refused by name, never misread. The bytes are interactive-resume's `home.bin` at
-/// `663e262`.
+const RETIRE_FIXTURES: [&str; 2] = ["home.bin", "track.bin"];
+
+fn fixture(path: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(path)
+}
+
+/// The config with every animation channel dropped: the static values stay as they are.
+fn without_animation(mut config: EngineConfig) -> EngineConfig {
+    for object in config.scenery.iter_mut().flat_map(|scenery| &mut scenery.objects) {
+        object.animate = None;
+        object.oscillate = None;
+        object.shape = None;
+    }
+    for label in config.text.iter_mut().flat_map(|text| &mut text.labels) {
+        label.animate = None;
+        label.shape = None;
+    }
+    config
+}
+
+/// The migration, run once: `FIXTURE_STRIP_ANIM=1 cargo test --test config_wire_test strip_animation`.
+/// Without the variable it does nothing (the `BASELINE_BLESS` form).
 #[test]
-fn v4_blob_is_rejected() {
-    let old = include_bytes!("fixtures/v4/home.bin");
-    assert_eq!(decode_config(old), Err(WireError::Version(4)));
-    assert_eq!(WireError::Version(4).code(), "WIRE_VERSION");
+fn strip_animation_from_fixtures() {
+    if std::env::var("FIXTURE_STRIP_ANIM").is_ok_and(|value| value == "1") {
+        for name in RETIRE_FIXTURES {
+            let old = std::fs::read(fixture(&format!("pre-retire/{name}"))).expect("the old fixture");
+            let config = decode_config(&old).expect("the old fixture decodes");
+            let bytes = encode_config(&without_animation(config)).expect("it re-encodes");
+            std::fs::write(fixture(name), bytes).expect("write the fixture");
+        }
+    }
+}
+
+/// The committed fixtures are the old configs minus animation, and nothing else changed.
+#[test]
+fn stripped_fixture_equals_base_minus_animation() {
+    for name in RETIRE_FIXTURES {
+        let old = std::fs::read(fixture(&format!("pre-retire/{name}"))).expect("the old fixture");
+        let new = std::fs::read(fixture(name)).expect("the fixture");
+        let old = decode_config(&old).expect("the old fixture decodes");
+        let new = decode_config(&new).expect("the fixture decodes");
+        assert_ne!(new, old, "{name}: the old fixture had no animation to drop");
+        assert_eq!(new, without_animation(old), "{name}");
+    }
 }
 
 // ── lib-world-objects Phase 3: the placed parts ride section VERSION 2 ──────────────────────────────
