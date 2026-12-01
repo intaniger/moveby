@@ -71,7 +71,7 @@ y-flip); the library owns them. §6: the build flavors decide which exports ship
    `createScene`, the six layer factories,
    `MovebyError`, and the types. Its `bin`: `moveby`.
 2. **A prebuilt engine.** The library's CI builds the core flavor with nightly Rust and ships the `.wasm`.
-   A user never needs Rust. The tooling flavor (the encoder, if G2 is (b)) is a build-time file of the
+   A user never needs Rust. The tooling flavor (`tooling`, decision 79) is a build-time file of the
    `moveby` command, not a runtime export.
 3. **Shaders inside the JavaScript.** The library's build turns each `.glsl` file into a string constant.
 4. **Compiled JavaScript and `.d.ts`**, not TypeScript source.

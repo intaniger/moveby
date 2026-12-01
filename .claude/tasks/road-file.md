@@ -17,6 +17,9 @@ reads and checks it, and converts it into the track's ROUTE, LANES and FIELD sec
 ROUTE form that holds points or segments as numbers, not as text codecs. It writes the first road files
 from the two committed tracks, and proves that they give the same frames. The cost: a second route path
 in the engine (segments), and a converter in Rust, compiled to WASM for the build only (G2, decision 44).
+The converter is a third flavor of the crate, `tooling` (decision 79). The reader is TypeScript, in a new
+package, `packages/moveby-build/` (decision 78). A validator reads the schema at build (decision 80).
+The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 81).
 
 ---
 
@@ -39,7 +42,6 @@ in the engine (segments), and a converter in Rust, compiled to WASM for the buil
     { "from": 300, "count": 3, "divider": "solid", "color": "#ffffff" }
   ],
   "fields": {
-    "grid": [8, 8],
     "tiles": { "grass": 0, "sand": 9 },
     "along": [
       { "from": 0, "left": "grass", "right": "grass" },
@@ -55,19 +57,20 @@ in the engine (segments), and a converter in Rust, compiled to WASM for the buil
   `end`, and no overlap error.
 - `lanes`: `count` 1–8 (default 2); `divider` `"dashed"`, `"solid"` or `"double"`; `color` `"#rrggbb"`;
   `dash` `[on, gap]`, default `[3, 9]`, dashed only. Width per lane is `LANE_WIDTH = 3.25` m
-  (`base/consts.rs:20`); a count change tapers over `LANE_TAPER_M = 30` m (`base/consts.rs:25`).
+  (`base/consts.rs:26`); a count change tapers over `LANE_TAPER_M = 30` m (`base/consts.rs:31`).
+- `fields` names its tiles only. `atlas.json` holds the grid of the field tiles (decisions 46, 81).
 
 **The engine's types today.**
 
 | road.json | engine | file |
 |---|---|---|
-| a segment | `TrackSegment { length, kind: Straight \| Arc { curvature }, slope, slope_rate }` | `route/track.rs:19-39` |
-| `gps` points | polyline text → `(lat, lng)` → local metres → `xz_to_segments` | `route/polyline.rs:86-143, 238` |
+| a segment | `TrackSegment { length, kind: Straight \| Arc { curvature }, slope, slope_rate }` | `route/track.rs:20-41` |
+| `gps` points | polyline text → `(lat, lng)` → local metres → `xz_to_segments` | `route/polyline.rs:51-133, 163-241, 259` |
 | a lane entry | `LaneSpan { start, end, lane_count, divider_pattern, divider_color, dash_on, dash_gap }` | `route/schema.rs:38-58` |
 | an `along` entry | two `FieldSpan { start, end, side, sprite, cell_span, … }`, one per side | `layers/field/schema.rs:51-73` |
 
 - The GPS path smooths the vertical profile so that the slope is C¹ and the net rise is kept
-  (slope-ramp, "construction A"; `polyline.rs:180-202`).
+  (slope-ramp, "construction A"; `polyline.rs:199-226`).
 - **The polyline text is lossy.** Google's codec stores 1e-5° (about 1.1 m). The two committed roads are
   already at that grain, so they convert to numbers with no loss: `n / 1e5` and `(100 n) / 1e7` are the
   same real number, so both divisions give the same `f64`.
@@ -80,24 +83,40 @@ in the engine (segments), and a converter in Rust, compiled to WASM for the buil
 
 ## Decision
 
-1. **`road.schema.json`** (JSON Schema draft 2020-12) describes the file. Editors validate against it.
-2. **The reader** checks every rule the schema cannot say, with a code each: `ROUTE_FORM` (both forms, or
+1. **`road.schema.json`** (JSON Schema draft 2020-12) describes the file. It lives at
+   `packages/moveby-build/road.schema.json`. Editors validate against it.
+2. **The reader is TypeScript** (decision 78): `packages/moveby-build/src/road.ts`, one function,
+   `readRoad`. It checks every rule the schema cannot say, with a code each: `ROUTE_FORM` (both forms, or
    neither), `ROUTE_HEIGHT` (heights on some points only), `ROUTE_SHORT` (fewer than 2 GPS points or no
    segment), `CHANGE_ORDER` (a `from` that does not increase, or a first `from` that is not 0),
    `CHANGE_PAST_END` (a `from` past the route's length), `FIELD_TILE` (an unknown tile name),
    `LANE_DASH` (`dash` on a divider that is not dashed).
+   **A validator reads the schema first** (decision 80): `ajv`, draft 2020-12. The schema is the one
+   home of the rules of shape. A schema fault gets the code `ROAD_SCHEMA`, with the path that the
+   validator gives. The schema admits no unknown key. It admits the key `$schema`.
 3. **A new ROUTE section version, 2,** holds a form byte and numbers:
    - form 1, points: per point `lat`, `lng` as `i32` at 1e-7°, and `height` as a signed varint in cm
      (or no heights);
    - form 2, segments: per segment `length` in cm, `turn` in 0.001°, `rise` in cm.
    ROUTE version 1 (the polyline text) still decodes until `resume-on-moveby`.
-4. **Segments become `TrackSegment`s directly**: a straight when `turn` = 0, else an arc with
-   `κ = turn·π/180 / length`. Their rises go through the same vertical smoothing as GPS heights, so both
+4. **The route input of `EngineConfig` is one enum with three forms** (Architecture, option B):
+   `Polyline`, `Points`, `Segments`. One method, `to_segments`, gives the `TrackSegment`s of each form.
+   A segment with `turn` = 0 gives a straight. Another `turn` gives an arc with
+   `κ = turn·π/180 / length`. The rises go through the same vertical smoothing as GPS heights, so both
    forms look the same on a hill and keep the net rise.
 5. **The change lists become spans** the engine already validates (`LaneSpan`, `FieldSpan`). The engine
-   rules (L1–L4, E1–E5) still run, as a second check.
+   rules (L1–L6, E1–E6) still run, as a second check.
 6. **The first road files** come from the two committed tracks by a one-time extraction: decode the
    track, write `road.json` in the `gps` form.
+7. **The tooling build** (decision 79; Foundations §6 hook). A third cargo feature, `tooling`, holds one
+   `#[wasm_bindgen]` export, `encode_road_bytes`. The export gives the ROUTE, LANES and FIELD sections as
+   bytes. It is `#[cfg(feature = "tooling")]`. The page's `.wasm` is the lean flavor, built with
+   `--no-default-features`. The export does not exist there (Q17; `lib-package` Decision 2).
+8. **The export takes plain numbers in typed arrays, one record layout per section**
+   (Architecture, option D). JavaScript validates. Rust encodes. No JSON text crosses the boundary.
+9. **The grid of the field tiles lives in `atlas.json`** (decisions 46, 81). `road.json` has no
+   `fields.grid`. `encode_road_bytes` takes the grid as four numbers: `cols`, `rows`, `px_width`,
+   `px_height` (`AtlasGrid`, `base/atlas.rs:14-19`).
 
 ---
 
@@ -112,56 +131,178 @@ in the engine (segments), and a converter in Rust, compiled to WASM for the buil
 | Segments converted to GPS points by the build | none in the engine | a `turn: 45` becomes an approximation of itself |
 | Keep vertical creases in `segments` (literal slopes) | no smoothing code | creases show on a hill (the hills RFC history); the two forms would differ |
 
-### Where the converter lives (G2, decision 44: option (b))
+### The build-time path (decisions 44, 78 and 79)
 
-The reader and converter run at build time. Three homes:
+```
+ road.json ──► readRoad (TypeScript) ──► numbers in typed arrays ──► encode_road_bytes (Rust, tooling build)
+               packages/moveby-build/      schema (ajv), then 7 codes   packages/wasm-engine/, feature `tooling`
+                                                                              │
+                                                              ROUTE v2 · LANES · FIELD, as bytes
+                                                                              ▼
+                                                    a track, with SCENERY and TEXT from other RFCs
+```
 
-| G2 option | What it means here | Cost |
+The reader and the encoder run at build time, in Node. Neither ships in the page.
+
+| Part | Home | Build |
 |---|---|---|
-| (a) TypeScript in the build | a TS encoder for ROUTE, LANES and FIELD | a second codec beside Rust's, held equal by round-trip tests per section |
-| (b) Rust compiled to WASM for the build only | the build calls Rust's `encode` | a tooling build of the engine crate; `serde`-free JSON reading in Rust, or JS reads the JSON and passes structs |
-| (c) a Rust CLI | the build writes JSON, a binary encodes it | a native binary in an npm workflow |
+| `road.schema.json` | `packages/moveby-build/road.schema.json` | none |
+| `readRoad` | `packages/moveby-build/src/road.ts` | none |
+| the validator (`ajv`, decision 80) | `packages/moveby-build/src/road.ts` | none. A dependency of that package only |
+| `encode_road_bytes` | `packages/wasm-engine/src/config_wire.rs` | `tooling` → `dist-tooling/` |
+
+The crate has three builds after this RFC:
+
+| Build | Script (`packages/wasm-engine/package.json`) | Features | Holds |
+|---|---|---|---|
+| `dist/` | `build:stable:full` | default (`studio`) | the authoring surface: `Engine::new(JsValue)`, `encode_config_bytes` |
+| `dist-core/` | `build:stable:core` | `--no-default-features` | the page's `.wasm`: `from_config_bytes`, render |
+| `dist-tooling/` | `build:stable:tooling` | `--no-default-features --features tooling` | `encode_road_bytes` only |
+
+### Options considered — the route input
+
+`EngineConfig` holds the route as two strings today (`contract.rs:18-19`). A numeric route needs another
+input.
+
+| Option | Cost | Verdict |
+|---|---|---|
+| **B. One enum, `RouteInput`, with three forms (chosen)** | `EngineConfig` changes shape. 16 test literals in 7 files change with it. `decode.rs` changes one site. `engine.rs` changes `from_parts` and its two callers. | one route input. A track with no route, or with two routes, cannot be written |
+| C. A second, optional field beside `polyline` | no test literal changes | two route inputs in one struct. "Both set" and "neither set" can be written. `from_parts` must pick one |
+
+### Options considered — the arguments of `encode_road_bytes`
+
+| Option | Cost | Verdict |
+|---|---|---|
+| **D. Typed arrays, one record layout per section (chosen)** | the field order of each record is a contract. One round-trip test per section pins it. | no key name in Rust. No JSON text crosses the boundary |
+| E. One `JsValue` object per section | Rust reads each key with `js-sys`, as `decode.rs` does. The key names live in two languages. | a second reader of the same keys |
+| F. A builder class with typed setters (the `Rows` precedent, decision 76) | one method per field of three sections. Its gain is a typed signature. | Q44 chose it for the page, where the signature is public. One TypeScript file calls this export. The round-trip test pins the order |
+
+### Options considered — the rules of shape
+
+| Option | Cost | Verdict |
+|---|---|---|
+| **G. A validator reads the schema at build, `ajv` (chosen, decision 80)** | one dependency in the build-time package. One step maps a validator error to a code, a path and a message | the schema is the one home of the rules of shape |
+| H. The reader checks each rule of shape by hand | no dependency | each rule has two statements, the schema and the TypeScript. A drift test must list each rule. A rule that the test does not list drifts in silence |
 
 ---
 
 ## Implementation Plan
 
-### Phase 1 — the schema and the reader
+**Before Phase 1:** record the base (`CLAUDE.md` §10). The counts of `bun run test`. The digests of
+`dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts` after `bun run build:stable`.
 
-1. Write `road.schema.json`. Write the reader and its seven checks in the build: JavaScript reads
-   the JSON, and the Rust encoder, compiled to WASM, writes the bytes (G2, decision 44).
-2. Tests: the example above, one test per code, and a schema test (each example file validates).
-3. **Test gate (objective):** the reader's tests green.
+### Phase 1 — the package, the schema and the reader
+
+1. Make the package `packages/moveby-build/` (`@repo/moveby-build`, private): `package.json`,
+   `tsconfig.json` (the flags of `packages/engine-binding/tsconfig.json`), `road.schema.json`,
+   `src/road.ts` (`readRoad`) and `tests/road.test.mts`. The example files are in `tests/fixtures/road/`.
+   The package depends on `ajv` (decision 80), so `bun.lock` changes. `readRoad` runs in two steps.
+   First the validator reads the schema and gives `ROAD_SCHEMA`. Then the 7 checks give their codes.
+   The root script `check-types` adds `tsc --noEmit -p packages/moveby-build`.
+2. Tests: the approved example reads. One test per code. Two tests for `ROAD_SCHEMA`: a wrong type, and
+   an unknown key. One schema test: each example file gets the verdict that its name says. One valid
+   example file has a `$schema` key.
+3. **Test gate (objective):** at the repository root, `bun test packages/moveby-build/tests/road.test.mts`
+   is green, with these tests: `the approved example reads`, `ROUTE_FORM: both forms`,
+   `ROUTE_FORM: neither form`, `ROUTE_HEIGHT: a height on some points only`, `ROUTE_SHORT: one gps point`,
+   `ROUTE_SHORT: no segment`, `CHANGE_ORDER: a from that does not increase`,
+   `CHANGE_ORDER: a first from that is not 0`, `CHANGE_PAST_END`, `FIELD_TILE`, `LANE_DASH`,
+   `ROAD_SCHEMA: a wrong type`, `ROAD_SCHEMA: an unknown key`,
+   `each example file gets its verdict`. `tsc --noEmit -p packages/moveby-build` is green.
+   `bun run test` at the root is green. The Rust counts are the counts of the base.
 4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:1`.
 
-### Phase 2 — the segments route in the engine
+### Phase 2 — the route enum and the segments form, in the engine
 
-1. Add ROUTE version 2, form 2 (segments). Build `TrackSegment`s and run the vertical smoothing.
-2. Tests: a straight 100 m segment gives a 100 m track; `turn: 90` over `length: 157.08` ends at heading
-   π/2 within 1e-4; `rise: 4` over 80 m ends 4 m up within 1e-4; a negative `turn` turns left.
-3. **Test gate (objective):** `cargo test` (both flavors) green; `lib-baseline-gate` green with no bless.
+1. `route/schema.rs`: `RouteInput` with the forms `Polyline { encoded, elevation }`, `Points` and
+   `Segments`, and the method `to_segments`. `contract.rs`: `EngineConfig.route` replaces `polyline` and
+   `elevation`. `engine.rs`: `from_parts` takes the route input and calls `to_segments`. `decode.rs`: its
+   two lines build `RouteInput::Polyline`. `config_wire.rs` and `route/wire.rs`: the ROUTE section reads
+   version 1 and version 2. `write_route` writes version 1 for `Polyline` and version 2 for the two other
+   forms. `route/polyline.rs`: the slope smoothing (`polyline.rs:199-226`) becomes one function,
+   `smooth_slopes`. The GPS path and the segments path call it. The 16 test literals change.
+   `CLAUDE.md` §10: the surface `caller` gains `contract.rs`.
+2. Tests, in a new file `tests/road_route_test.rs`: `segments_straight_100m_gives_a_100m_track`,
+   `segments_turn_90_over_157_08m_ends_at_heading_pi_over_2`, `segments_rise_4_over_80m_ends_4m_up`,
+   `segments_negative_turn_turns_left`. In `tests/config_wire_test.rs`: `route_v2_segments_round_trip`.
+3. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test` and `cargo test --no-default-features`
+   are green. `cargo clippy` and `cargo clippy --no-default-features` show no new warning.
+   `cargo test --test baseline_test` is green with no bless: `BASELINE_BLESS` is not set, and `git status`
+   shows no change under `tests/fixtures/baseline/`. After `bun run build:stable`, `dist/wasm_engine.d.ts`
+   and `dist-core/wasm_engine.d.ts` are identical to the base.
 4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:2`.
 
-### Phase 3 — the points route and the change lists
+### Phase 3 — the points form and the change lists
 
-1. Add ROUTE version 2, form 1 (points). Convert lanes and `along` to spans. Write the encoder for the
-   three sections.
-2. Round-trip tests: `road.json` → sections → `decode` → the expected `EngineConfig` parts.
-3. **Test gate (objective):** the round-trip tests green.
+1. `RouteInput::Points` decodes from ROUTE version 2, form 1. Its points take the path of a decoded
+   polyline: `(lat, lng)` → local metres → `xz_to_segments`. `src/road.ts` gives the numbers of the change
+   lists. `laneRecords`: 9 numbers per entry (`start`, `end`, `lane_count`, `divider`, `r`, `g`, `b`,
+   `dash_on`, `dash_gap`). `fieldRecords`: 4 numbers per `along` entry and side (`start`, `end`, `side`,
+   `tile`). An entry with no next entry runs to the route's length, so `end` is always a number. The
+   engine rules still run on the decoded spans.
+2. Tests. Rust, in `tests/road_route_test.rs`: `points_route_gives_the_segments_of_the_same_polyline`.
+   Bun, in `tests/road.test.mts`: `each_lane_entry_becomes_a_span_record`,
+   `each_along_entry_becomes_two_field_records`.
+3. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test` and `cargo test --no-default-features`
+   are green, and `cargo test --test baseline_test` is green with no bless (as in Phase 2). At the root,
+   `bun test packages/moveby-build/tests/road.test.mts` and `tsc --noEmit -p packages/moveby-build` are
+   green.
 4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:3`.
 
-### Phase 4 — the first road files
+### Phase 4 — the tooling build and the encoder
 
-1. The extraction writes `home.road.json` and `deployment-service.road.json` from the two tracks.
-2. Test `extracted_roads_give_the_same_frames`: rebuild each track with its ROUTE, LANES and FIELD from
-   the extracted file and its SCENERY and TEXT from the old track. `lib-baseline-gate` must give the same
-   digests, with no bless.
-3. **Test gate (objective):** that test green.
-4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
+1. The flavor. `packages/wasm-engine/Cargo.toml`: the feature `tooling = []`.
+   `packages/wasm-engine/package.json`: the export `./tooling`, the scripts `build:tooling` and
+   `build:stable:tooling`, a third leg in `test` and in `test:wasm`, and `build:stable` calls the new
+   script. The root `check-types` builds the tooling flavor before it checks `packages/moveby-build`.
+   `CLAUDE.md` §10: the test table gains the tooling leg.
+2. The export. `config_wire.rs`: `encode_road_bytes`, under `#[cfg(feature = "tooling")]`. Its arguments
+   are typed arrays: the route (`Int32Array`), `laneRecords` (`Float32Array`), `fieldRecords`
+   (`Float32Array`) and the field grid as four numbers: `cols`, `rows`, `px_width`, `px_height`
+   (`AtlasGrid`, `base/atlas.rs:14-19`). It builds the three sections and calls the
+   section writers. It does not call `decode.rs`. `src/encode.ts` loads `@repo/wasm-engine/tooling` and
+   calls the export.
+3. Tests. Native, in `tests/config_wire_test.rs`: `road_sections_round_trip` and
+   `road_example_bytes_are_the_committed_fixture` (the file `tests/fixtures/road/example.road.bin`). The
+   wasm boundary, in a new file `tests/road_tooling_wasm_test.rs` (`feature = "tooling"`, wasm32):
+   `encode_road_bytes_gives_the_committed_bytes`. The lean gate, `tests/core_flavor_wasm_test.rs`: its
+   `cfg` also requires `not(feature = "tooling")`. Bun, in `tests/road-encode.test.mts`:
+   `road_json_gives_the_committed_bytes` (it reads `tests/fixtures/road/example.road.json`).
+4. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test --no-default-features --features tooling`
+   is green, `cargo clippy --no-default-features --features tooling` shows no new warning,
+   `bun run test:wasm` is green on three legs, and `bun run build:stable` is green.
+   `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts` are identical to the base.
+   `dist-tooling/wasm_engine.d.ts` is new, and `encode_road_bytes` is its one moveby export. At the root,
+   `bun run test` is green, and
+   `bun run --cwd packages/wasm-engine build:stable:tooling && bun test packages/moveby-build/tests`
+   is green.
+5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:4`.
+
+### Phase 5 — the first road files
+
+1. The extraction, in Rust: `tests/road_extract.rs`, `write_extracted_roads`, runs only with
+   `ROAD_EXTRACT=1`. It decodes `tests/fixtures/home.bin` and `tests/fixtures/track.bin`, and it writes
+   `packages/moveby-build/tests/fixtures/road/home.road.json` and `deployment-service.road.json` in the
+   `gps` form. The two files are committed.
+2. The rebuild, in bun: `tests/extracted-roads.test.mts`, `extracted_road_bytes_match_the_committed_fixtures`.
+   It reads each `.road.json`, encodes it, and compares the bytes with
+   `packages/wasm-engine/tests/fixtures/road/home.road.bin` and `track.road.bin` (ROUTE, LANES, FIELD).
+   `ROAD_FIXTURES=1` rewrites the two files. The grid of each ride is a literal in the test. It is the
+   grid of the old `.bin`.
+3. `tests/baseline_test.rs`: `extracted_roads_give_the_same_frames`. For each ride, the route, the lanes
+   and the fields come from the `.road.bin`. SCENERY and TEXT come from the old `.bin`. `replay` gives the
+   lines of the committed goldens.
+4. **Test gate (objective):** in `packages/wasm-engine/`,
+   `cargo test --test baseline_test extracted_roads_give_the_same_frames` is green, in both flavors.
+   `BASELINE_BLESS` is not set. `git status` shows no change under `tests/fixtures/baseline/`. At the
+   root, `bun run --cwd packages/wasm-engine build:stable:tooling && bun test packages/moveby-build/tests/extracted-roads.test.mts`
+   is green.
+5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
+   it correctly to reach `verified:5`.
 
 ---
 
@@ -177,6 +318,9 @@ The reader and converter run at build time. Three homes:
 
 - [ ] No polyline text in any file this RFC writes.
 - [ ] The schema validates in VS Code with no plugin (a `$schema` key in the file).
+- [ ] `encode_road_bytes` is absent from `dist-core/wasm_engine.d.ts` and from `dist/wasm_engine.d.ts`.
+- [ ] `ajv` is a dependency of `packages/moveby-build/package.json` only.
+- [ ] `road.schema.json` has no `fields.grid`.
 
 ---
 
@@ -184,16 +328,17 @@ The reader and converter run at build time. Three homes:
 
 - **The CLI** (`moveby build`). `moveby-build` calls this reader.
 - **Joined GPS captures.** A separate join tool, later (decision 45).
-- **The atlas image and grid metadata (H2).** `fields.grid` names the grid; the image stays a page option
-  (`lib-layer-composer`).
+- **The atlas image and `atlas.json`.** The grid of the field tiles comes from `atlas.json` (decisions
+  46, 81). This RFC takes the grid as four numbers. It does not read `atlas.json`. `moveby-build` reads
+  it (row 11). The image stays a page option (`lib-layer-composer`).
 - **Speed zones and stops.** They stay in the apps (decision 1).
 
 ---
 
 ## Open Questions
 
-*None.* The converter is Rust, compiled to WASM for the build only (G2, decision 44). Joined GPS
-captures go through a separate join tool, later (decision 45).
+*None.* Decisions 44, 45, 78, 79, 80 and 81 close the forks: the converter, the joined captures, the home
+of the reader, the tooling flavor, the validator and the grid of the field tiles.
 
 ---
 
@@ -204,6 +349,10 @@ captures go through a separate join tool, later (decision 45).
 - **Fail loud** (Core Principle 3): every reader rule has a code.
 - **Build-time input is trusted only after the reader** (`feedback_build_time_input_not_untrusted.md`);
   the engine's own decoder stays adversarial.
+- **A tooling export never ships in the page's `.wasm`** (Q17; `lib-package.md` Decision 2; the
+  Foundations §6 hook). `encode_road_bytes` is `#[cfg(feature = "tooling")]`.
+- **The validator is a dependency of the build-time package only** (decision 80). It is not a dependency
+  of `wasm-engine` or of `engine-binding`.
 
 ---
 
@@ -221,8 +370,16 @@ bends toward +X from a +Z start.
 |-------|-----------|
 | Decisions 5, 6, 11, 16 | `docs/engine-library/10-decisions.md` |
 | The approved shape | Quick Start Artifact `1GKLHpb2MbTAhM1k2bNZGk`, "Writing a road file" |
-| Segments and arcs | `packages/wasm-engine/src/route/track.rs:19-39` |
-| The GPS importer | `packages/wasm-engine/src/route/polyline.rs:86-143, 238` |
-| Lane and field spans | `packages/wasm-engine/src/route/schema.rs:38-58` + `layers/field/schema.rs:51-73`; `base/consts.rs:20` |
+| Segments and arcs | `packages/wasm-engine/src/route/track.rs:20-41` |
+| The GPS importer | `packages/wasm-engine/src/route/polyline.rs:51-133, 163-241, 259` |
+| Lane and field spans | `packages/wasm-engine/src/route/schema.rs:38-58` + `layers/field/schema.rs:51-73`; `base/consts.rs:26` |
 | Route as `C(s)`, lanes as samples | `.claude/ENGINE_FOUNDATIONS.md` §3, §4 |
 | The track sections | `.claude/tasks/lib-tagged-track.md` |
+| Decisions 46, 55 | `docs/engine-library/10-decisions.md` (the field grid and `atlas.json`) |
+| Decisions 78, 79 | `docs/engine-library/10-decisions.md` (the reader's home; the tooling flavor) |
+| Decisions 80, 81 | `docs/engine-library/10-decisions.md` (the validator; the grid of the field tiles in `atlas.json`) |
+| The grid as the engine holds it | `packages/wasm-engine/src/base/atlas.rs:14-19`; `.claude/tasks/moveby-build.md` (H2, `atlas.json`) |
+| A tooling export never ships in the page | Q17 (Decision Queue); `.claude/tasks/lib-package.md` Decision 2; `.claude/ENGINE_FOUNDATIONS.md` §6 hook |
+| The flavors and the export gate | `packages/wasm-engine/Cargo.toml:14-30`; `packages/wasm-engine/src/lib.rs:53,72`; `packages/wasm-engine/package.json:14-25` |
+| The route input today | `packages/wasm-engine/src/contract.rs:17-29`; `engine.rs:174-207, 410-420`; `decode.rs:402-403` |
+| The baseline harness | `packages/wasm-engine/tests/baseline_test.rs:1-37` |
