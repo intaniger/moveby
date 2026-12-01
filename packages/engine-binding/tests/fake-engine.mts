@@ -62,7 +62,6 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
         ...(maxSceneryBytes > 0 ? [4] : []),
         ...(maxTextBytes > 0 ? [5] : []),
       ]),
-    update: () => {}, // render() calls engine.update(dt); the GL-spy pins only upload+draw, so a no-op stands in
     set_aspect: () => {}, // render() reports the live canvas aspect; the GL-spy pins upload+draw, so a no-op stands in
     depth_bounds: () => new Float32Array([100, 1]),
     horizon_ndc_y: () => 0.02, // background backstop: top of the road ribbon (ndc_y) — drives the scissor split

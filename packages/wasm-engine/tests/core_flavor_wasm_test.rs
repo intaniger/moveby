@@ -123,9 +123,8 @@ fn lean_flavor_constructs_and_renders_from_bytes() {
         "road geometry tracks the player position (not a constant stub)"
     );
 
-    // The production zero-copy seam (`update` → fill) runs and produces a non-empty frame.
+    // The production zero-copy seam (`seek` → fill) runs and produces a non-empty frame.
     engine.seek(0.0);
-    engine.update(0.016);
     assert!(
         engine.fill_vertex_buffer() > 0,
         "the zero-copy road fill emits floats"

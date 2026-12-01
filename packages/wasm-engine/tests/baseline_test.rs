@@ -9,25 +9,25 @@
 //!
 //! ```text
 //!   Forward   s = 0, 5, 10, …, track_length
-//!   3 dwells  one Rewind frame at s = 0, then one position held while time runs
 //!   Back      s = track_length, track_length − 50, …, 0
 //! ```
 //!
-//! The fixtures hold no animation (`lib-retire-animation` Phase 1), so a held position must draw one
-//! picture for as long as it is held.
+//! The engine has no clock and no animation (`lib-retire-animation`): a frame depends on the track, the
+//! position and the aspect.
 //!
 //! Rewrite the goldens ("bless"): `BASELINE_BLESS=1 cargo test --test baseline_test`.
 //!
 //! **Who may bless.** Only an RFC that changes the output by design, in its own commit.
-//! `lib-retire-animation` does, twice: its Phase 1 (the fixtures lose their animation) and its Phase 4
+//! `lib-retire-animation` did, twice: its Phase 1 (the fixtures lose their animation) and its Phase 4
 //! (the clock goes). lib-core-and-layers, lib-tagged-track, lib-layer-composer, lib-world-objects,
 //! lib-route-camera, road-file, scene-wasm-handoff and lib-package each say "no bless". So a red gate is
 //! a defect until an RFC says otherwise.
 //!
 //! **What a later RFC may change here.** Only how this file reaches the engine: a field path
 //! (`lib-core-and-layers` moves the fields two tests read), or a call that an RFC removes
-//! (`lib-route-camera` removed `set_paused` and `set_velocity`, 2026-11-29 — the script drives
-//! position with `seek` alone). The positions the script visits, the
+//! (`lib-route-camera` removed `set_paused` and `set_velocity`, 2026-11-29; `lib-retire-animation`
+//! removed `update`, 2026-12-01 — the script drives position with `seek` alone). The positions the
+//! script visits, the
 //! values a frame records, `digest`, the guards and the golden files stay.
 //!
 //! On a failure, `BASELINE_DUMP=1` writes that frame's values to `target/baseline-dump/`.
@@ -38,7 +38,7 @@
 
 #![cfg(not(target_arch = "wasm32"))] // it reads and writes files
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -53,61 +53,39 @@ struct Ride {
     /// Does the track draw text? Stated here, not read from the decoded config, so a decoder that drops
     /// the labels cannot also drop the check.
     has_text: bool,
-    /// The positions (m) of the three dwells.
-    dwells: [f32; 3],
 }
 
-/// The dwells keep objects 3 and 4 (s = 14.99 and 15) ahead of the camera.
 const HOME: Ride = Ride {
     name: "home",
     bin: include_bytes!("fixtures/home.bin"),
     has_text: false,
-    dwells: [0.0, 5.0, 10.0],
 };
 
-/// The dwells are short of objects 8 and 10 (s = 169.5 and 170), 45 and 46 (s = 791) and 188 and 192
-/// (s = 2270 and 2280).
 const TRACK: Ride = Ride {
     name: "track",
     bin: include_bytes!("fixtures/track.bin"),
     has_text: true,
-    dwells: [156.0, 777.0, 2244.0],
 };
 
 const ASPECTS: [f32; 2] = [16.0 / 9.0, 9.0 / 16.0]; // a landscape desktop, a portrait phone
-const DT: f32 = 1.0 / 60.0; // every frame, as at 60 fps
 const FORWARD_STEP_M: f32 = 5.0;
 const BACK_STEP_M: f32 = 50.0;
-const REWIND_TO_M: f32 = 0.0; // the start, before each dwell
-const DWELL_FRAMES: usize = 180; // 3 s
 
 // ── The script ───────────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Segment {
     Forward,
-    Rewind,
-    Dwell(usize),
     Back,
 }
 
-/// The seek position of every frame, in order: a function of the track's length and its dwells.
-fn script(length: f32, dwells: [f32; 3]) -> Vec<(Segment, f32)> {
-    script_with(length, dwells, [DWELL_FRAMES; 3])
-}
-
-/// `script` with the three dwell lengths (frames) given.
-fn script_with(length: f32, dwells: [f32; 3], held_for: [usize; 3]) -> Vec<(Segment, f32)> {
+/// The seek position of every frame, in order: a function of the track's length alone.
+fn script(length: f32) -> Vec<(Segment, f32)> {
     let forward = (0u16..)
         .map(|i| f32::from(i) * FORWARD_STEP_M)
         .take_while(|&s| s < length)
         .chain([length]);
     let mut steps: Vec<_> = forward.map(|s| (Segment::Forward, s)).collect();
-    for (i, &at) in dwells.iter().enumerate() {
-        steps.push((Segment::Rewind, REWIND_TO_M));
-        let held = (Segment::Dwell(i), at);
-        steps.extend(std::iter::repeat_n(held, held_for[i]));
-    }
     let back = (0u16..)
         .map(|i| length - f32::from(i) * BACK_STEP_M)
         .take_while(|&s| s > 0.0)
@@ -135,17 +113,11 @@ fn floats(name: &'static str, lists: &[&[f32]]) -> Part {
     }
 }
 
-/// The calls an app makes to advance one frame: `seek` per frame (EngineCanvas.svelte), then
-/// `set_aspect` + `update` (webgl.ts `render()`).
-fn step(engine: &mut Engine, s: f32, aspect: f32) {
+/// One frame: the calls an app makes (`seek` per frame, then `set_aspect`), then every value
+/// `SceneRenderer.render` and its passes read.
+fn frame(engine: &mut Engine, s: f32, aspect: f32) -> Vec<Part> {
     engine.seek(s);
     engine.set_aspect(aspect);
-    engine.update(DT);
-}
-
-/// One frame: the app's calls, then every value `SceneRenderer.render` and its passes read.
-fn frame(engine: &mut Engine, s: f32, aspect: f32) -> Vec<Part> {
-    step(engine, s, aspect);
 
     // The fills come first: each refills its reused buffer and writes the range cache read below.
     let filled = [
@@ -189,7 +161,7 @@ fn frame(engine: &mut Engine, s: f32, aspect: f32) -> Vec<Part> {
             "backdrop",
             &[&[engine.horizon_ndc_y(), engine.sky_parallax()]],
         ),
-        floats("state", &[&[engine.position(), engine.time()]]),
+        floats("state", &[&[engine.position()]]),
     ]
 }
 
@@ -329,27 +301,20 @@ struct Coverage {
     field: bool,
     scenery: bool,
     text: bool,
-    /// The distinct scenery digests seen inside each dwell.
-    dwell_scenery: [BTreeSet<u64>; 3],
 }
 
 impl Coverage {
     fn observe(&mut self, segment: Segment, s: f32, length: f32, parts: &[Part]) {
-        match segment {
-            Segment::Forward => {
-                assert!(
-                    s >= length || !lists(parts, "road")[0].is_empty(),
-                    "no road at s = {s}"
-                );
-                self.field |= !lists(parts, "field")[0].is_empty();
-                self.scenery |= !lists(parts, "scenery")[0].is_empty();
-                self.text |= !lists(parts, "text")[0].is_empty();
-            }
-            Segment::Dwell(i) => {
-                self.dwell_scenery[i].insert(digest(lists(parts, "scenery")));
-            }
-            Segment::Rewind | Segment::Back => {}
+        if segment != Segment::Forward {
+            return;
         }
+        assert!(
+            s >= length || !lists(parts, "road")[0].is_empty(),
+            "no road at s = {s}"
+        );
+        self.field |= !lists(parts, "field")[0].is_empty();
+        self.scenery |= !lists(parts, "scenery")[0].is_empty();
+        self.text |= !lists(parts, "text")[0].is_empty();
     }
 
     fn assert_complete(&self, ride: &Ride) {
@@ -360,13 +325,6 @@ impl Coverage {
             self.text, ride.has_text,
             "{name}: text drawn on the forward ride"
         );
-        for (seen, at) in self.dwell_scenery.iter().zip(ride.dwells) {
-            assert_eq!(
-                seen.len(),
-                1,
-                "{name}: the picture changed in the dwell at s = {at}"
-            );
-        }
     }
 }
 
@@ -385,7 +343,7 @@ fn first_difference<'a>(golden: Option<&'a str>, actual: &'a str) -> (&'a str, &
 /// `BASELINE_BLESS=1`. The coverage checks run either way, so a bless cannot record an idle replay.
 fn check(ride: &Ride) {
     let length = open(ride.bin).track_length();
-    let steps = script(length, ride.dwells);
+    let steps = script(length);
     let path = golden_path(ride.name);
     let golden = (!is_on("BASELINE_BLESS")).then(|| read_golden(&path));
 
@@ -454,7 +412,7 @@ fn track_frames_match_the_baseline() {
 fn reused_buffers_equal_their_allocating_twins() {
     for ride in [&HOME, &TRACK] {
         let mut engine = open(ride.bin);
-        let steps = script(engine.track_length(), ride.dwells);
+        let steps = script(engine.track_length());
         for &(_, s) in steps.iter().filter(|step| step.0 == Segment::Forward) {
             let parts = frame(&mut engine, s, ASPECTS[0]);
             let twin = |name| &lists(&parts, name)[0];
@@ -479,67 +437,43 @@ fn reused_buffers_equal_their_allocating_twins() {
     }
 }
 
-// ── lib-retire-animation: re-base A ──────────────────────────────────────────
+// ── lib-retire-animation: re-base B ──────────────────────────────────────────
 //
-// The Phase 1 bless is checked against the goldens it replaced (`fixtures/pre-retire/`). The old
-// fixtures stop decoding in Phase 2, so the old run's dwell lengths are stated here, as measured with
-// the animation-aware dwell length at commit 138a995.
+// The Phase 4 bless is checked against the Phase 1 goldens (`fixtures/pre-retire/`). Their script held
+// three dwells of 180 frames, each after one rewind frame, between the forward and the back ride.
 
-const OLD_DWELL_FRAMES: [[usize; 3]; 2] = [[180, 180, 180], [240, 576, 180]]; // home, track
-
-/// Each golden line's `part=…` tokens under its frame key: the aspect, the segment, `s`, and how many
-/// earlier frames of that aspect had the same segment and `s`. The frame index is not part of the key.
-fn keyed<'a>(
-    golden: &'a [String],
-    steps: &[(Segment, f32)],
-) -> BTreeMap<(usize, String, usize), Vec<&'a str>> {
-    assert_eq!(golden.len(), ASPECTS.len() * steps.len(), "the script does not fit the golden");
-    let mut frames = BTreeMap::new();
-    for (aspect, block) in golden.chunks(steps.len()).enumerate() {
-        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        for (line, (segment, s)) in block.iter().zip(steps) {
-            let position = format!("{segment:?} {s}");
-            let nth = seen.entry(position.clone()).or_default();
-            frames.insert((aspect, position, *nth), line.split(' ').skip(2).collect());
-            *nth += 1;
-        }
-    }
-    frames
-}
+const OLD_DWELL_BLOCK: usize = 3 * (1 + 180); // frames the old run had and this one does not
 
 #[test]
-fn rebase_a_changes_only_animated_parts() {
+fn rebase_b_changes_only_state() {
     if is_on("BASELINE_BLESS") {
         return;
     }
     let name_of = |token: &str| token.split('=').next().expect("a part token").to_string();
-    for (ride, old_frames) in [&HOME, &TRACK].into_iter().zip(OLD_DWELL_FRAMES) {
-        let length = open(ride.bin).track_length();
-        let old_steps = script_with(length, ride.dwells, old_frames);
-        let new_steps = script(length, ride.dwells);
+    for ride in [&HOME, &TRACK] {
+        let steps = script(open(ride.bin).track_length());
+        let forward = steps.iter().filter(|step| step.0 == Segment::Forward).count();
         let old_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("tests/fixtures/pre-retire/baseline/{}.txt", ride.name));
-        let old_lines = read_golden(&old_path).1;
-        let new_lines = read_golden(&golden_path(ride.name)).1;
-        let old = keyed(&old_lines, &old_steps);
-        let new = keyed(&new_lines, &new_steps);
+        let old = read_golden(&old_path).1;
+        let new = read_golden(&golden_path(ride.name)).1;
+        assert_eq!(new.len(), ASPECTS.len() * steps.len(), "{}", ride.name);
+        assert_eq!(old.len(), ASPECTS.len() * (steps.len() + OLD_DWELL_BLOCK), "{}", ride.name);
 
+        // The old frames that are still in the run: each aspect's forward ride and back ride.
+        let shared = old.chunks(steps.len() + OLD_DWELL_BLOCK).flat_map(|block| {
+            block[..forward].iter().chain(&block[forward + OLD_DWELL_BLOCK..])
+        });
         let mut changed = BTreeSet::new();
-        for (key, now) in &new {
-            // The new dwells are no longer than the old ones, so every new frame has an old one.
-            let was = old.get(key).unwrap_or_else(|| panic!("{}: no old frame {key:?}", ride.name));
+        for (was, now) in shared.zip(&new) {
+            let was: Vec<_> = was.split(' ').skip(2).collect(); // the frame index is not part of a key
+            let now: Vec<_> = now.split(' ').skip(2).collect();
             let names = |tokens: &[&str]| tokens.iter().map(|t| name_of(t)).collect::<Vec<_>>();
-            assert_eq!(names(was), names(now), "{}: the parts of {key:?}", ride.name);
-            let differing = was.iter().zip(now).filter(|(a, b)| a != b);
+            assert_eq!(names(&was), names(&now), "{}", ride.name);
+            let differing = was.iter().zip(&now).filter(|(a, b)| a != b);
             changed.extend(differing.map(|(a, _)| name_of(a)));
         }
-        let allowed = ["scenery", "text", "state"].map(str::to_string);
-        assert!(
-            changed.iter().all(|part| allowed.contains(part)),
-            "{}: re-base A changed {changed:?}",
-            ride.name
-        );
-        assert!(changed.contains("scenery"), "{}: nothing was re-based", ride.name);
+        assert_eq!(changed, BTreeSet::from(["state".to_string()]), "{}", ride.name);
         eprintln!("{}: {} shared frames, changed {changed:?}", ride.name, new.len());
     }
 }
@@ -578,7 +512,7 @@ fn baseline_detects_a_moved_object() {
     }
     let mut config = decode_config(TRACK.bin).expect("the fixture decodes");
     let length = open(TRACK.bin).track_length();
-    let mut steps = script(length, TRACK.dwells);
+    let mut steps = script(length);
     steps.retain(|step| step.0 == Segment::Forward);
     // The forward ride at the first aspect is the first block of the golden file.
     let golden = read_golden(&golden_path(TRACK.name)).1;

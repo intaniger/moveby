@@ -1,5 +1,5 @@
 //! `struct Core` and its whole `impl`: the state that every layer reads — the route's sample table, the
-//! playhead (`position`, `time`), the camera's ride offsets and the viewport aspect — and the camera
+//! playhead (`position`), the camera's ride offsets and the viewport aspect — and the camera
 //! queries that follow from them. `Engine` (engine.rs) holds one `Core` and one struct per layer. A layer
 //! reads the core and never another layer (lib-core-and-layers).
 
@@ -15,12 +15,6 @@ pub struct Core {
     /// Arc-length s along the track (m from start). Equals world Z on a straight, diverges on curves.
     /// `pub`: not a JS type here; Rust-public so `tests/` can drive position.
     pub position: f32,
-    /// Wall-clock accumulator (seconds) — the `time`-driver animation clock (scenery-object-animation.v1.3
-    /// §6.12 / Design §7a). `update(dt)` adds `dt` to it; `seek` does NOT touch it. Position has NO
-    /// integrator (lib-route-camera removed it): the playhead moves only by `seek`, so the clock and the
-    /// playhead are two independent axes. `pub`: the JS getter is `Engine::time()`;
-    /// Rust-public so `tests/` can drive + assert it (the `position` twin).
-    pub time: f32,
     /// Viewport aspect ratio (canvasW / canvasH), threaded into every `Camera` via `camera_at` so the
     /// projection's ndc_x is aspect-corrected — no horizontal stretch on a non-square canvas. Set per
     /// frame by the binding (`set_aspect`); default 1.0 (square / the byte-identical baseline). Private:
@@ -39,11 +33,10 @@ pub struct Core {
 }
 
 impl Core {
-    /// A core at the start of its route: position 0, time 0, square aspect, the centreline camera.
+    /// A core at the start of its route: position 0, square aspect, the centreline camera.
     pub(crate) fn new(samples: Vec<TrackPoint>) -> Core {
         Core {
             position: 0.0,
-            time: 0.0, // the time-driver clock — advanced by `advance`, never by construction or `seek`
             aspect: 1.0, // no aspect correction until the binding reports the live canvasW/canvasH
             camera_x: 0.0,           // on the centreline — today's camera
             camera_y: CAMERA_HEIGHT, // at eye height above the surface — today's camera
@@ -75,26 +68,15 @@ impl Core {
         }
     }
 
-    /// One tick of the clock: `time += dt`. Position has NO integrator (lib-route-camera removed it):
-    /// the playhead moves only by `seek`. A `dt` that is negative or not finite does nothing: the
-    /// emits index the sample table from `position` and read `time`, and a NaN in either garbles every
-    /// later frame (the `set_aspect` fail-soft — a page bug, not an attack, and the hold is
-    /// recoverable by any later valid tick).
-    pub(crate) fn advance(&mut self, dt: f32) {
-        if !dt.is_finite() || dt < 0.0 {
-            return; // hold the clock
-        }
-        self.time += dt; // wall-clock
-    }
-
-    /// Move the playhead to `meters`, clamped to `[0, track_length]`. The clock does not move. A NaN
-    /// target keeps the prior position (the `advance` fail-soft; `clamp` does not remove a NaN).
+    /// Move the playhead to `meters`, clamped to `[0, track_length]`. A NaN target keeps the prior
+    /// position (the `set_aspect` fail-soft; `clamp` does not remove a NaN, and the emits index the
+    /// sample table from `position`).
     pub(crate) fn seek(&mut self, meters: f32) {
         let end = self.track_length();
         if meters.is_nan() {
             return;
         }
-        self.position = meters.clamp(0.0, end); // time is NOT advanced — scrubbing the distance playhead
+        self.position = meters.clamp(0.0, end);
     }
 
     /// Look up the interpolated TrackPoint at arc-length `s` (`Engine::sample` is its public face).

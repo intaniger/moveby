@@ -217,20 +217,8 @@ impl Engine {
         self.core.track_length()
     }
 
-    /// Advance the clock by `dt` seconds. Nothing in the engine reads the clock (lib-retire-animation).
-    /// Position has no integrator (lib-route-camera): `seek` owns the playhead. A `dt` that is negative
-    /// or not finite does nothing: the clock holds.
-    pub fn update(&mut self, dt: f32) {
-        self.core.advance(dt);
-    }
-
     pub fn position(&self) -> f32 {
         self.core.position
-    }
-
-    /// The wall-clock accumulator (seconds) — the studio transport readout (OQ10).
-    pub fn time(&self) -> f32 {
-        self.core.time
     }
 
     /// Jump the vehicle to `meters` along the track, clamped to `[0, track_length]` — the timeline-scrub
@@ -327,7 +315,7 @@ impl Engine {
     /// a query whose validity depends on a prior `fill_field_*` (re-emitting would re-allocate a
     /// field-sized buffer every frame, the GC churn zero-copy kills): the CURRENT frame's buckets only
     /// after this frame's fill, **empty before the first fill**. Per-frame order:
-    /// `update → fill_field_and_view → bufferSubData → field_draw_ranges → bind+draw`.
+    /// `seek → fill_field_and_view → bufferSubData → field_draw_ranges → bind+draw`.
     pub fn field_draw_ranges(&self) -> Vec<u32> {
         self.field
             .as_ref()
@@ -350,11 +338,11 @@ impl Engine {
     /// Decision 2). The renderer sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
     /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
     /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
-    /// `update → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
+    /// `seek → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
     /// sets `u_color` and draws `count` verts from `start_vertex`. **CACHED, not re-emitted** (the
     /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
     /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
-    /// `update → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
+    /// `seek → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
     pub fn text_draw_ranges(&self) -> Vec<f32> {
         self.text
             .as_ref()

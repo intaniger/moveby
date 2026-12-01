@@ -45,34 +45,6 @@ fn seek_with_a_nan_target_keeps_the_position() {
     );
 }
 
-/// A tick that is negative or not finite holds the clock (a NaN clock kills every time-driven
-/// animation for the life of the instance); the playhead it never touches — position has no
-/// integrator (lib-route-camera): `seek` owns it. A positive tick advances only the clock.
-#[test]
-fn a_degenerate_tick_holds_the_clock_and_the_playhead() {
-    let mut engine = Engine::demo();
-    engine.seek(100.0);
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
-        engine.update(bad);
-    }
-    assert_eq!(engine.position(), 100.0, "degenerate ticks hold the position");
-    assert_eq!(engine.time(), 0.0, "degenerate ticks hold the clock");
-    engine.update(0.5);
-    assert_eq!(engine.position(), 100.0, "a positive tick moves only the clock");
-    assert_eq!(engine.time(), 0.5, "a positive tick resumes the clock");
-}
-
-/// The integrator is gone (lib-route-camera): `update` advances only the clock, no matter the dt —
-/// `seek` is the one way the playhead moves. The pin that keeps the transport from creeping back.
-#[test]
-fn update_never_moves_the_playhead() {
-    let mut engine = Engine::demo();
-    engine.seek(100.0);
-    engine.update(10.0);
-    assert_eq!(engine.position(), 100.0, "update does not step the playhead");
-    assert_eq!(engine.time(), 10.0, "update advances the clock by dt");
-}
-
 mod straight_merge {
     use super::*;
 
@@ -1272,19 +1244,6 @@ mod sky_parallax {
         assert!(
             prev.abs() < 0.1,
             "a left turn back to heading 0 must recover the offset near 0, got {prev}"
-        );
-    }
-
-    #[test]
-    fn is_independent_of_the_wall_clock() {
-        let mut e = Engine::demo();
-        e.seek(65.0); // mid the right-turn arc — a non-trivial offset, not the degenerate 0.0 case
-        let before = e.sky_parallax();
-        e.core.time = 999.0; // poke the wall-clock accumulator directly; sky_parallax must never read it
-        let after = e.sky_parallax();
-        assert_eq!(
-            before, after,
-            "sky_parallax must be a pure function of heading, never of time (Core Principle 13)"
         );
     }
 
