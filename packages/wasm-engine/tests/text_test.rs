@@ -568,6 +568,20 @@ fn road_label_within_the_far_bound_still_renders() {
 // ── near-CLIP cull (cz < NEAR_PLANE) ───────────────────────────────────────────────────────────────
 
 #[test]
+fn a_height_zero_label_draws_nothing() {
+    // T4: heightM 0 is legal and means "hidden". The emit skips the label, so no zero-size quad reaches
+    // the buffer. The same label at heightM 17 draws one quad (the control).
+    let draw = |height_m: f32| {
+        let mut engine = Engine::demo_with_text(one_road_label(90.0, "A", height_m))
+            .expect("heightM 0 and 17 both validate");
+        engine.core.position = 80.0;
+        engine.text_buffer().len()
+    };
+    assert_eq!(draw(17.0), 4 * T_STRIDE, "control: a visible label is one quad");
+    assert_eq!(draw(0.0), 0, "a hidden label draws nothing");
+}
+
+#[test]
 fn a_label_whose_cz_falls_inside_near_plane_is_culled() {
     // The scenery `a_card_whose_cz_falls_inside_near_plane_is_culled` twin: a label can drift to within
     // centimetres of the camera plane without ever falling BEHIND it — `Camera::project`'s CULL_MIN_CZ

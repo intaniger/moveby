@@ -45,8 +45,9 @@ use std::process::Command;
 
 use wasm_engine::{Engine, EngineTestExt, decode_config, encode_config};
 
-/// One track the gate rides. `bin` is interactive-resume's file at `663e262`, migrated to format 5: other
-/// bytes, an equal decoded config (lib-tagged-track). The original `home.bin` is in `fixtures/v4/`.
+/// One track the gate rides. `bin` is interactive-resume's file at `663e262`, migrated to format 5
+/// (lib-tagged-track) with its animation channels dropped (lib-retire-animation). The files that still
+/// hold animation are in this repository at `138a995`.
 struct Ride {
     name: &'static str,
     bin: &'static [u8],

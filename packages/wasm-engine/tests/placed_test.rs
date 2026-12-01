@@ -202,8 +202,8 @@ fn placed_object_matches_road_object() {
             placed.seek(position);
             let road_quads = road.scenery_buffer();
             let placed_quads = placed.scenery_buffer();
-            // Admission is per-path by design: a road card the window or the "past" cull dropped has
-            // no placed twin to compare (the placed path has neither `s`-based cull). The claim is:
+            // Admission is per-path by design: a road card the `s` window dropped has no road twin to
+            // compare (the placed path has no `s` window). The claim is:
             // WHERE BOTH draw, the cards agree.
             if road_quads.len() != 4 * STRIDE || placed_quads.len() != 4 * STRIDE {
                 continue;
