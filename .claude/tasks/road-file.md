@@ -53,12 +53,18 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 
 - `route` holds `segments` (`length` m; `turn` degrees over the segment, positive clockwise; `rise` m) or
   `gps` (`lat`, `lng`, `height`). Not both. `height` is on every point or on none (`ROUTE_HEIGHT`).
-- Each change list entry runs to the next entry. An entry never copies the one before it. So there is no
-  `end`, and no overlap error.
+- Each change list entry runs to the next entry. The last entry runs to the route's end. So there is no
+  `end` key, and no overlap error.
+- A lane entry with the defaults alone (`count` 2, `dashed`, white, `[3, 9]`) closes the lane spans there.
+  It writes no span, so the road is the default from its `from` on.
 - `lanes`: `count` 1–8 (default 2); `divider` `"dashed"`, `"solid"` or `"double"`; `color` `"#rrggbb"`;
-  `dash` `[on, gap]`, default `[3, 9]`, dashed only. Width per lane is `LANE_WIDTH = 3.25` m
-  (`base/consts.rs:26`); a count change tapers over `LANE_TAPER_M = 30` m (`base/consts.rs:31`).
+  `dash` `[on, gap]`, default `[3, 9]`. The engine carries `dash` on every divider and draws it on a
+  dashed one only. Width per lane is `LANE_WIDTH = 3.25` m (`base/consts.rs:26`); a count change tapers
+  over `LANE_TAPER_M = 30` m (`base/consts.rs:31`).
 - `fields` names its tiles only. `atlas.json` holds the grid of the field tiles (decisions 46, 81).
+- An `along` entry names the sides that change. A side the entry does not name keeps its span. A side
+  named `null` has no field from `from` on. A named side's span runs to the next entry that names that
+  side, or to the route's end.
 
 **The engine's types today.**
 
@@ -67,7 +73,7 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 | a segment | `TrackSegment { length, kind: Straight \| Arc { curvature }, slope, slope_rate }` | `route/track.rs:20-41` |
 | `gps` points | polyline text → `(lat, lng)` → local metres → `xz_to_segments` | `route/polyline.rs:51-133, 163-241, 259` |
 | a lane entry | `LaneSpan { start, end, lane_count, divider_pattern, divider_color, dash_on, dash_gap }` | `route/schema.rs:38-58` |
-| an `along` entry | two `FieldSpan { start, end, side, sprite, cell_span, … }`, one per side | `layers/field/schema.rs:51-73` |
+| an `along` entry | one `FieldSpan { start, end, side, sprite, cell_span, … }` per named side | `layers/field/schema.rs:51-73` |
 
 - The GPS path smooths the vertical profile so that the slope is C¹ and the net rise is kept
   (slope-ramp, "construction A"; `polyline.rs:199-226`).
@@ -89,11 +95,12 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
    `readRoad`. It checks every rule the schema cannot say, with a code each: `ROUTE_FORM` (both forms, or
    neither), `ROUTE_HEIGHT` (heights on some points only), `ROUTE_SHORT` (fewer than 2 GPS points or no
    segment), `CHANGE_ORDER` (a `from` that does not increase, or a first `from` that is not 0),
-   `CHANGE_PAST_END` (a `from` past the route's length), `FIELD_TILE` (an unknown tile name),
-   `LANE_DASH` (`dash` on a divider that is not dashed).
+   `CHANGE_PAST_END` (a `from` past the route's length), `FIELD_TILE` (an unknown tile name).
    **A validator reads the schema first** (decision 80): `ajv`, draft 2020-12. The schema is the one
    home of the rules of shape. A schema fault gets the code `ROAD_SCHEMA`, with the path that the
    validator gives. The schema admits no unknown key. It admits the key `$schema`.
+   `readRoad` gives the route as an `Int32Array` (`[form, flags, …records]`: form 1 points, form 2
+   segments) and the route's length. `dash` on a solid or double divider is not a fault.
 3. **A new ROUTE section version, 2,** holds a form byte and numbers:
    - form 1, points: per point `lat`, `lng` as `i32` at 1e-7°, and `height` as a signed varint in cm
      (or no heights);
@@ -135,7 +142,7 @@ The grid of the field tiles lives in `atlas.json`, not in `road.json` (decision 
 
 ```
  road.json ──► readRoad (TypeScript) ──► numbers in typed arrays ──► encode_road_bytes (Rust, tooling build)
-               packages/moveby-build/      schema (ajv), then 7 codes   packages/wasm-engine/, feature `tooling`
+               packages/moveby-build/      schema (ajv), then 6 codes   packages/wasm-engine/, feature `tooling`
                                                                               │
                                                               ROUTE v2 · LANES · FIELD, as bytes
                                                                               ▼
@@ -196,17 +203,20 @@ input.
 1. Make the package `packages/moveby-build/` (`@repo/moveby-build`, private): `package.json`,
    `tsconfig.json` (the flags of `packages/engine-binding/tsconfig.json`), `road.schema.json`,
    `src/road.ts` (`readRoad`) and `tests/road.test.mts`. The example files are in `tests/fixtures/road/`.
+   A name states its verdict: `valid.<name>.road.json`, or `invalid.<CODE>.<name>.road.json`.
    The package depends on `ajv` (decision 80), so `bun.lock` changes. `readRoad` runs in two steps.
-   First the validator reads the schema and gives `ROAD_SCHEMA`. Then the 7 checks give their codes.
+   First the validator reads the schema and gives `ROAD_SCHEMA`. Then the 6 checks give their codes.
    The root script `check-types` adds `tsc --noEmit -p packages/moveby-build`.
 2. Tests: the approved example reads. One test per code. Two tests for `ROAD_SCHEMA`: a wrong type, and
    an unknown key. One schema test: each example file gets the verdict that its name says. One valid
-   example file has a `$schema` key.
+   example file has a `$schema` key. Each test reads its input from the example files, so a test and its
+   input have one home.
 3. **Test gate (objective):** at the repository root, `bun test packages/moveby-build/tests/road.test.mts`
-   is green, with these tests: `the approved example reads`, `ROUTE_FORM: both forms`,
+   is green, with these tests: `the approved example reads`, `the gps form reads: a height on every point`,
+   `the gps form reads: no height`, `ROUTE_FORM: both forms`,
    `ROUTE_FORM: neither form`, `ROUTE_HEIGHT: a height on some points only`, `ROUTE_SHORT: one gps point`,
    `ROUTE_SHORT: no segment`, `CHANGE_ORDER: a from that does not increase`,
-   `CHANGE_ORDER: a first from that is not 0`, `CHANGE_PAST_END`, `FIELD_TILE`, `LANE_DASH`,
+   `CHANGE_ORDER: a first from that is not 0`, `CHANGE_PAST_END`, `FIELD_TILE`,
    `ROAD_SCHEMA: a wrong type`, `ROAD_SCHEMA: an unknown key`,
    `each example file gets its verdict`. `tsc --noEmit -p packages/moveby-build` is green.
    `bun run test` at the root is green. The Rust counts are the counts of the base.
@@ -270,7 +280,7 @@ input.
    wasm boundary, in a new file `tests/road_tooling_wasm_test.rs` (`feature = "tooling"`, wasm32):
    `encode_road_bytes_gives_the_committed_bytes`. The lean gate, `tests/core_flavor_wasm_test.rs`: its
    `cfg` also requires `not(feature = "tooling")`. Bun, in `tests/road-encode.test.mts`:
-   `road_json_gives_the_committed_bytes` (it reads `tests/fixtures/road/example.road.json`).
+   `road_json_gives_the_committed_bytes` (it reads `tests/fixtures/road/valid.example.road.json`).
 4. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test --no-default-features --features tooling`
    is green, `cargo clippy --no-default-features --features tooling` shows no new warning,
    `bun run test:wasm` is green on three legs, and `bun run build:stable` is green.

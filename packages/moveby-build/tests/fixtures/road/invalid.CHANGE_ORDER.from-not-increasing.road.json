@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [
+      {
+        "length": 400
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "from": 0
+    },
+    {
+      "from": 300
+    },
+    {
+      "from": 300,
+      "count": 3
+    }
+  ]
+}

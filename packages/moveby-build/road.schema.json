@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "moveby road",
+  "description": "The road of a moveby page: its route, its lanes and its fields. This schema holds the rules of shape. The reader (packages/moveby-build/src/road.ts) adds the rules a schema cannot say, each with its own code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "route"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "const": 1 },
+    "route": { "$ref": "#/$defs/route" },
+    "lanes": { "$ref": "#/$defs/lanes" },
+    "fields": { "$ref": "#/$defs/fields" }
+  },
+  "$defs": {
+    "route": {
+      "description": "One form only: `segments` (length, turn, rise) or `gps` (lat, lng, height). The reader gives ROUTE_FORM when a file has both or neither.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "segments": { "type": "array", "items": { "$ref": "#/$defs/segment" } },
+        "gps": { "type": "array", "items": { "$ref": "#/$defs/point" } }
+      }
+    },
+    "segment": {
+      "description": "One road segment. `length` in metres. `turn` in degrees over the segment, positive clockwise (a right turn). `rise` in metres.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["length"],
+      "properties": {
+        "length": { "type": "number", "exclusiveMinimum": 0 },
+        "turn": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+        "rise": { "type": "number", "default": 0 }
+      }
+    },
+    "point": {
+      "description": "One GPS point. `height` in metres. The reader gives ROUTE_HEIGHT when some points have a height and some do not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lat", "lng"],
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+        "height": { "type": "number" }
+      }
+    },
+    "lanes": {
+      "description": "The lane change list. Each entry runs from its `from` to the next entry's `from`; the last entry runs to the route's end. A `from` is metres along the route.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/laneEntry" }
+    },
+    "laneEntry": {
+      "description": "One lane change. `count` is the number of lanes (default 2). An entry with the defaults alone (2 lanes, dashed, white, 3/9) closes the lanes here: the road is the default from `from` on, and the entry writes no lane span.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": {
+        "from": { "type": "number", "minimum": 0 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2 },
+        "divider": { "type": "string", "enum": ["dashed", "solid", "double"], "default": "dashed" },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "default": "#ffffff",
+          "description": "The divider's colour, #rrggbb."
+        },
+        "dash": {
+          "description": "The painted and the gap length of a dashed divider, in metres. The engine carries it for every divider; it draws it for a dashed one only.",
+          "default": [3, 9],
+          "$ref": "#/$defs/dash"
+        }
+      }
+    },
+    "dash": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "number", "exclusiveMinimum": 0 },
+        { "type": "number", "exclusiveMinimum": 0 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "fields": {
+      "description": "The ground beside the road. `tiles` names the tiles of the field atlas by their cell. `along` is the field change list. The grid of the atlas is not here: it lives in atlas.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tiles", "along"],
+      "properties": {
+        "tiles": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 }
+        },
+        "along": { "type": "array", "items": { "$ref": "#/$defs/alongEntry" } }
+      }
+    },
+    "alongEntry": {
+      "description": "One field change. An entry names the sides that change: a side it does not name keeps its span, a side it names with null has no field from `from` on. A named side's span runs from `from` to the next entry that names that side, or to the route's end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": {
+        "from": { "type": "number", "minimum": 0 },
+        "left": { "$ref": "#/$defs/tile" },
+        "right": { "$ref": "#/$defs/tile" }
+      },
+      "anyOf": [
+        { "required": ["left"], "properties": { "left": { "$ref": "#/$defs/tile" } } },
+        { "required": ["right"], "properties": { "right": { "$ref": "#/$defs/tile" } } }
+      ]
+    },
+    "tile": {
+      "description": "A tile of `fields.tiles`, or null: no field on that side.",
+      "type": "string",
+      "nullable": true
+    }
+  }
+}

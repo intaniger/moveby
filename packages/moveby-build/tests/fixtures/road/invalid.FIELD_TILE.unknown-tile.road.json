@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [
+      {
+        "length": 400
+      }
+    ]
+  },
+  "fields": {
+    "tiles": {
+      "grass": 0
+    },
+    "along": [
+      {
+        "from": 0,
+        "left": "grass",
+        "right": "grass"
+      },
+      {
+        "from": 250,
+        "left": "mud"
+      }
+    ]
+  }
+}

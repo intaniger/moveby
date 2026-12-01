@@ -4,7 +4,7 @@
   "scripts": {
     "build": "bun run --cwd packages/wasm-engine build",
     "test": "bun run --cwd packages/wasm-engine test && bun test",
-    "check-types": "bun run build && tsc --noEmit -p packages/engine-binding"
+    "check-types": "bun run build && tsc --noEmit -p packages/engine-binding && tsc --noEmit -p packages/moveby-build"
   },
   "devDependencies": {
     "typescript": "5.9.2"
