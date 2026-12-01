@@ -4,18 +4,34 @@
 
 > **Paths (decision 54).** `packages/` and `.claude/tasks/` are this repository's (moveby). `apps/`, `docs/`
 > and the other `.claude/` files are in `~/works/interactive-resume`, unless a line says otherwise. The
-> decision list is `~/works/interactive-resume/docs/engine-library/10-decisions.md`.
+> decision list is `~/works/interactive-resume/docs/engine-library/10-decisions.md`. The language is
+> moveby-lang, at `~/works/ride`. Its user guide is `~/works/ride/guide/`, read at `89a7840`.
+
+## Status — latest (2026-12-02)
+
+`proposed`. Tiger answered Q50–Q56 on 2026-12-02. The answers are decisions 82–89, folded below. Open
+Questions: *None*. Tiger also answered the two parts of Q50 that his first answer left open: this row
+builds the engine change, and the export is renamed `encode_track_bytes` (decision 82).
+
+The fold filled seven more gaps by Claude's reading: the `tsc` type file, the font numbers, the font
+path and schema, `SCENE_INTERNAL`, the file-only line, the watched files, and the three atlas codes.
+Tiger confirmed all seven on 2026-12-02 ("It's all OK"), with the two renames of Decision 9. They are
+part of Decisions 9–14 below. The plan is ready for T3. It is PARKED: the rows that hold `decode` are not
+`approved`, and ride's `bun` export line is not committed (board, row 11).
+
+---
 
 ## Summary
 
 Today the only producer of a shipped `.bin` is the studio's Export button
 (`apps/studio/components/ExportPanel.tsx:127`): a person in a browser stands in the loop twice, once to
 load each compile and once to export it (map §11.1). Tiger decided that the studio is a preview, never
-a step in authoring (decision 4). This RFC adds the command `moveby build scene.moveby road.json [atlas.json]`. It
-runs the scene compiler (`scene-grammar`, `scene-wasm-handoff`) and the road reader (`road-file`), and
-writes `track.bin`, `scene.wasm` and `track.d.ts`. With `--watch` it rebuilds on each save. The output is
-a pure function of the inputs: the same inputs give the same bytes. The cost: one more package with a
-command-line entry.
+a step in authoring (decision 4). This RFC adds the command `moveby build scene.moveby road.json [atlas.json]`.
+The command compiles the scene with moveby-lang. The binding's `checkScene` checks the module. The
+engine's `tooling` export writes the whole track. The command writes `track.bin`, `scene.wasm` and
+`track.d.ts`. With `--watch`, it builds again on each save. The same inputs give the same bytes.
+**The cost:** this row writes an engine sector (`decode`), so it waits for the rows that hold it. The
+command runs on bun only. Each machine needs SSH access to the private language repository.
 
 ---
 
@@ -33,24 +49,84 @@ command-line entry.
                                                     page and studio preview reload the files
 ```
 
-- **Three inputs, side by side** (decisions 6 and 46, H3): the scene does not name its road or its
+- **Three inputs, side by side** (decisions 6 and 46, H3). The scene does not name its road or its
   `atlas.json`.
-- **Every page has the scene and the road.** The route is required, because the camera follows it (decision 28). The scene
-  is required, because it holds the state and the camera's offsets (decisions 25–27). A page that draws
-  scenery only still has a road file with a route, and lists no `road()`.
+- **Every page has the scene and the road.** The route is required, because the camera follows it
+  (decision 28). The scene is required, because it holds the state and the camera's values. A page that
+  draws scenery only still has a road file with a route, and lists no `road()`.
 - **beat-lang's watch mode** uses `fs.watch` on each input (`packages/beat-lang/watch.mjs:29`). It has no
   outputs other than JSON on stdout.
 
-**What each input gives** (from the earlier rows):
+**The build path after this RFC.**
 
-| Input | Gives | RFC |
+```
+ scene.moveby ─► compileSource(text, uri, { resolve }) ─► bytecode ─► toWasm ─► scene.wasm
+ (+ the files it imports)  moveby-lang, git dependency, bun          │
+                                                                     ▼ moveby.host section
+                                                   readHostTable ─► checkScene ─► the scene's needs
+                                                   (engine-binding)  trackTypes ─► track.d.ts
+                                                                               │ assets? signs?
+ road.json  ─► readRoad ───────────┐                                           │
+ atlas.json ─► the sprite grid ────┤                                           │
+            ─► the field grid ─────┼──► encode_track_bytes (tooling flavor) ◄──┘
+            ─► font.fnt.json ──────┘    ROUTE v2 · LANES · FIELD · SCENERY (grid) · TEXT (font)
+               (BMFont, by path)                         │ one v5 frame, tags ascending
+                                                         ▼
+                                                     track.bin
+```
+
+**What each input gives:**
+
+| Input | Gives | Source |
 |---|---|---|
-| `scene.moveby` | the lowered ride; STATE; the assets and the placed SCENERY and TEXT entries; `track.d.ts`; `scene.wasm` | `scene-grammar`, `scene-wasm-handoff` |
-| `road.json` | ROUTE (version 2), LANES, FIELD | `road-file` |
-| `atlas.json`, only when used (decision 55) | the sprite atlas grid, the field tiles' grid and the font's glyph table, which SCENERY, FIELD and TEXT need | H2, decision 46 |
+| `scene.moveby`, with the files it imports | `scene.wasm`; `track.d.ts`; the list of assets and signs, which tells the build whether `atlas.json` is needed | moveby-lang (`compileSource`, `toWasm`); `scene-wasm-handoff` (`checkScene`, `trackTypes`) |
+| `road.json` | the route, the lanes, the fields; the names of the field tiles | `packages/moveby-build/src/road.ts` (`readRoad`) |
+| `atlas.json`, only when used (decision 55) | the sprite grid (SCENERY), the field tiles' grid (FIELD, decision 81), and the path of a BMFont file (TEXT) | decisions 46, 55, 83, 84 |
 
-**Foundations.** This RFC writes no engine sector. It produces the construction-time bytes that §6's
-per-frame seam starts from.
+**What the track holds, and what it does not hold.**
+
+- **No placed rows** (decision 66). The page's engine derives them from the module at load. The SCENERY
+  section holds the atlas grid only. The TEXT section holds the font only. A track with placed rows is
+  `SCENE_TRACK` at load.
+- **No asset cell and no asset size.** The page gives them at load, with `asset()` (decision 77). So the
+  build cannot check a cell against the grid. `loadTrack` does: `Engine.first_asset_outside_grid`
+  (`packages/engine-binding/src/scene-module.ts`, `loadTrack`).
+- **No value check** (decision 73). The build does not run the module. It does not check that the pivot
+  or the colour reads no dynamic input (decision 75, Q43 = (d)). A value is checked at the frame only.
+
+**What the engine writes today.** `encode_road` gives ROUTE, LANES and FIELD. It passes `scenery: None`
+and `text: None` (`packages/wasm-engine/src/config_wire.rs:200-224`). The SCENERY and TEXT writers exist
+(`write_scenery`, `write_text`), and `encode` calls them (`config_wire.rs:120-161`). Only the studio
+flavor's `encode_config_bytes` reaches them today, and its route is always the polyline form.
+
+**What the language gives the build** (guide `compiling.md`, `running.md`, `many-files.md`):
+
+- `compileSource` returns `ok: false` with `errors` for a mistake. Each error is `{ message, at? }`. It
+  has no code. `at` can be a name, a `file:line`, an empty string, or absent. The guide says: "It is not
+  reliably a location. … do not parse `at`" (`compiling.md`, "Errors and warnings").
+- The manifest gives each output's `at` as `file:line`, with no column (`compiling.md`, "The manifest").
+- `toWasm` returns `ok: false` with a `diagnostic` when a program is too deep (`'depth'`), is over a limit
+  of the WebAssembly engine, or breaks a rule of the verifier (`running.md`, "`toWasm`").
+- The compiler opens no file. The caller gives `resolve(path, importer)` (`many-files.md`). So a scene can
+  read more files than the one on the command line.
+- The package name does not resolve from a build of ride (known issue B1, `troubleshooting.md`).
+
+**How the compiler loads, measured on 2026-12-02** (bun 1.3.10, Node 22.23.5, ride `89a7840`; the
+`guide` scene gives a 1037-byte module):
+
+| Load | bun | Node 22 |
+|---|---|---|
+| `git+ssh://…moveby-lang.git#89a7840`, then `import 'moveby-lang'` | fails: `exports` points at `out/`, which git does not hold | fails, the same |
+| the same, with ride's `"bun": "./src/index.ts"` export (tried in a copy of ride) | works, the same bytes | fails: Node strips no types under `node_modules` |
+| ride's source, nesting depth 60 / 200 / 400 | works / works / `ok: false` | — |
+| ride's source, nesting depth 800 | **throws** a `TypeError` | — |
+
+The `github:` short form fails with 404, because the repository is private. A `git+ssh://` URL
+installs, and `bun.lock` holds the full commit hash.
+
+**Foundations.** This RFC writes the `decode` sector: it widens a `#[wasm_bindgen]` export.
+`ENGINE_FOUNDATIONS.md` §6 asks an RFC that adds a `#[wasm_bindgen]` export to declare its build flavor
+(Decision 9).
 
 ---
 
@@ -63,19 +139,107 @@ per-frame seam starts from.
    ```
 
    Outputs go to `--out` (default: the scene file's folder): `track.bin`, `scene.wasm`, `track.d.ts`.
-   `atlas.json` is needed only when the scene declares an asset or a sign, or the road names field tiles
-   (decision 55). Then, without it, the build exits `1` and names the first asset, sign or tile that needs it.
-2. **One pure core, one thin shell.** `build(sceneText, roadText, atlasText) → { files } |
-   { diagnostics }` does all the work with no file system. The command reads files, calls it, and writes
-   the results. The studio preview (`studio-preview`) can call the same core.
-3. **Diagnostics** carry a code, a file, a line and column (scene) or a JSON path (road), and a message.
-   The command prints them as `file:line:col  CODE  message` and exits `1`. A usage error exits `2`.
-4. **Atomic writes.** Each output is written to a temporary name in the same folder, then renamed. A dev
-   server never reads half a file. When any input has an error, no output is written: the last good files
-   stay.
-5. **`--watch`** uses `fs.watch` on each input (the beat-lang precedent), with a 50 ms debounce, and
-   prints one line per build: the time, the sizes, or the diagnostics.
-6. **Deterministic.** The same inputs give the same bytes. A golden test pins it.
+   The scene and the road are required (decision 28). Without one of them, the build exits `2`.
+2. **`atlas.json` only when used** (decision 55). The build needs it when one of these is true. Each
+   case has one source:
+   - the scene binds an asset: a using leaf of the group `moveby.asset` (`checkScene`, `plan.assets`);
+   - the scene has a sign: a `text(...)` object. The binding calls it a label (`checkScene`,
+     `plan.labels`);
+   - the road names a field tile (`readRoad`).
+
+   Without `atlas.json`, the build exits `1` and names the first asset, sign or tile that needs it.
+3. **One pure core, one thin shell.** `build(inputs) → { files } | { diagnostics }` does all the work. It
+   reads no file and writes no file. Its inputs are the three texts, the font text, and a resolver for
+   the scene's other files. The command reads the files, calls the core, and writes the results. The
+   studio preview (`studio-preview`) can call the same core.
+4. **The scene path.** `compileSource` with a resolver that reads from disk, then `toWasm`, then
+   `readHostTable` and `checkScene` on the module's `moveby.host` section, then `trackTypes`. The build
+   does no lowering. It does not import the language's runtime (`init`, `loadWasm`).
+5. **Diagnostics.** Each one has a code, a file, the location that its source gives, and a message. The
+   command prints them and exits `1`. A usage error exits `2`.
+6. **Atomic writes.** Each output is written to a temporary name in the same folder, then renamed. A dev
+   server never reads half a file. When any input has an error, the build writes no output, and the last
+   good files stay. POSIX `rename()` replaces the target in one step for a reader (Tier 2). **The cost:**
+   the three renames are three steps, not one. A page that loads between two renames can get a new file
+   beside an old one. One more reload fixes it.
+7. **`--watch`** uses `fs.watch` (the beat-lang precedent), with a 50 ms debounce. It prints one line per
+   build: the time and the sizes, or the diagnostics.
+8. **Deterministic.** The same inputs give the same bytes, from the same compiler commit. A test builds
+   twice and compares. The language guide does not state that `toWasm` is byte-stable. The test measures
+   it.
+9. **The export writes the whole track, and its name says so** (decision 82; Tiger: Q50 = (a), owner
+   A, rename). `encode_road_bytes` becomes `encode_track_bytes`. It also takes the sprite grid and the
+   font. It gives ROUTE, LANES, FIELD, SCENERY and TEXT in one v5 frame. An empty sprite grid gives no
+   SCENERY section. An empty font gives no TEXT section. So a road with neither gives the same bytes as
+   today. The native `encode_road` becomes `encode_track`, and `encodeRoad` becomes `encodeTrack`. The
+   export stays in the `tooling` flavor only (`ENGINE_FOUNDATIONS.md` §6 hook). It stays the one export of
+   that flavor. Decision 79 holds, with the new name. `dist/` and `dist-core/` do not have it.
+   **This row builds the change** (Phase 1). **The cost:** this row writes `decode`, and all of it parks
+   behind each row that holds `decode` and is not `approved`. One review holds Rust codec work and
+   TypeScript command work. The rename touches 10 files and the text of `road-file.md`.
+10. **`atlas.json` has a schema, and the font is a BMFont file** (decisions 83 and 84, Q51a = (a),
+    Q51b = (b)). `packages/moveby-build/atlas.schema.json` describes `atlas.json`. `ajv` reads it at build,
+    as it reads `road.schema.json` (decision 80). The keys are `sprites` (a grid), `fields` (a grid) and
+    `font` (a path). Each one is optional. A grid has the keys of `FieldGrid` (`src/encode.ts`). The font
+    file is the BMFont JSON that a font tool writes (`apps/studio/public/minecraft_fnt.json`). The build
+    converts it. **The cost:** a fourth file, and a converter beside the studio's
+    (`apps/studio/lib/font.ts`, `bmfontToGlyphTable`).
+    *Claude's reading, confirmed by Tiger 2026-12-02:*
+    - *TypeScript passes the BMFont numbers to Rust as typed arrays: `scaleW`, `scaleH`, `lineHeight`,
+      `base`, then per glyph `id`, `x`, `y`, `width`, `height`, `xoffset`, `yoffset`, `xadvance`. Rust
+      computes `u0 = x / scaleW` and the other three. This follows `road-file` Decision 8 ("JavaScript
+      validates. Rust encodes."). The derive then has one home in the build, beside the wire's own check
+      (`layers/text/wire.rs`, `is_pot_scale`, `GlyphMetric`).*
+    - *The font path is relative to the folder of `atlas.json`. The command keeps three arguments.*
+    - *A schema checks the BMFont fields that the build reads. It requires `pages` = 1. The build ignores
+      `kernings`, because the engine has no kerning.*
+11. **One code per class of language fault** (decision 85, Q52 = (b)): `SCENE_COMPILE` (a compile error),
+    `SCENE_DEPTH` (`toWasm` kind `'depth'`), `SCENE_LIMIT` (the three limit kinds, its kind in the
+    message), `SCENE_VERIFY` (kind `'verify'`, its `diagnostic.code` in the message). **The cost:** a new
+    class in the language needs a new code here.
+    *Claude's reading, confirmed by Tiger 2026-12-02: a throw from `compileSource` or `toWasm` is a fifth class,
+    `SCENE_INTERNAL`. The build catches it, prints it, and exits `1`. The throw at depth 800 goes to
+    ride's board (Tiger).*
+12. **The line shape is the most that the source gives** (decisions 86 and 88, Q53 = (a), Q55 = (a)):
+
+    | Source | Line |
+    |---|---|
+    | a road fault | `<road file>#/json/path  CODE  message` (`RoadError.path`) |
+    | a fault in `atlas.json` or in the font file | `<file>#/json/path  ATLAS_SCHEMA` or `FONT_SCHEMA`  `message` (the path that `ajv` gives) |
+    | no `atlas.json`, or no key, for a need | `<file of the need>[:line]  ATLAS_MISSING  message`, which names the asset, the sign or the tile |
+    | a `checkScene` fault on an object | `file:line  CODE  message` (the manifest's `at` of that object) |
+    | a `checkScene` fault on no object (`SCENE_POSITION`), a compile error, a `toWasm` refusal | `file  CODE  message`. The language's `at` stays inside the message |
+
+    The build reads the object from the `checkScene` message. The message puts it before the first `:`
+    (`SCENE_KIND`, `SCENE_ASSET`, `SCENE_PROPERTY`), or gives a leaf path (`SCENE_NAME`). The build maps a
+    leaf to its object with `firstLeaf` and `leafCount`, never by a split at a dot. **The cost:** a
+    second home for the message format, and an editor's problem matcher must take an optional line. A
+    Phase 3 test pins the read for each code, so a change of wording turns a test red.
+    *Claude's reading, confirmed by Tiger 2026-12-02: when the read finds no object, the line prints the file only.*
+    *Claude's reading, confirmed by Tiger 2026-12-02: the codes `ATLAS_SCHEMA`, `ATLAS_MISSING` and `FONT_SCHEMA`.*
+13. **The compiler is a git dependency** (decision 87, Q54 = (d)). `packages/moveby-build/package.json`
+    names `"moveby-lang": "git+ssh://git@github.com/intaniger/moveby-lang.git#<commit>"`. ride's
+    `exports` gets `"bun": "./src/index.ts"`, so `import 'moveby-lang'` loads the source with no build.
+    `bun.lock` pins the commit. **The cost:**
+    - The command runs on bun only. Node 22 needs a loader (`tsx` and `--conditions=bun`).
+    - Each machine that installs moveby needs SSH access to the private repository, CI too.
+    - Each change of the language needs a push in ride and a new commit hash here.
+    - An edit of ride and moveby together needs a link step (`bun link`).
+    - The `bun` line is a change in ride, on ride's board. On 2026-12-02 it is in Tiger's working tree,
+      not committed. This row depends on that commit.
+
+    *Claude's reading, confirmed by Tiger 2026-12-02: `tsc` reads a local `declare module 'moveby-lang'` file in
+    `packages/moveby-build/`. A `tsc` that reads ride's source gave 468 errors under this package's
+    flags. The cost: a second home for the compiler's types, which can drift with no warning. The other
+    way: ride points `types` at a file that git holds.*
+14. **The watch watches folders, with a filter** (decision 89, Q56 = (c)). It watches the folder of each
+    file of interest, and keeps the events of those files only. The filter drops the three outputs and
+    the temporary files of Decision 6. **The cost:** the outputs in a watched folder give events, and
+    the filter must drop them. A watch on a folder has no inode problem: an editor that saves by a
+    temporary file and a rename keeps the folder (Node.js `fs` documentation, `fs.watch`, "Caveats",
+    "Inodes"; Tier 2).
+    *Claude's reading, confirmed by Tiger 2026-12-02: the files of interest are the files that the last build read: the
+    named inputs, the font file, and each file that the resolver read. The set changes after each build.*
 
 ---
 
@@ -85,44 +249,135 @@ per-frame seam starts from.
 
 | Option | Cost | Verdict |
 |---|---|---|
-| **One CLI with a pure core (chosen)** | a package entry and a `bin` field | the studio and tests reuse the core |
-| A Vite / bundler plugin only | each bundler needs its own plugin | coupling d: the first wall a user meets; a plugin can wrap the core later |
+| **One CLI with a pure core (chosen)** | a command entry and a `bin` field in `packages/moveby-build/` | the studio and the tests reuse the core |
+| A Vite / bundler plugin only | each bundler needs its own plugin | coupling d: the first wall a user meets. A plugin can wrap the core later |
 | Keep the studio Export as the producer | a person in the loop | rejected by decision 4 |
-| A file-watch library (`chokidar`) | a dependency | `fs.watch` is enough for three files (beat-lang precedent) |
+| A file-watch library (`chokidar`) | a dependency | `fs.watch` is enough for a few folders (beat-lang precedent) |
+
+### The decided forks (2026-12-02)
+
+| Q | Chosen | The other options, and why they lost |
+|---|---|---|
+| Q50 the whole track | (a) widen `encode_road_bytes`; this row builds it; renamed `encode_track_bytes` | (b) a second `tooling` export amends decision 79 ("one export"). (c) the studio flavor plus a TypeScript splice is a second home for the track frame. (d) a TypeScript encoder is a second codec. Tiger chose (a). A new row for the engine change lost: the command waits for the codec in both, and longer with a second row. Keeping the old name lost: it says less than the export does |
+| Q51a the check of `atlas.json` | (a) a schema | (b) hand checks: no editor help, and the rules of shape live in code |
+| Q51b the font | (b) a BMFont file, converted by the build | (a) the engine's glyph table: the author converts before each font change |
+| Q52 the language's codes | (b) one code per class | (a) two codes: a script must read the message for the kind |
+| Q53 the line shape | (a) the most the source gives | (b) always `file:line:col`: a false location on most faults |
+| Q54 the compiler | (d) a git dependency, with ride's `bun` export | (a) ride's source by a path on Tiger's machine. (b) ride's `out/` by path: a stale build gives an old compiler with no warning. (c) wait for ride's D21 |
+| Q55 the location of a `checkScene` fault | (a) read the message | (b) a field on `MovebyError` writes `caller`, held by rows 9 and 10. (c) no line: the author finds the object by hand |
+| Q56 the watch | (c) folders, with a filter | (a) one watch per file loses the file after a save by rename. (b) the three named files miss the imported files |
+
+### Where the parts live
+
+| Part | Home | Made by |
+|---|---|---|
+| the package, `road.schema.json`, `readRoad` | `packages/moveby-build/` | `road-file`, on `main` (decision 78) |
+| `encode_track_bytes` (was `encode_road_bytes`), widened | `packages/wasm-engine/src/config_wire.rs`, flavor `tooling` → `dist-tooling/` | this RFC, Phase 1 (decision 82) |
+| `encodeTrack` (was `encodeRoad`), widened | `packages/moveby-build/src/encode.ts` | this RFC, Phase 1. `road-file` wrote it |
+| `readHostTable`, `checkScene`, `trackTypes` | `packages/engine-binding/src/scene-module.ts` | `scene-wasm-handoff` |
+| `atlas.schema.json`, the BMFont reader | `packages/moveby-build/` | this RFC, Phase 2 |
+| `build()`, the command, the watch | `packages/moveby-build/src/` | this RFC, Phases 2–4 |
+| the `declare module 'moveby-lang'` file | `packages/moveby-build/src/` | this RFC, Phase 2 |
 
 ---
 
 ## Implementation Plan
 
-### Phase 1 — one build
+**Before Phase 1.** Record the base (`CLAUDE.md` §10) on `main`: the test counts, the `.d.ts` and `.wasm`
+digests of all three flavors, and the bytes of the committed road fixtures. Record ride's commit.
 
-1. Write the core `build(...)` and the command `moveby build` without `--watch`.
-2. Golden tests: the Quick Start scene with a one-segment road; the Quick Start scene with the `road-file`
-   example; both with the Quick Start's `atlas.json`. Each gives the same three outputs twice in a row,
-   byte for byte.
-3. **Test gate (objective):** the golden tests green; the built files load with `loadTrack` and draw
-   (the `scene-wasm-handoff` Phase 4 page).
-4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
+The bun tests below need `bun run --cwd packages/wasm-engine build:stable` once. Phase 1 writes
+`decode`, so it takes the full self-review of `CLAUDE.md` §10.
+
+### Phase 1 — the engine writes the whole track
+
+1. Rename `encode_road_bytes` to `encode_track_bytes`, `encode_road` to `encode_track` and `encodeRoad`
+   to `encodeTrack`, in each of the 10 files that hold them: `config_wire.rs`, `lib.rs`, the comments of
+   `rows.rs`, `layers/field/schema.rs` and `route/schema.rs`, `tests/config_wire_test.rs`,
+   `tests/road_tooling_wasm_test.rs`, `packages/moveby-build/src/encode.ts` and its two tests. Correct
+   the name in `road-file.md` (decision 79 already notes it). Then widen the three with the sprite grid and the font
+   (Decision 9, Decision 10's arrays).
+2. **Test gate (objective):**
+   - In `packages/wasm-engine/`: `cargo test`, `cargo test --no-default-features` and
+     `cargo test --no-default-features --features tooling` pass. They include the new tests of
+     `tests/config_wire_test.rs`: `road_with_a_grid_and_a_font_gives_scenery_and_text_version_1` and
+     `a_font_that_does_not_fit_the_wire_is_refused`, and the existing `road_sections_round_trip`.
+   - `bun run --cwd packages/wasm-engine test:wasm` passes. Its test
+     `encode_road_bytes_gives_the_committed_bytes` is renamed `encode_track_bytes_gives_the_committed_bytes`.
+     Its expected bytes do not change.
+   - `grep -rn "encode_road\|encodeRoad" packages/wasm-engine/src packages/wasm-engine/tests
+     packages/moveby-build/src packages/moveby-build/tests` finds nothing.
+   - At the repository root, `bun test packages/moveby-build/tests/road-encode.test.mts
+     packages/moveby-build/tests/extracted-roads.test.mts` passes, with no fixture changed and no bless.
+   - `cargo clippy` gives no new warning. The Rust goldens stay unblessed.
+   - `dist-tooling/wasm_engine.d.ts` differs from the base in one function only: `encode_road_bytes`
+     is gone, and `encode_track_bytes` has its arguments and the new ones.
+     `dist/` and `dist-core/` `.d.ts` are equal to the base.
+3. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:1`.
 
-### Phase 2 — diagnostics and safe writes
+### Phase 2 — one build
 
-1. The diagnostic format and the exit codes. The atomic write, and "no output on error".
-2. Tests: a scene error and a road error each print the expected line and exit `1`; a bad argument exits
-   `2`; after an error the previous outputs are unchanged on disk; a road-only page builds from two
-   inputs; a scene with an asset and no `atlas.json` exits `1` and names the asset.
-3. **Test gate (objective):** the tests green.
+1. Add the git dependency and its `declare module` file (Decision 13). Write `atlas.schema.json`, the
+   BMFont reader, the core `build(...)`, and the command `moveby build` without `--watch`.
+2. Fixtures in `packages/moveby-build/tests/fixtures/build/`: the `guide` scene of
+   `packages/engine-binding/scripts/rebuild-scene-fixtures.ts` (one asset, one sign); a road of one
+   segment; `packages/moveby-build/tests/fixtures/road/valid.example.road.json`; one `atlas.json` with a
+   sprite grid and the path of a copy of `apps/studio/public/minecraft_fnt.json`.
+3. **Test gate (objective):** at the repository root,
+   `bun test packages/moveby-build/tests/build.test.mts` passes these tests:
+   - `the same inputs give the same three files twice` (both roads);
+   - `the built files load with loadTrack and draw 50 frames` (the real engine, through `Track.draw`, in
+     the `scene-fixtures.mts` pattern);
+   - `the track holds no placed rows` (decision 66);
+   - `the built TEXT section equals the TEXT section of SCENE_TRACK`. `SCENE_TRACK`
+     (`packages/engine-binding/tests/scene-fixtures.mts`) is the studio encoder's track of
+     `minecraft_glyph_table.json`. The studio's conversion of `minecraft_fnt.json` equals that file: 95
+     glyphs, the same header (checked 2026-12-02).
+
+   `tsc --noEmit -p packages/moveby-build` is green.
 4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:2`.
 
-### Phase 3 — `--watch`
+### Phase 3 — diagnostics and safe writes
 
-1. Add `--watch` with the debounce.
-2. A test that starts the watcher, edits the scene twice within 50 ms, and sees exactly one rebuild; and
-   one that edits the road and sees a rebuild.
-3. **Test gate (objective):** the tests green on macOS (Tiger's machine).
-4. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
+1. The codes of Decision 11, the lines of Decision 12, the exit codes. The atomic write, and "no output
+   on error".
+2. **Test gate (objective):** at the repository root,
+   `bun test packages/moveby-build/tests/diagnostics.test.mts` passes these tests:
+   - `a compile error prints its file and SCENE_COMPILE and exits 1`;
+   - `each toWasm kind prints its code and exits 1` (`SCENE_DEPTH`, `SCENE_LIMIT`, `SCENE_VERIFY`);
+   - `a throw from the compiler prints SCENE_INTERNAL and exits 1`;
+   - `each checkScene code names its object's file and line` (one case per code; `SCENE_POSITION`
+     prints the file only);
+   - `a road error prints its JSON path and exits 1`;
+   - `a bad atlas.json prints ATLAS_SCHEMA with its JSON path and exits 1`;
+   - `a bad font file prints FONT_SCHEMA with its JSON path and exits 1`;
+   - `a sign with an atlas.json that has no font prints ATLAS_MISSING and exits 1`;
+   - `a bad argument exits 2`;
+   - `after an error the previous outputs are unchanged`;
+   - `a scene with no asset and no sign builds from two inputs`;
+   - `an asset with no atlas.json prints ATLAS_MISSING, names the asset and exits 1`.
+
+   `tsc --noEmit -p packages/moveby-build` is green.
+3. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:3`.
+
+### Phase 4 — `--watch`
+
+1. Add `--watch`: the folder watch, the filter, the debounce.
+2. **Test gate (objective):** on macOS (Tiger's machine), at the repository root,
+   `bun test packages/moveby-build/tests/watch.test.mts` passes these tests:
+   - `two scene edits within 50 ms give one rebuild`;
+   - `a road edit gives one rebuild`;
+   - `an edit of an imported file gives one rebuild`;
+   - `an edit of the font file gives one rebuild`;
+   - `two saves by temporary file and rename give two rebuilds`;
+   - `the build's own writes give no rebuild`.
+
+   `tsc --noEmit -p packages/moveby-build` is green.
+3. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
+   it correctly to reach `verified:4`.
 
 ---
 
@@ -133,28 +388,40 @@ per-frame seam starts from.
 - [ ] `moveby build scene.moveby road.json [atlas.json]` writes the three outputs. With the scene or the
       road left out, it exits `2` (decision 28). With an asset, a sign or a field tile and no `atlas.json`,
       it exits `1` and names the first one (decision 55).
+- [ ] `track.bin` holds no placed rows (decision 66). `loadTrack` accepts it with the built `scene.wasm`.
+- [ ] A road with no sprite grid and no font encodes to the same bytes as before Phase 1.
 - [ ] No output is written when an input has an error.
-- [ ] `--watch` rebuilds once per save burst.
+- [ ] Each diagnostic line has a code: one of Decision 11, one of `checkScene` (`SCENE_MODULE_ERRORS`),
+      one of `readRoad` (`RoadErrorCode`), or `ATLAS_SCHEMA`, `ATLAS_MISSING`, `FONT_SCHEMA`.
+- [ ] `--watch` rebuilds once per save burst, also for an imported file and the font file.
 
 ### Non-functional
 
-- [ ] Same inputs, same bytes.
-- [ ] A build of the Quick Start scene takes less than 1 s on Tiger's machine (excluding the first
-      start-up of Langium).
+- [ ] Same inputs, same compiler commit, same bytes.
+- [ ] A build of the `guide` scene takes less than 1 s on Tiger's machine, after the first start-up of
+      the compiler.
+- [ ] `encode_track_bytes` is absent from `dist/wasm_engine.d.ts` and `dist-core/wasm_engine.d.ts`.
 
 ---
 
 ## Non-goals
 
 - **The studio preview.** `studio-preview` uses the core.
-- **Publishing the command on npm.** `lib-package`.
+- **Publishing the command on npm, and bundling the compiler.** `lib-package` (decision 56).
+- **Running the command on Node.** It needs a loader (Decision 13).
 - **A bundler plugin.** It can wrap the core later.
+- **A value check at build time** (decision 73). This includes the check that the pivot and the colour
+  read no dynamic input (decision 75).
+- **A check of an asset's cell against the grid.** The page gives the cell at load (decision 77).
+  `loadTrack` checks it.
+- **Kerning.** The engine has none. The build ignores the BMFont `kernings`.
+- **Any change in `~/works/ride`.** The `bun` export line and the throw at depth 800 go to ride's board.
 
 ---
 
 ## Open Questions
 
-*None.* The third input file is `atlas.json`, needed only when used (decision 55).
+*None.* Q50–Q56 are decisions 82–89 (2026-12-02). Tiger confirmed the seven readings the same day.
 
 ---
 
@@ -162,8 +429,13 @@ per-frame seam starts from.
 
 - **The studio is not in the authoring path** (decision 4).
 - **Fail loud** (Core Principle 3), and keep the last good output.
-- **Real gates** (`feedback_scoped_commit_in_shared_tree.md`): `tsc --noEmit` and eslint, not only the
-  test runner.
+- **Do not parse the language's `at`** (`~/works/ride/guide/compiling.md`, "Errors and warnings").
+- **A road with no grid and no font keeps its bytes.** No fixture changes and no golden is blessed in
+  Phase 1 (`CLAUDE.md` §10).
+- **The export stays in the `tooling` flavor** (decision 79, `ENGINE_FOUNDATIONS.md` §6 hook).
+- **Name only gates that run.** The gates are `cargo test`, `cargo clippy`, `test:wasm`, `bun test` and
+  `tsc --noEmit`. This repository has no eslint (root `package.json`).
+- **Write nothing in `~/works/ride`** (`feedback_extraction_has_own_board.md`).
 
 ---
 
@@ -174,7 +446,7 @@ per-frame seam starts from.
 ```ts
 const tmp = `${path}.${process.pid}.tmp`;
 await fs.writeFile(tmp, bytes);
-await fs.rename(tmp, path);          // same folder ⇒ same file system ⇒ rename is atomic on POSIX
+await fs.rename(tmp, path);          // same folder ⇒ same file system ⇒ POSIX rename() replaces in one step
 ```
 
 ---
@@ -183,9 +455,20 @@ await fs.rename(tmp, path);          // same folder ⇒ same file system ⇒ ren
 
 | Topic | File / URL |
 |-------|-----------|
-| Decisions 4, 6, 18, 21 | `docs/engine-library/10-decisions.md` |
+| Decisions 4, 6, 28, 46, 55, 56, 66, 73, 75, 77–89 | `docs/engine-library/10-decisions.md` |
 | The headless loop | map §11.1, §11.2; `docs/engine-library/08-the-studio.md` |
 | Today's producer | `apps/studio/components/ExportPanel.tsx:127` |
 | Watch precedent | `packages/beat-lang/watch.mjs:29` |
 | H2 data today | `apps/studio/lib/objects.ts:166`; `apps/studio/lib/font.ts:40,62` |
-| The parts | `scene-grammar.md`, `scene-wasm-handoff.md`, `road-file.md` |
+| The language: compile, run, many files, known issues | `~/works/ride/guide/compiling.md`, `running.md`, `many-files.md`, `troubleshooting.md`, at `89a7840` |
+| The scene check and the types | `packages/engine-binding/src/scene-module.ts` (`checkScene`, `sceneError`, `loadTrack`, `trackTypes`); `scene-wasm-handoff.md` |
+| The font conversion today | `apps/studio/lib/font.ts` (`bmfontToGlyphTable`); `apps/studio/public/minecraft_fnt.json` |
+| The road reader and the encoder | `road-file.md`; `packages/moveby-build/src/road.ts` (`readRoad`, `RoadError`), `src/encode.ts` (`encodeRoad`, `FieldGrid`; renamed `encodeTrack` in Phase 1) |
+| The track frame and the road encoder | `packages/wasm-engine/src/config_wire.rs:5-20`, `:120-161` (`encode`), `:200-248` (`encode_road`, `encode_road_bytes`; renamed in Phase 1) |
+| The font's wire check | `packages/wasm-engine/src/layers/text/wire.rs` (`is_pot_scale`, `GlyphMetric`) |
+| A new export declares its flavor | `.claude/ENGINE_FOUNDATIONS.md` §6, RFC hook |
+| The error type | `packages/engine-binding/src/errors.ts` (`MovebyError`: `code`, `message`) |
+| The compiler load, measured | the session log of 2026-12-02 (`session_log_20261202_moveby_build_answers_folded.md`) |
+| A rename replaces the target in one step | POSIX.1-2017, `rename()` (Tier 2) |
+| `fs.watch` follows the inode | Node.js documentation, `fs.watch`, "Caveats", "Inodes" (Tier 2) |
+| The grid as the engine holds it | `packages/wasm-engine/src/base/atlas.rs:14-19` |

@@ -9,7 +9,7 @@
 ## Status — latest (2026-12-02)
 
 All 5 phases are built and pass their test gates. The plan is `implemented`. It is on `main`, rebased
-onto `a8dcf77` and merged by Tiger's order. It is not reviewed (T8) and not pushed. Tiger's executive
+onto `a8dcf77` and merged by Tiger's order. It is pushed to `origin/main`. It is not reviewed (T8). Tiger's executive
 order deferred every comprehension question: D36 to D40 below.
 
 The two committed roads, as `road.json` files, draw the committed goldens bit for bit, with no bless.
