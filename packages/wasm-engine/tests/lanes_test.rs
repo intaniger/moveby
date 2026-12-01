@@ -12,7 +12,7 @@ use wasm_engine::track::{
     lane_breakpoints, split_segments_at, validate_lanes,
 };
 use wasm_engine::vec::Vec3;
-use wasm_engine::{DividerPattern, Engine, EngineTestExt, LaneError, LaneSpan};
+use wasm_engine::{DividerPattern, Engine, EngineTestExt, LaneError, LaneSpan, RouteInput, RouteSegment};
 
 const TRACK_LEN: f32 = 1000.0;
 
@@ -669,5 +669,57 @@ fn divider_fragment_dashed_solid_double_and_custom_dash() {
         divider_coverage(half - DOUBLE_GAP, half, 2.0, 3.0, 9.0, 6.0),
         0.0,
         "Double's inner edge-flank (edge − DOUBLE_GAP) is killed — no spurious near-edge stripe"
+    );
+}
+
+/// A span that ends at the route's end covers the last sample (road-file). A level straight has two
+/// samples, so an uncovered last sample narrows the road over the WHOLE segment: 6.5 → 3.25 m of half
+/// width for 4 lanes on 200 m. An end within 1 cm of the length, on either side, means the same: the
+/// wire holds centimetres, and the length is an `f32` sum.
+#[test]
+fn a_lane_span_that_ends_at_the_routes_end_covers_the_last_sample() {
+    let route = RouteInput::Segments(vec![RouteSegment {
+        length: 200.0,
+        turn: 0.0,
+        rise: 0.0,
+    }]);
+    let four_lanes = 4.0 * LANE_WIDTH / 2.0;
+    for end in [200.0, 199.995, 200.005] {
+        let span = LaneSpan {
+            start: 0.0,
+            end,
+            lane_count: 4,
+            divider_pattern: DividerPattern::Solid,
+            divider_color: [1.0, 1.0, 0.0],
+            dash_on: 3.0,
+            dash_gap: 9.0,
+        };
+        // `JsError` is not `Debug` natively, so no `expect` on the `Result`.
+        let Ok(engine) = Engine::from_parts(&route, Vec::new(), None, vec![span], None, None) else {
+            panic!("end {end}: the span is within the route");
+        };
+        for s in [0.0, 100.0, 199.0, 200.0] {
+            let sample = engine.sample(s);
+            assert_eq!(sample.half_width, four_lanes, "end {end}, s {s}");
+            assert_eq!(sample.divider_pattern, DividerPattern::Solid, "end {end}, s {s}");
+        }
+    }
+    // Two grains short of the end is a real end: the road is the default after it. Past one grain over
+    // the end is still a fault (L2).
+    let total = 200.0;
+    let span = |end| LaneSpan {
+        start: 0.0,
+        end,
+        lane_count: 4,
+        divider_pattern: DividerPattern::Dashed,
+        divider_color: [1.0; 3],
+        dash_on: 3.0,
+        dash_gap: 9.0,
+    };
+    let short = validate_lanes(vec![span(199.98)], total).expect("valid");
+    assert_eq!(short[0].end, 199.98);
+    assert_eq!(
+        validate_lanes(vec![span(200.02)], total),
+        Err(LaneError::Bounds)
     );
 }

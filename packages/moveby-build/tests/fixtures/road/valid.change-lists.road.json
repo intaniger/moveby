@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [{ "length": 300 }]
+  },
+  "lanes": [
+    { "from": 0, "count": 3 },
+    { "from": 100, "count": 4, "divider": "double", "color": "#FF8000", "dash": [1, 3] },
+    { "from": 200 }
+  ],
+  "fields": {
+    "tiles": { "grass": 0, "sand": 9 },
+    "along": [
+      { "from": 0, "left": "grass", "right": "sand" },
+      { "from": 100, "left": "sand", "right": "grass" },
+      { "from": 200, "left": null }
+    ]
+  }
+}

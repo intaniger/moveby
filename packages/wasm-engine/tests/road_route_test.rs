@@ -1,11 +1,13 @@
 //! The road file's route in the engine (road-file, decision 4): a `segments` route gives the
 //! `TrackSegment`s directly. A segment with `turn` 0 is a straight; another is an arc with
 //! `κ = turn·π/180 / length`, positive clockwise (ST1). The rises go through the same vertical smoothing
-//! as a GPS hill, so a hill has no crease and the road keeps its net rise. The points form is
-//! `points_route_gives_the_segments_of_the_same_polyline` (Phase 3).
+//! as a GPS hill, so a hill has no crease and the road keeps its net rise. The points form must give the
+//! track that the same road gives as a polyline, bit for bit.
 
 use std::f32::consts as math;
-use wasm_engine::{Engine, RouteInput, RouteSegment};
+use wasm_engine::polyline::{decode, decode_elevation};
+use wasm_engine::track::{SegmentKind, TrackSegment};
+use wasm_engine::{Engine, EngineConfig, RouteInput, RouteSegment, decode_config, encode_config};
 
 fn segment(length: f32, turn: f32, rise: f32) -> RouteSegment {
     RouteSegment { length, turn, rise }
@@ -93,4 +95,46 @@ fn segments_negative_turn_turns_left() {
     let end = engine.sample(engine.track_length());
     assert!(end.center.x < -99.0, "x {}", end.center.x);
     assert!((end.heading + math::FRAC_PI_2).abs() < 1e-4, "heading {}", end.heading);
+}
+
+/// Every bit of a segment, so two importers are compared exactly.
+fn bits(segment: &TrackSegment) -> [u32; 4] {
+    let curvature = match segment.kind {
+        SegmentKind::Straight => 0.0,
+        SegmentKind::Arc { curvature } => curvature,
+    };
+    [segment.length, curvature, segment.slope, segment.slope_rate].map(f32::to_bits)
+}
+
+/// The points form (road-file, decision 3): a committed road, held as numbers in the track file, gives
+/// the segments of its polyline bit for bit. The numbers are integers on the wire (1e-7°, cm), so the
+/// reader must convert them with the polyline decoder's own arithmetic.
+#[test]
+fn points_route_gives_the_segments_of_the_same_polyline() {
+    let polyline = include_str!("fixtures/polyline.txt").trim();
+    let elevation = include_str!("fixtures/elevation.txt").trim();
+    let config = EngineConfig {
+        route: RouteInput::Points {
+            points: decode(polyline),
+            heights: Some(decode_elevation(elevation)),
+        },
+        fields: Vec::new(),
+        fields_atlas: None,
+        lane_spans: Vec::new(),
+        scenery: None,
+        text: None,
+    };
+    let bytes = encode_config(&config).expect("a points route encodes");
+    let route = decode_config(&bytes).expect("it decodes").route;
+    assert_eq!(route, config.route, "the numbers come back equal");
+
+    let expected = RouteInput::from_polyline(polyline, Some(elevation))
+        .to_segments()
+        .expect("the committed road");
+    let actual = route.to_segments().expect("one height per point");
+    assert!(expected.len() > 100, "a real road, {} segments", expected.len());
+    assert_eq!(actual.len(), expected.len());
+    for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
+        assert_eq!(bits(actual), bits(expected), "segment {index}");
+    }
 }

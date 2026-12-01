@@ -39,7 +39,8 @@ impl TryFrom<u8> for DividerPattern {
 pub struct LaneSpan {
     /// arc-length where the span begins (m).
     pub start: f32,
-    /// arc-length where it ends (m), half-open `[start, end)`.
+    /// arc-length where it ends (m), half-open `[start, end)`. An end within 1 cm of the route's length
+    /// means "to the route's end": `validate_lanes` makes it ∞.
     pub end: f32,
     /// lanes in this span; `1..=8` (L1). Road width = `lane_count × LANE_WIDTH`.
     pub lane_count: u32,

@@ -102,6 +102,13 @@ interface Entry {
   from: number;
 }
 
+interface LaneEntry extends Entry {
+  count?: number;
+  divider?: Divider;
+  color?: string;
+  dash?: [on: number, gap: number];
+}
+
 interface AlongEntry extends Entry {
   left?: string | null;
   right?: string | null;
@@ -109,7 +116,7 @@ interface AlongEntry extends Entry {
 
 interface RoadDocument {
   route: { segments?: Segment[]; gps?: Point[] };
-  lanes?: Entry[];
+  lanes?: LaneEntry[];
   fields?: { tiles: Record<string, number>; along: AlongEntry[] };
 }
 
@@ -121,6 +128,25 @@ const FORM_POINTS = 1;
 const FORM_SEGMENTS = 2;
 /// Bit 0 of the flags of the points form: a height follows each point.
 const FLAG_HEIGHTS = 1;
+
+/// The divider shapes, as the numbers of the engine's `DividerPattern`.
+const DIVIDERS = { dashed: 0, solid: 1, double: 2 } as const;
+type Divider = keyof typeof DIVIDERS;
+
+/// The sides of a field span, as the numbers of the engine's `Side`.
+const SIDES = { left: 0, right: 1, both: 2 } as const;
+
+/// A lane entry's values when it does not give them. An entry that holds these alone writes no span.
+const LANE_DEFAULTS = {
+  count: 2,
+  divider: "dashed" as Divider,
+  color: "#ffffff",
+  dash: [3, 9] as [number, number],
+};
+
+/// The `end` of a record that runs to the route's end. The reader does not know that length exactly:
+/// only the engine computes it. So the encoder puts it in.
+export const TO_ROUTE_END = Number.POSITIVE_INFINITY;
 
 /// The units of the numbers of `Road.route`. A latitude and a longitude are degrees times 1e7. A
 /// height, a length and a rise are centimetres. A turn is degrees times 1e3.
@@ -139,6 +165,12 @@ export interface Road {
   /// engine computes. It decides `CHANGE_PAST_END` and nothing else. The engine computes the length
   /// the track uses.
   length: number;
+  /// The lane spans, 9 numbers each: `start`, `end`, `lane_count`, `divider`, `r`, `g`, `b`,
+  /// `dash_on`, `dash_gap`. Metres, and colour components from 0 to 1. `end` is `TO_ROUTE_END` on the
+  /// span that runs to the route's end.
+  laneRecords: Float32Array;
+  /// The field spans, 4 numbers each: `start`, `end`, `side`, `tile`. `end` is as in `laneRecords`.
+  fieldRecords: Float32Array;
 }
 
 /// Read a road file. `json` is the parsed file. The reader gives a `Road`, or it throws a `RoadError`
@@ -151,7 +183,73 @@ export function readRoad(json: unknown): Road {
   const [route, length] = packRoute(doc);
   checkChangeLists(doc, length);
   checkTiles(doc);
-  return { route, length };
+  return { route, length, laneRecords: laneRecords(doc), fieldRecords: fieldRecords(doc) };
+}
+
+// ── The change lists as spans ───────────────────────────────────────────────────────────────────
+
+/// One span record per lane entry. An entry runs to the next entry's `from`, and the last entry to the
+/// route's end. An entry with the defaults alone writes no record: it only ends the span before it, and
+/// the road is the default from its `from` on.
+function laneRecords(doc: RoadDocument): Float32Array {
+  const entries = doc.lanes ?? [];
+  const numbers: number[] = [];
+  entries.forEach((entry, index) => {
+    const count = entry.count ?? LANE_DEFAULTS.count;
+    const divider = entry.divider ?? LANE_DEFAULTS.divider;
+    const color = (entry.color ?? LANE_DEFAULTS.color).toLowerCase();
+    const [dashOn, dashGap] = entry.dash ?? LANE_DEFAULTS.dash;
+    const isDefault =
+      count === LANE_DEFAULTS.count &&
+      divider === LANE_DEFAULTS.divider &&
+      color === LANE_DEFAULTS.color &&
+      dashOn === LANE_DEFAULTS.dash[0] &&
+      dashGap === LANE_DEFAULTS.dash[1];
+    if (isDefault) {
+      return;
+    }
+    const end = entries[index + 1]?.from ?? TO_ROUTE_END;
+    // "#rrggbb": two hex digits per component.
+    const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16) / 255);
+    numbers.push(entry.from, end, count, DIVIDERS[divider], red!, green!, blue!, dashOn, dashGap);
+  });
+  return new Float32Array(numbers);
+}
+
+/// One span record per side that an `along` entry names with a tile. A side's span runs to the next
+/// entry that names that side, or to the route's end. A side named `null` writes no record: it only
+/// ends the span before it. Two sides of one entry with one tile and one end are one record for both.
+function fieldRecords(doc: RoadDocument): Float32Array {
+  const fields = doc.fields;
+  if (fields === undefined) {
+    return new Float32Array();
+  }
+  const numbers: number[] = [];
+  fields.along.forEach((entry, index) => {
+    const later = fields.along.slice(index + 1);
+    /// The span this entry starts on one side: its tile's cell and its end. `undefined`: none.
+    const spanOf = (side: "left" | "right") => {
+      const tile = entry[side];
+      if (tile === undefined || tile === null) {
+        return undefined;
+      }
+      const end = later.find((other) => other[side] !== undefined)?.from ?? TO_ROUTE_END;
+      return { cell: fields.tiles[tile]!, end }; // `checkTiles` has run: the name is a tile
+    };
+    const left = spanOf("left");
+    const right = spanOf("right");
+    if (left && right && left.cell === right.cell && left.end === right.end) {
+      numbers.push(entry.from, left.end, SIDES.both, left.cell);
+      return;
+    }
+    if (left) {
+      numbers.push(entry.from, left.end, SIDES.left, left.cell);
+    }
+    if (right) {
+      numbers.push(entry.from, right.end, SIDES.right, right.cell);
+    }
+  });
+  return new Float32Array(numbers);
 }
 
 /// The route as the encoder takes it, with its length. `ROUTE_FORM` runs first: one form only.

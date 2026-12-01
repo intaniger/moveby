@@ -337,6 +337,10 @@ pub fn integrate_track(segments: &[TrackSegment], ds: f32) -> Vec<TrackPoint> {
 /// inside the two neighbouring spans without reaching a third.
 const LANE_EDGE_PROBE_M: f32 = 1e-3;
 
+/// How close to the route's end a span's `end` must be to mean "to the route's end": one centimetre, the
+/// grain of a metre on the wire. A writer cannot give the exact `f32` length through that grain.
+const LANE_END_GRAIN_M: f32 = 1e-2;
+
 /// The LaneSpan covering arc-length `s` (half-open `[start, end)`), or `None` where uncovered. The shared
 /// covering lookup for BOTH the step width and the per-sample divider style (`assign_lane_types`) — same
 /// coverage rule, so width and style always agree on which span owns a sample, by construction.
@@ -462,7 +466,8 @@ pub fn split_segments_at(segments: &[TrackSegment], breakpoints: &[f32]) -> Vec<
 
 /// Validate the lane spans (L1–L6 — the FIRST failure returns, atomic) and sort by `start`. A PURE
 /// fn of `(spans, track_length)` — the `cargo test` seam for the lane error model. `track_length` is the
-/// HORIZONTAL `Σ seg.length` (known before integration; the split is length-preserving). L4 reads the
+/// HORIZONTAL `Σ seg.length` (known before integration; the split is length-preserving). A span that
+/// reaches the route's end comes back OPEN (`end` = ∞), so it covers the last sample too. L4 reads the
 /// width-profile geometry (`lane_discontinuities`), so this validator lives here, not in `route/schema.rs`.
 pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<LaneSpan>, LaneError> {
     for s in &spans {
@@ -470,12 +475,12 @@ pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<Lan
         if !(1..=8).contains(&s.lane_count) {
             return Err(LaneError::Count);
         }
-        // L2 — bounds: finite, 0 ≤ start < end ≤ track_length.
+        // L2 — bounds: finite, 0 ≤ start < end ≤ track_length (to one grain).
         if !s.start.is_finite()
             || !s.end.is_finite()
             || s.start < 0.0
             || s.start >= s.end
-            || s.end > track_length
+            || s.end > track_length + LANE_END_GRAIN_M
         {
             return Err(LaneError::Bounds);
         }
@@ -504,6 +509,15 @@ pub fn validate_lanes(spans: Vec<LaneSpan>, track_length: f32) -> Result<Vec<Lan
         if w[1].start < w[0].end {
             return Err(LaneError::Overlap);
         }
+    }
+    // The span that reaches the route's end is OPEN from here on. `covering_span` is half-open, so a span
+    // that ends AT the length leaves the closing sample at the default width: the road would taper to
+    // that width over the whole last segment (on a straight, the whole straight). Only the last span in
+    // `start` order can reach the end, since L3 has refused overlaps.
+    if let Some(last) = spans.last_mut()
+        && last.end >= track_length - LANE_END_GRAIN_M
+    {
+        last.end = f32::INFINITY;
     }
     // L4 — two width-change boundaries closer than LANE_TAPER_M ⇒ their centered tapers overlap.
     let disc = lane_discontinuities(&spans, track_length);

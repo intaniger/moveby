@@ -8,7 +8,7 @@
 
 ## Status — latest (2026-12-02)
 
-Phases 1 and 2 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
+Phases 1 to 3 of 5 are built and pass their test gates, on branch `rfc/road-file`. Tiger's executive
 order defers every comprehension question (`D`, on the board).
 
 The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
@@ -19,7 +19,12 @@ The build differs from the letter of this plan in these places. Tiger can revers
 - `RouteInput` is a type in `route/schema.rs`. Its method `to_segments` is in `route/polyline.rs`, the
   importer. `route/track.rs` imports `schema.rs`, so `to_segments` in `schema.rs` closes a module cycle.
   Module placement is Tiger's decision.
-- ROUTE form 1 (points) is already built, with its decoder. Phase 3 adds its test.
+- ROUTE form 1 (points) was built in Phase 2, with its decoder. Phase 3 added its test.
+- A lane span cannot end at the route's end with a number. The reader does not know the engine's length,
+  and the span is half-open, so the last sample stays at the default width. On a straight, the road then
+  narrows over the whole straight. So `validate_lanes` makes a span that reaches the end (to 1 cm) open
+  (`end` = ∞), and the records say `Infinity` for "to the route's end". The cost is a tolerance rule in
+  the engine. The other option was an optional `end` and a LANES version 2.
 - 12 test files changed for the new route input, not 7.
 - The smoothing spreads a rise over the neighbour segments. `[80 m, rise 4] [200 m]` is 2.57 m high at
   80 m, and 4 m high at the end. The net rise is kept. The rise of one segment is not.
@@ -269,9 +274,10 @@ input.
    polyline: `(lat, lng)` → local metres → `xz_to_segments`. `src/road.ts` gives the numbers of the change
    lists. `laneRecords`: 9 numbers per entry (`start`, `end`, `lane_count`, `divider`, `r`, `g`, `b`,
    `dash_on`, `dash_gap`). `fieldRecords`: 4 numbers per `along` entry and side (`start`, `end`, `side`,
-   `tile`). An entry with no next entry runs to the route's length, so `end` is always a number. The
-   engine rules still run on the decoded spans.
+   `tile`). The last span of a list runs to the route's end: its record's `end` is `Infinity`, and the
+   encoder puts the end in. The engine rules still run on the decoded spans.
 2. Tests. Rust, in `tests/road_route_test.rs`: `points_route_gives_the_segments_of_the_same_polyline`.
+   In `tests/lanes_test.rs`: `a_lane_span_that_ends_at_the_routes_end_covers_the_last_sample`.
    Bun, in `tests/road.test.mts`: `each_lane_entry_becomes_a_span_record`,
    `each_along_entry_becomes_two_field_records`.
 3. **Test gate (objective):** in `packages/wasm-engine/`, `cargo test` and `cargo test --no-default-features`
@@ -332,6 +338,17 @@ input.
    is green.
 5. **Comprehension gate (subjective):** the AI asks one unpredictable ≤3-line question. Tiger must answer
    it correctly to reach `verified:5`.
+
+---
+
+## Comprehension questions (deferred)
+
+- **D36, Phase 1.** A file whose `route.segments` is `[]` and whose `lanes` is `[{from: 50}]`: which of
+  `ROUTE_SHORT` and `CHANGE_ORDER` does `readRoad` throw, and which call decides that order?
+- **D37, Phase 2.** `segments: [{length: 80, rise: 4}, {length: 200}]`: in `smooth_slopes`, which two
+  tangents does the first segment ramp between, and which heights does the second of them read?
+- **D38, Phase 3.** A 4-lane span with `end` 199.98 on a 200 m straight: does `validate_lanes` open it,
+  and what half width does the sample at 200 m then get?
 
 ---
 

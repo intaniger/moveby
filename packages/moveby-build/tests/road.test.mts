@@ -120,6 +120,50 @@ describe('readRoad', () => {
     expect(error.message).toContain('"colour"')
   })
 
+  it('each_lane_entry_becomes_a_span_record', () => {
+    const records = readRoad(example('valid.change-lists')).laneRecords
+    // 9 numbers per span: start, end, count, divider, r, g, b, dash on, dash gap. The third entry holds
+    // the defaults alone: it ends the span before it at 200 m and writes none of its own.
+    expect(records).toEqual(
+      new Float32Array([
+        0, 100, 3, 0, 1, 1, 1, 3, 9,
+        100, 200, 4, 2, 1, 128 / 255, 0, 1, 3,
+      ]),
+    )
+    // The last entry of the approved example runs to the route's end.
+    expect(readRoad(example('valid.example')).laneRecords).toEqual(
+      new Float32Array([300, Infinity, 3, 1, 1, 1, 1, 3, 9]),
+    )
+  })
+
+  it('each_along_entry_becomes_two_field_records', () => {
+    const records = readRoad(example('valid.change-lists')).fieldRecords
+    // 4 numbers per span: start, end, side (0 left, 1 right), tile. Each side ends where the next entry
+    // names it. The third entry names the left side with null: the left field ends at 200 m, and the
+    // right field runs on to the route's end.
+    expect(records).toEqual(
+      new Float32Array([
+        0, 100, 0, 0,
+        0, 100, 1, 9,
+        100, 200, 0, 9,
+        100, Infinity, 1, 0,
+      ]),
+    )
+  })
+
+  it('two sides with one tile and one end are one record for both', () => {
+    // The approved example: grass on both sides to 250 m (side 2), then sand left and grass right.
+    expect(readRoad(example('valid.example')).fieldRecords).toEqual(
+      new Float32Array([0, 250, 2, 0, 250, Infinity, 0, 9, 250, Infinity, 1, 0]),
+    )
+  })
+
+  it('a road with no change list has no record', () => {
+    const road = readRoad(example('valid.gps'))
+    expect(road.laneRecords).toHaveLength(0)
+    expect(road.fieldRecords).toHaveLength(0)
+  })
+
   it('each example file gets its verdict', () => {
     // A name is `valid.<name>` or `invalid.<CODE>.<name>`: the verdict, then why.
     let valid = 0
