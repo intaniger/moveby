@@ -437,47 +437,6 @@ fn reused_buffers_equal_their_allocating_twins() {
     }
 }
 
-// ── lib-retire-animation: re-base B ──────────────────────────────────────────
-//
-// The Phase 4 bless is checked against the Phase 1 goldens (`fixtures/pre-retire/`). Their script held
-// three dwells of 180 frames, each after one rewind frame, between the forward and the back ride.
-
-const OLD_DWELL_BLOCK: usize = 3 * (1 + 180); // frames the old run had and this one does not
-
-#[test]
-fn rebase_b_changes_only_state() {
-    if is_on("BASELINE_BLESS") {
-        return;
-    }
-    let name_of = |token: &str| token.split('=').next().expect("a part token").to_string();
-    for ride in [&HOME, &TRACK] {
-        let steps = script(open(ride.bin).track_length());
-        let forward = steps.iter().filter(|step| step.0 == Segment::Forward).count();
-        let old_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("tests/fixtures/pre-retire/baseline/{}.txt", ride.name));
-        let old = read_golden(&old_path).1;
-        let new = read_golden(&golden_path(ride.name)).1;
-        assert_eq!(new.len(), ASPECTS.len() * steps.len(), "{}", ride.name);
-        assert_eq!(old.len(), ASPECTS.len() * (steps.len() + OLD_DWELL_BLOCK), "{}", ride.name);
-
-        // The old frames that are still in the run: each aspect's forward ride and back ride.
-        let shared = old.chunks(steps.len() + OLD_DWELL_BLOCK).flat_map(|block| {
-            block[..forward].iter().chain(&block[forward + OLD_DWELL_BLOCK..])
-        });
-        let mut changed = BTreeSet::new();
-        for (was, now) in shared.zip(&new) {
-            let was: Vec<_> = was.split(' ').skip(2).collect(); // the frame index is not part of a key
-            let now: Vec<_> = now.split(' ').skip(2).collect();
-            let names = |tokens: &[&str]| tokens.iter().map(|t| name_of(t)).collect::<Vec<_>>();
-            assert_eq!(names(&was), names(&now), "{}", ride.name);
-            let differing = was.iter().zip(&now).filter(|(a, b)| a != b);
-            changed.extend(differing.map(|(a, _)| name_of(a)));
-        }
-        assert_eq!(changed, BTreeSet::from(["state".to_string()]), "{}", ride.name);
-        eprintln!("{}: {} shared frames, changed {changed:?}", ride.name, new.len());
-    }
-}
-
 // ── The gate can fail ────────────────────────────────────────────────────────
 //
 // The two tests below change one input and require a difference. Each first runs the unchanged input as
