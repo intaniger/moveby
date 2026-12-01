@@ -14,11 +14,15 @@ import {
   TextPass,
 } from "./passes";
 import { SCENE_MODULE_ERRORS, Track } from "./scene-module";
+import { decodeAtlas } from "./utils";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
 export { FIELD_ERRORS, ROAD_ERRORS, SCENERY_ERRORS, TEXT_ERRORS } from "./passes";
-export { SCENE_MODULE_ERRORS } from "./scene-module";
+// The scene-module surface rides this one module (lib-package: the package's single entry flows
+// through here — a re-export at the entry itself loses the functions under bun's bundler, while the
+// binding's own relative re-export survives).
+export { SCENE_MODULE_ERRORS, asset, loadTrack, trackTypes, type Asset, type LoadInputs, type Track } from "./scene-module";
 
 // ── The layers ────────────────────────────────────────────────────────────────
 // A layer is a plain description: its kind and its inputs. Nothing happens until createScene.
@@ -26,10 +30,10 @@ export { SCENE_MODULE_ERRORS } from "./scene-module";
 export type Layer =
   | { kind: "backdrop"; ground: Rgb; sky: Rgb }
   | { kind: "road" }
-  | { kind: "field"; atlas?: TexImageSource; textures?: Readonly<Record<number, TexImageSource>> }
+  | { kind: "field"; atlas?: TexImageSource | string; textures?: Readonly<Record<number, TexImageSource>> }
   | { kind: "sky" }
-  | { kind: "scenery"; atlas: TexImageSource }
-  | { kind: "text"; atlas: TexImageSource };
+  | { kind: "scenery"; atlas: TexImageSource | string }
+  | { kind: "text"; atlas: TexImageSource | string };
 
 type LayerKind = Layer["kind"];
 
@@ -46,10 +50,11 @@ export function road(): Layer {
   return { kind: "road" };
 }
 
-/// The textured ground. `atlas` is the sheet for atlas-cell spans; `textures` holds one power-of-two tile
-/// for each `texture_id` of the other spans. At least one of the two is needed.
+/// The textured ground. `atlas` is the sheet for atlas-cell spans — an image, or a URL the library
+/// fetches and decodes itself; `textures` holds one power-of-two tile for each `texture_id` of the
+/// other spans. At least one of the two is needed.
 export function field(inputs: {
-  atlas?: TexImageSource;
+  atlas?: TexImageSource | string;
   textures?: Readonly<Record<number, TexImageSource>>;
 }): Layer {
   return { kind: "field", ...inputs };
@@ -60,20 +65,23 @@ export function sky(): Layer {
   return { kind: "sky" };
 }
 
-/// The billboards beside the road, drawn from a sprite sheet.
-export function scenery({ atlas }: { atlas: TexImageSource }): Layer {
+/// The billboards beside the road, drawn from a sprite sheet: an image, or a URL the library
+/// fetches and decodes itself (decision 6). The pass draws nothing until the sheet arrives.
+export function scenery({ atlas }: { atlas: TexImageSource | string }): Layer {
   return { kind: "scenery", atlas };
 }
 
-/// The labels in the world, drawn from a glyph sheet.
-export function text({ atlas }: { atlas: TexImageSource }): Layer {
+/// The labels in the world, drawn from a glyph sheet: an image, or a URL the library fetches and
+/// decodes itself (decision 6). The pass draws nothing until the sheet arrives.
+export function text({ atlas }: { atlas: TexImageSource | string }): Layer {
   return { kind: "text", atlas };
 }
 
 // ── The checks ────────────────────────────────────────────────────────────────
 // All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
 
-/// The scene's own codes: its layer list, its canvas, and its source (an engine, or a track).
+/// The scene's own codes: its layer list, its canvas, its source (an engine, or a track), and its
+/// atlases.
 export const SCENE_ERRORS = {
   LAYER_DUPLICATE: "The scene lists the same layer twice.",
   LAYER_UNLISTED: "The track declares a layer that the scene does not list.",
@@ -81,6 +89,7 @@ export const SCENE_ERRORS = {
   WEBGL_UNSUPPORTED: "This browser gave no WebGL context for the canvas.",
   SCENE_NO_TRACK:
     "This scene draws an engine the page moves itself, so it takes no dynamic inputs: scene.draw({ … }) needs a track from loadTrack.",
+  SCENE_ATLAS: "An atlas the scene names as a URL could not be fetched or decoded.",
 } as const;
 
 /// Every code the library and its engine raise, with its message. An engine error arrives as an `Error`
@@ -137,7 +146,9 @@ function imageError(code: string, message: string, detail: string): MovebyError 
   return new MovebyError(code, `${message} (${detail})`);
 }
 
-/// A layer that draws from an image must have it now: a pass that waits would draw nothing, silently.
+/// A layer that draws from an image must name its sheet: an image, which it must have now, or a
+/// URL, whose fetch `scene.ready` carries (a URL layer that could not load is a rejected promise,
+/// not a silent blank).
 function checkImages(listed: Listed): void {
   const { field: ground, scenery: sprites, text: labels } = listed;
   if (ground && !ground.atlas && Object.keys(ground.textures ?? {}).length === 0) {
@@ -166,6 +177,11 @@ export interface Scene<Dynamic = never> {
   /// Drop every `delta` snapshot of the scene module, for a replay from the start. Nothing to drop
   /// over an engine alone.
   reset(): void;
+  /// Resolves when every atlas the scene names as a URL has been fetched, decoded and uploaded
+  /// (decision 6: the passes draw nothing until then, so a page may draw while a sheet loads).
+  /// Rejects with a `SCENE_ATLAS` `MovebyError` when one cannot be fetched or decoded. A scene of
+  /// images only is ready at once.
+  readonly ready: Promise<void>;
 }
 
 /// The one scene class, under one interface: with a track its `draw(dynamic)` runs the scene module's
@@ -182,31 +198,63 @@ class LayeredScene implements Scene<object> {
   private sky: SkyPass | null = null;
   private scenery: SceneryPass | null = null;
   private text: TextPass | null = null;
+  /// The late parts of the scene: one promise per atlas given as a URL. `scene.ready` is all of them.
+  readonly ready: Promise<void>;
 
   constructor(gl: WebGLRenderingContext, engine: Engine, listed: Listed, track: Track | null) {
     this.gl = gl;
     this.engine = engine;
     this.track = track;
+    const late: Promise<void>[] = [];
     if (listed.backdrop) {
       this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
     }
     if (listed.road) this.road = new RoadPass(gl, engine);
     if (listed.sky) this.sky = new SkyPass(gl);
     if (listed.field) {
-      this.field = new FieldPass(gl, engine);
-      if (listed.field.atlas) this.field.setFieldAtlas(listed.field.atlas);
+      const field = new FieldPass(gl, engine);
+      this.field = field;
+      const atlas = listed.field.atlas;
+      if (typeof atlas === "string") {
+        late.push(this.lateAtlas(atlas, (bitmap) => field.setFieldAtlas(bitmap)));
+      } else if (atlas !== undefined) {
+        field.setFieldAtlas(atlas);
+      }
       for (const [id, tile] of Object.entries(listed.field.textures ?? {})) {
-        this.field.setFieldTexture(Number(id), tile);
+        field.setFieldTexture(Number(id), tile);
       }
     }
     if (listed.scenery) {
-      this.scenery = new SceneryPass(gl, engine);
-      this.scenery.setSceneryAtlas(listed.scenery.atlas);
+      const scenery = new SceneryPass(gl, engine);
+      this.scenery = scenery;
+      const atlas = listed.scenery.atlas;
+      if (typeof atlas === "string") {
+        late.push(this.lateAtlas(atlas, (bitmap) => scenery.setSceneryAtlas(bitmap)));
+      } else {
+        scenery.setSceneryAtlas(atlas);
+      }
     }
     if (listed.text) {
-      this.text = new TextPass(gl, engine);
-      this.text.setTextAtlas(listed.text.atlas);
+      const text = new TextPass(gl, engine);
+      this.text = text;
+      const atlas = listed.text.atlas;
+      if (typeof atlas === "string") {
+        late.push(this.lateAtlas(atlas, (bitmap) => text.setTextAtlas(bitmap)));
+      } else {
+        text.setTextAtlas(atlas);
+      }
     }
+    // `Promise.all` of a list resolves with the list; `ready` carries only its settling.
+    this.ready = Promise.all(late).then(() => undefined);
+  }
+
+  /// One URL atlas: fetch and decode it with the texture contract's options, then upload it when it
+  /// arrives — the pass draws nothing before that. A fault is the scene's `SCENE_ATLAS`, naming the
+  /// URL and the reason (decision 102).
+  private lateAtlas(url: string, upload: (bitmap: ImageBitmap) => void): Promise<void> {
+    return decodeAtlas(url).then(upload, (reason) => {
+      throw sceneError("SCENE_ATLAS", `${url}: ${reason instanceof Error ? reason.message : String(reason)}`);
+    });
   }
 
   draw(dynamic?: object): void {

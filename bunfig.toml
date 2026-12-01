@@ -8,3 +8,6 @@
 # The plugin: packages/engine-binding/tests/wasm-exports.ts.
 [test]
 preload = ["./packages/engine-binding/tests/wasm-exports.ts"]
+
+# The pack tests of packages/moveby (and its type test) read the package's own build output, which the
+# engine build above does not write. They need it once: `bun run --cwd packages/moveby build`.

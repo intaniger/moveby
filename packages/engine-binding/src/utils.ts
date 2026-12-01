@@ -134,6 +134,21 @@ export function uploadGridAtlas(
   return tex;
 }
 
+/// Fetch an atlas by URL and decode it the texture contract's way (Foundations §12: the atlas is
+/// not premultiplied, and its texels must reach the GPU as authored): no premultiplication and no
+/// colour-space conversion. A fetch or decode fault rejects; the scene layer names it with its own
+/// code (decision 102).
+export async function decodeAtlas(url: string): Promise<ImageBitmap> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} ${response.statusText}`);
+  }
+  return await createImageBitmap(await response.blob(), {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none",
+  });
+}
+
 export function createProgram(
   gl: WebGLRenderingContext,
   vsSource: string,

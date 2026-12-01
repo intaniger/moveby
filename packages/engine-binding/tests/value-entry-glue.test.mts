@@ -1,15 +1,17 @@
 // The generated glue of the value entry (lib-value-entry). A `#[wasm_bindgen]` method that takes a
 // slice makes the glue copy it into WebAssembly memory through `__wbindgen_malloc` on every call —
 // an allocation per frame that no GL spy and no JS GC count can see. The entry is a view plus a
-// no-argument commit instead, and this pins that shape in the SHIPPED glue of both flavors.
-// Needs the gate build once: `bun run --cwd packages/wasm-engine build:stable` (writes dist/ and
-// dist-core/, both git-ignored).
+// no-argument commit instead, and this pins that shape in the SHIPPED glue of both flavors. The full
+// flavor's glue is `wasm_engine_bg.js` (the `bundler` target's second file); the lean flavor's is
+// the single `wasm_engine.js` (the `web` target this package ships, lib-package decision 49 — the
+// bodies are the same generated code). Needs the gate build once:
+// `bun run --cwd packages/wasm-engine build:stable` (writes dist/ and dist-core/, both git-ignored).
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 
 const GLUE = {
   full: new URL('../../wasm-engine/dist/wasm_engine_bg.js', import.meta.url),
-  lean: new URL('../../wasm-engine/dist-core/wasm_engine_bg.js', import.meta.url),
+  lean: new URL('../../wasm-engine/dist-core/wasm_engine.js', import.meta.url),
 }
 
 /// One `Engine` class method's generated body: from its head line to the line that closes it. The

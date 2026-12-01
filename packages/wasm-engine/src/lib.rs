@@ -46,7 +46,7 @@
 //   DRY Don't-Repeat-Yourself · CQS Command-Query Separation · DCE Dead-Code Elimination
 //   E0502     Rust borrow-check error (conflicting borrows)
 //   E1–E6 / O1–O13  field / scenery validation rules (E3 and O8–O10 are retired; see FieldError / SceneryError)
-//   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
+//   §N        section N of the cited RFC / contract
 
 mod base;
 pub mod camera;

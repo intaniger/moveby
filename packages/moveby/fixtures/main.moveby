@@ -1,0 +1,22 @@
+dynamic { position, time }
+using { moveby { asset { tree } } }
+
+let ramp a b = clamp((position - a) / (b - a), 0, 1)
+
+out field camera_x = 0
+out field camera_y = 2
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,
+    scale = 1 + 0.2 sin(7.854 time),
+    origin_x = 0.5 + 0.5 sin(time), origin_y = 0
+}
+
+object hello = text("HELLO") {
+    x = 0, y = 6, z = 50, yaw = 0, alpha = 0,
+    height = 3 ramp(20, 35),
+    color_r = 1, color_g = 0, color_b = 0
+}
+
+WHEN position > 20 { hello.alpha = 1 }
+WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }

@@ -205,7 +205,7 @@ pub fn validate_scenery(
         {
             return Err(SceneryError::ObjectS);
         }
-        // O5 — a non-negative finite scale. 0 is legal (Tiger's call, 2026-08-05): an author who wants an
+        // O5 — a non-negative finite scale. 0 is legal (settled 2026-08-05): an author who wants an
         // object hidden by default authors scale = 0 directly, instead of a workaround value like 0.01 that
         // still draws a (tiny) card. `SceneryLayer::emit` reads this same invariant to skip the draw
         // entirely on scale == 0 — no division by scale exists in the scenery path (world_size · scale is a

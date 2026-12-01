@@ -1,0 +1,16 @@
+{
+  // The type test's checking shape (the test copies this file and the page beside an installed
+  // tarball). `node16` is the strict resolution: the package's declarations must resolve with
+  // explicit `.js` paths, the way the build's rewrite emits them. The flags are the binding's own.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "node16",
+    "moduleResolution": "node16",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["page.ts"]
+}

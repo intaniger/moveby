@@ -17,6 +17,18 @@
         "react": "latest",
       },
     },
+    "packages/moveby": {
+      "name": "@i7r.tech/moveby",
+      "version": "0.0.21-ywc",
+      "bin": {
+        "moveby": "./bin/moveby.js",
+      },
+      "devDependencies": {
+        "@repo/engine-binding": "workspace:*",
+        "@repo/moveby-build": "workspace:*",
+        "@repo/wasm-engine": "workspace:*",
+      },
+    },
     "packages/moveby-build": {
       "name": "@repo/moveby-build",
       "version": "0.0.0",
@@ -48,6 +60,8 @@
     "@chevrotain/types": ["@chevrotain/types@12.0.0", "", {}, "sha512-S+04vjFQKeuYw0/eW3U52LkAHQsB1ASxsPGsLPUyQgrZ2iNNibQrsidruDzjEX2JYfespXMG0eZmXlhA6z7nWA=="],
 
     "@chevrotain/utils": ["@chevrotain/utils@12.0.0", "", {}, "sha512-lB59uJoaGIfOOL9knQqQRfhl9g7x8/wqFkp13zTdkRu1huG9kg6IJs1O8hqj9rs6h7orGxHJUKb+mX3rPbWGhA=="],
+
+    "@i7r.tech/moveby": ["@i7r.tech/moveby@workspace:packages/moveby"],
 
     "@repo/engine-binding": ["@repo/engine-binding@workspace:packages/engine-binding"],
 

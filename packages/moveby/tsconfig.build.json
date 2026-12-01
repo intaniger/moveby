@@ -1,0 +1,23 @@
+{
+  // The declaration emission of the package (scripts/build.ts). The checking flags are the binding's
+  // own (packages/engine-binding/tsconfig.json): a looser check here could pass code that fails
+  // there. The entry's closure is the binding's source, so the emission includes it: tsc emits only
+  // the files of its own project, and a package import alone emits just the entry's line. The
+  // emitted tree is scratch (dist-types/); the build script flattens it into dist/ and rewrites the
+  // specifiers to the package's own paths.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "..",
+    "outDir": "dist-types"
+  },
+  "include": ["src/**/*.ts", "../engine-binding/src/**/*.ts"]
+}

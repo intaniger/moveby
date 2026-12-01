@@ -4,3 +4,5 @@ dist/
 dist-core/
 pkg/
 .DS_Store
+packages/moveby/bin/
+*.tgz

@@ -50,7 +50,8 @@ wasm-bindgen-test = "0.3"
 # DO NOT `-Oz`/`-Os`: smaller RAW but LARGER brotli (the network metric) — optimizing the wrong axis here.
 # DO NOT `--strip-target-features`: −0.3% more but the output then fails wasm-opt re-validation (MVP reject —
 # the 2026-06-13 trap, relocated): only safe because browsers detect features from opcodes; not worth it.
-# Full brotli sweep (bundled binaryen v117, 2026-06-21): .claude/reviews/build-flags-diff-plan-20260613.md
+# The full brotli sweep ran on 2026-06-21 with the binaryen v117 that wasm-pack bundles; its table is
+# recorded in the engine's source tree.
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = ['-Os']
 
@@ -72,8 +73,8 @@ lto = "fat"
 panic = "abort"
 # codegen-units = 1 compiles the crate as one unit, so the per-frame projection math in lib.rs
 # inlines across camera/track/vec: measured ≈ −1% smaller release .wasm (~−360 raw / −180 gzip;
-# exact bytes drift a little build-to-build, the delta is stable). Build-time-only cost.
-# Full measurement table: .claude/reviews/build-flags-diff-plan-20260613.md
+# exact bytes drift a little build-to-build, the delta is stable). Build-time-only cost. The
+# measurement table is recorded in the engine's source tree.
 codegen-units = 1
 # lto re-tested 2026-06-21 on the post-serde binary: fat LTO → +84 br (slightly WORSE) for a ~7× slower
 # build — same null result as 2026-06-13. codegen-units=1 stays the only rustc-profile size lever.

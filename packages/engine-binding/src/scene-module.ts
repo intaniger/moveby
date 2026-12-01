@@ -468,6 +468,21 @@ interface SceneModule {
   readonly $reset: () => void;
 }
 
+/// The engine's module, loaded and inited once (decision 49). This repository's workspace build is
+/// wasm-pack's `bundler` target: the module needs no init, and it has no default export. The
+/// published package's build swaps the import for the prebuilt `web`-target glue, whose default
+/// export `init` must resolve before its kinds work — the glue fetches the `.wasm` beside its own
+/// file, so no URL is computed here.
+let engineModule: Promise<typeof import("@repo/wasm-engine")> | null = null;
+
+function engineReady(): Promise<typeof import("@repo/wasm-engine")> {
+  engineModule ??= import("@repo/wasm-engine").then((module) => {
+    const start = (module as unknown as { default?: () => Promise<unknown> }).default;
+    return start ? start().then(() => module) : module;
+  });
+  return engineModule;
+}
+
 /**
  * `$fill` with its arguments listed by count. A spread, or `apply`, builds an argument list on each
  * call. A scene of more than eight dynamic inputs takes `apply` (the corpus's scenes have two).
@@ -696,7 +711,7 @@ export async function loadTrack<Using extends object = object>(
   scene.$init(...using);
   // The asset index of each object is its kind argument's word, which `$init` has written.
   const words = new Float32Array(scene.$memory.buffer);
-  const { Engine, Rows } = await import("@repo/wasm-engine");
+  const { Engine, Rows } = await engineReady();
   const rows = new Rows();
   for (const record of records) rows.asset(record.cell, record.cols, record.rows);
   for (const object of plan.objects) rows.image(words[object.assetSlot]!);
