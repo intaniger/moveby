@@ -10,7 +10,7 @@ use wasm_engine::test_ext::world_from_road;
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
     AtlasGrid, Engine, EngineTestExt, PlacedObject, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
-    SceneryConfig, SceneryObject, Sprite,
+    SceneryConfig, SceneryObject, Sprite, VERTS_PER_QUAD_INDEXED,
 };
 
 const STRIDE: usize = SCENERY_FLOATS_PER_VERTEX;
@@ -485,6 +485,37 @@ fn placed_object_draws_past_the_track_end() {
     );
 }
 
+
+/// The GL store holds every card a frame can draw, placed ones included (scene-wasm-handoff
+/// Phase 5). The binding builds the scenery pass only when `max_scenery_draw_bytes` is not 0, so a
+/// track whose cards are all placed drew no image when the store counted the road-frame objects only.
+#[test]
+fn the_store_counts_placed_objects() {
+    let (object, sprite) = static_object(40.0, 2.0, [0.5, 0.0]);
+    let quad_bytes = VERTS_PER_QUAD_INDEXED * STRIDE * 4;
+    let placed_only = placed_engine();
+    assert_eq!(
+        placed_only.max_scenery_draw_bytes(),
+        quad_bytes,
+        "one placed card"
+    );
+    let mixed = Engine::demo_with_scenery(SceneryConfig {
+        atlas: MOCK_ATLAS,
+        sprites: vec![sprite],
+        objects: vec![object],
+        assets: vec![SceneryAsset {
+            cell: 1,
+            cell_span: [1, 1],
+        }],
+        placed: vec![PlacedObject { asset: 0 }, PlacedObject { asset: 0 }],
+    })
+    .expect("the mixed MOCK engine builds");
+    assert_eq!(
+        mixed.max_scenery_draw_bytes(),
+        3 * quad_bytes,
+        "one road card and two placed cards"
+    );
+}
 
 /// Decision 4: road-frame and placed cards sort together, farthest first — the buffer's first quad
 /// is the one with the larger camera depth, whichever kind it is.

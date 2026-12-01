@@ -57,12 +57,20 @@ const lang = await import(join(language, "src", "index.ts"));
 
 interface Fixture {
   readonly about: string;
-  /** File name → source. `${ROOT}` is the program's own file. */
+  /** File name → source. `${ROOT}` is the program's own file. A generated scene fills this at run time. */
   readonly files: Readonly<Record<string, string>>;
   /** The using inputs the page gives, by path. */
   readonly using?: Readonly<Record<string, number>>;
   /** The dynamic inputs of each frame, in draw order. Absent for a scene the library refuses. */
   readonly frames?: ReadonlyArray<Record<string, number>>;
+  /** A scene too large for the JSON: its module is written beside it, under this name. */
+  readonly moduleFile?: string;
+  /** With `moduleFile`: the generated source is written beside it too, under this name. A scene that a
+   * number describes completely (the chain) keeps only that number in `about`. */
+  readonly sourceFile?: string;
+  /** With `moduleFile`: the frames' values ride a binary file of `f32`, frame after frame, each in leaf
+   * order — exact by construction, and a third of the JSON. */
+  readonly valuesFile?: string;
 }
 
 const ASSET = "using { moveby { asset { tree } } }";
@@ -74,6 +82,93 @@ const LABEL = `
     x = 0, y = 6, z = 50, yaw = 0, height = 3, alpha = 1,
     color_r = 1, color_g = 0, color_b = 0
 }`;
+
+// ── The generated scenes ────────────────────────────────────────────────────────
+
+/** How many looks the corpus scene binds. An object takes one by round robin. */
+const CORPUS_ASSETS = 24;
+/** The resume's counts (lib-world-objects: its track holds 193 placed objects) and its 82 labels. */
+const CORPUS_OBJECTS = 193;
+const CORPUS_LABELS = 82;
+
+/** A scene of the corpus's size: 193 objects and 82 labels along a road 2 km long, each value a
+ * function of `time` or of its place, so every leaf is computed and no two are alike. */
+function corpusScene(): string {
+  const assets = Array.from({ length: CORPUS_ASSETS }, (_, i) => `a${i}`).join(", ");
+  const lines = [
+    "dynamic { position, time }",
+    `using { moveby { asset { ${assets} } } }`,
+    "",
+    "out field camera_x = 0",
+    "out field camera_y = 2",
+    "",
+  ];
+  for (let i = 0; i < CORPUS_OBJECTS; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    lines.push(
+      `object o${i} = image(moveby.asset.a${i % CORPUS_ASSETS}) {`,
+      `    x = ${side * (4 + (i % 9))}, y = 0, z = ${20 + i * 10}, yaw = ${(i * 7) % 360}, pitch = 0, roll = 0,`,
+      `    scale = ${((80 + (i % 7) * 10) / 100).toFixed(2)} + 0.1 sin(time * ${1 + (i % 5)}),`,
+      "    origin_x = 0.5, origin_y = 0",
+      "}",
+    );
+  }
+  for (let i = 0; i < CORPUS_LABELS; i++) {
+    lines.push(
+      `object s${i} = text("SIGN ${i}") {`,
+      `    x = ${i % 2 === 0 ? -3 : 3}, y = 5, z = ${30 + i * 24}, yaw = ${(i * 11) % 360}, height = ${2 + (i % 3)},`,
+      `    alpha = 0.5 + 0.5 sin(time + ${i}),`,
+      `    color_r = ${((i * 37) % 100) / 100}, color_g = ${((i * 53) % 100) / 100}, color_b = ${((i * 71) % 100) / 100}`,
+      "}",
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** A scene whose one value sits at the end of a chain of `depth` calls, each `let` calling the one
+ * before it. The language's stack bound is about the costliest call path: this is one. */
+function chainScene(depth: number): string {
+  const lines = ["dynamic { position }", ASSET, "", "out field camera_x = 0", "out field camera_y = 2", "", "let f0 x = x"];
+  for (let i = 1; i <= depth; i++) lines.push(`let f${i} x = f${i - 1}(x) + 1`);
+  lines.push(
+    "",
+    "object tree_1 = image(moveby.asset.tree) {",
+    `    x = f${depth}(position) * 0.001, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0, scale = 1,`,
+    "    origin_x = 0.5, origin_y = 0",
+    "}",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/** Whether `toWasm` accepts a chain of `depth` calls. Any other refusal than the stack's stops the
+ * script: the bound this probe measures is `depth`, nothing else. */
+async function chainAccepted(depth: number): Promise<boolean> {
+  const compiled = await lang.compileSource(chainScene(depth));
+  if (!compiled.ok) stop(`the chain scene at depth ${depth} does not compile`);
+  const wasm = lang.toWasm(compiled.bytecode);
+  if (wasm.ok) return true;
+  if (wasm.diagnostic.kind !== "depth") {
+    stop(`the chain scene at depth ${depth}: toWasm answers ${wasm.diagnostic.kind}: ${wasm.diagnostic.message}`);
+  }
+  return false;
+}
+
+/** The deepest chain `toWasm` accepts: an exponential probe, then a bisection between the last
+ * accepted depth and the first refused one. */
+async function deepestChain(): Promise<number> {
+  let accepted = 0;
+  let refused = 1;
+  while (await chainAccepted(refused)) {
+    accepted = refused;
+    refused *= 2;
+  }
+  while (refused - accepted > 1) {
+    const middle = (accepted + refused) >> 1;
+    if (await chainAccepted(middle)) accepted = middle;
+    else refused = middle;
+  }
+  return accepted;
+}
 
 const FIXTURES: Readonly<Record<string, Fixture>> = {
   // The guide's scene (the integration guide §6), with the pivot and the colour properties. One
@@ -410,17 +505,41 @@ out field camera_x = time
 `,
     },
   },
+
+  // ── The generated scenes (`GENERATED` makes their sources) ────────────────────
+
+  corpus: {
+    about: `the corpus size: ${CORPUS_OBJECTS} objects and ${CORPUS_LABELS} labels, every value computed`,
+    files: {},
+    moduleFile: "scene-corpus.wasm",
+    sourceFile: "scene-corpus.moveby",
+    valuesFile: "scene-corpus.values",
+    frames: [
+      { position: 0, time: 1.5 },
+      { position: 27.5, time: 1.5 },
+      { position: 45, time: 1.5 },
+    ],
+  },
+
+  deep: {
+    about: "the deepest call chain toWasm accepts",
+    files: {},
+    moduleFile: "scene-deep.wasm",
+    frames: [{ position: 1 }, { position: 2 }],
+  },
+};
+
+/** The scenes a function makes, not a pasted string: one too large to read, one found by a probe. */
+const GENERATED: Readonly<Record<string, () => string | Promise<string>>> = {
+  // The corpus's size. The module is too large for the JSON: the script writes it beside the
+  // fixtures as `scene-corpus.wasm`, and the source as `scene-corpus.moveby`.
+  corpus: () => corpusScene(),
+  // The deepest call chain `toWasm` accepts. A browser with a smaller stack, Safari's in particular,
+  // must still draw it.
+  deep: async () => chainScene(await deepestChain()),
 };
 
 // ── Build ────────────────────────────────────────────────────────────────────────
-
-/** A number as the fixture keeps it: JSON has no NaN or infinity, so those ride as words. */
-function valueOf(number: number): number | string {
-  if (Number.isNaN(number)) return "NaN";
-  if (number === Infinity) return "Infinity";
-  if (number === -Infinity) return "-Infinity";
-  return number;
-}
 
 /** `{ "a.b": 1, c: 2 }` as the nested object `init` and `draw` take: `{ a: { b: 1 }, c: 2 }`. */
 function nested(flat: Readonly<Record<string, number>>): Record<string, unknown> {
@@ -440,10 +559,12 @@ function nested(flat: Readonly<Record<string, number>>): Record<string, unknown>
 const base64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
 async function build(name: string, fixture: Fixture): Promise<Record<string, unknown>> {
+  // A generated scene makes its source now; the others are written above.
+  const files = GENERATED[name] ? { [ROOT]: await GENERATED[name]!() } : fixture.files;
   // The program's files sit in a virtual folder; the resolver finds a moved file by its name.
   const rootUrl = `file:///${name}/${ROOT}`;
-  const resolve = (path: string): string | undefined => fixture.files[path.split("/").pop()!];
-  const compiled = await lang.compileSource(fixture.files[ROOT]!, rootUrl, { resolve });
+  const resolve = (path: string): string | undefined => files[path.split("/").pop()!];
+  const compiled = await lang.compileSource(files[ROOT]!, rootUrl, { resolve });
   if (!compiled.ok) {
     stop(`${name} does not compile:\n${compiled.errors.map((e) => `  ${e.at} — ${e.message}`).join("\n")}`);
   }
@@ -457,9 +578,15 @@ async function build(name: string, fixture: Fixture): Promise<Record<string, unk
   // The language's own reader names the inputs and the leaves.
   const table = lang.decodeHostTable(host);
 
+  // The chain scene's depth: one `let` per link, and the first is the chain's foot. Its source is that
+  // number (the script's `chainScene`), so it is named, not written out.
+  const chain = name === "deep" ? files[ROOT]!.split("\n").filter((line) => line.startsWith("let f")).length - 1 : undefined;
+  const beside = { moduleFile: fixture.moduleFile, sourceFile: fixture.sourceFile };
   const built: Record<string, unknown> = {
-    about: fixture.about,
-    sources: fixture.files,
+    about: chain === undefined ? fixture.about : `${fixture.about}: ${chain} calls, as chainScene(${chain}) in this script makes it`,
+    ...(fixture.moduleFile ? beside : { sources: files }),
+    ...(chain === undefined ? {} : { chain }),
+    ...(fixture.valuesFile ? { valuesFile: fixture.valuesFile } : {}),
     dynamic: table.dynamic,
     using: table.using,
     outOffset: table.outOffset,
@@ -496,15 +623,40 @@ async function build(name: string, fixture: Fixture): Promise<Record<string, unk
   const instance = lang.loadWasm(wasm.bytes).init(nested(using));
   const frames = fixture.frames.map((dynamic) => {
     const record = instance.draw(nested(dynamic));
-    const values = table.leaves.map((path, leaf) => {
+    return { dynamic, values: table.leaves.map((path, leaf) => {
       const object = table.objects.find((o) => leaf >= o.firstLeaf && leaf < o.firstLeaf + o.leafCount);
       const value = object ? record[object.name][path.slice(object.name.length + 1)] : record[path];
       if (typeof value !== "number") stop(`${name}: no number for leaf ${path}`);
-      return valueOf(value);
-    });
-    return { dynamic, values };
+      return value;
+    }) };
   });
-  return { ...built, module: base64(wasm.bytes), frames };
+  if (fixture.moduleFile) {
+    const folder = new URL("../tests/fixtures/", import.meta.url);
+    writeFileSync(new URL(fixture.moduleFile, folder), wasm.bytes);
+    if (fixture.sourceFile) writeFileSync(new URL(fixture.sourceFile, folder), files[ROOT]!);
+    if (fixture.valuesFile) {
+      // The values are f32 already (the module's memory): their bits, frame after frame.
+      const bits = new Float32Array(frames.length * table.leaves.length);
+      frames.forEach((frame, f) => bits.set(frame.values, f * table.leaves.length));
+      writeFileSync(new URL(fixture.valuesFile, folder), bits.buffer);
+      return { ...built, frames: frames.map(({ dynamic }) => ({ dynamic })) };
+    }
+    return { ...built, frames: valueWords(frames) };
+  }
+  return { ...built, module: base64(wasm.bytes), frames: valueWords(frames) };
+}
+
+/** A fixture's numbers as the JSON keeps them: JSON has no NaN or infinity, so those ride as words. */
+function valueWords(frames: FrameValues[]): Array<{ dynamic: Record<string, number>; values: Array<number | string> }> {
+  return frames.map((frame) => ({
+    dynamic: frame.dynamic,
+    values: frame.values.map((number) => (Number.isNaN(number) ? "NaN" : number)),
+  }));
+}
+
+interface FrameValues {
+  readonly dynamic: Record<string, number>;
+  readonly values: number[];
 }
 
 const fixtures: Record<string, unknown> = {};

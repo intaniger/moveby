@@ -1,0 +1,1381 @@
+dynamic { position, time }
+using { moveby { asset { a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23 } } }
+
+out field camera_x = 0
+out field camera_y = 2
+
+object o0 = image(moveby.asset.a0) {
+    x = -4, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o1 = image(moveby.asset.a1) {
+    x = 5, y = 0, z = 30, yaw = 7, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o2 = image(moveby.asset.a2) {
+    x = -6, y = 0, z = 40, yaw = 14, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o3 = image(moveby.asset.a3) {
+    x = 7, y = 0, z = 50, yaw = 21, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o4 = image(moveby.asset.a4) {
+    x = -8, y = 0, z = 60, yaw = 28, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o5 = image(moveby.asset.a5) {
+    x = 9, y = 0, z = 70, yaw = 35, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o6 = image(moveby.asset.a6) {
+    x = -10, y = 0, z = 80, yaw = 42, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o7 = image(moveby.asset.a7) {
+    x = 11, y = 0, z = 90, yaw = 49, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o8 = image(moveby.asset.a8) {
+    x = -12, y = 0, z = 100, yaw = 56, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o9 = image(moveby.asset.a9) {
+    x = 4, y = 0, z = 110, yaw = 63, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o10 = image(moveby.asset.a10) {
+    x = -5, y = 0, z = 120, yaw = 70, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o11 = image(moveby.asset.a11) {
+    x = 6, y = 0, z = 130, yaw = 77, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o12 = image(moveby.asset.a12) {
+    x = -7, y = 0, z = 140, yaw = 84, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o13 = image(moveby.asset.a13) {
+    x = 8, y = 0, z = 150, yaw = 91, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o14 = image(moveby.asset.a14) {
+    x = -9, y = 0, z = 160, yaw = 98, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o15 = image(moveby.asset.a15) {
+    x = 10, y = 0, z = 170, yaw = 105, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o16 = image(moveby.asset.a16) {
+    x = -11, y = 0, z = 180, yaw = 112, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o17 = image(moveby.asset.a17) {
+    x = 12, y = 0, z = 190, yaw = 119, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o18 = image(moveby.asset.a18) {
+    x = -4, y = 0, z = 200, yaw = 126, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o19 = image(moveby.asset.a19) {
+    x = 5, y = 0, z = 210, yaw = 133, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o20 = image(moveby.asset.a20) {
+    x = -6, y = 0, z = 220, yaw = 140, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o21 = image(moveby.asset.a21) {
+    x = 7, y = 0, z = 230, yaw = 147, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o22 = image(moveby.asset.a22) {
+    x = -8, y = 0, z = 240, yaw = 154, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o23 = image(moveby.asset.a23) {
+    x = 9, y = 0, z = 250, yaw = 161, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o24 = image(moveby.asset.a0) {
+    x = -10, y = 0, z = 260, yaw = 168, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o25 = image(moveby.asset.a1) {
+    x = 11, y = 0, z = 270, yaw = 175, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o26 = image(moveby.asset.a2) {
+    x = -12, y = 0, z = 280, yaw = 182, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o27 = image(moveby.asset.a3) {
+    x = 4, y = 0, z = 290, yaw = 189, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o28 = image(moveby.asset.a4) {
+    x = -5, y = 0, z = 300, yaw = 196, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o29 = image(moveby.asset.a5) {
+    x = 6, y = 0, z = 310, yaw = 203, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o30 = image(moveby.asset.a6) {
+    x = -7, y = 0, z = 320, yaw = 210, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o31 = image(moveby.asset.a7) {
+    x = 8, y = 0, z = 330, yaw = 217, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o32 = image(moveby.asset.a8) {
+    x = -9, y = 0, z = 340, yaw = 224, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o33 = image(moveby.asset.a9) {
+    x = 10, y = 0, z = 350, yaw = 231, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o34 = image(moveby.asset.a10) {
+    x = -11, y = 0, z = 360, yaw = 238, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o35 = image(moveby.asset.a11) {
+    x = 12, y = 0, z = 370, yaw = 245, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o36 = image(moveby.asset.a12) {
+    x = -4, y = 0, z = 380, yaw = 252, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o37 = image(moveby.asset.a13) {
+    x = 5, y = 0, z = 390, yaw = 259, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o38 = image(moveby.asset.a14) {
+    x = -6, y = 0, z = 400, yaw = 266, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o39 = image(moveby.asset.a15) {
+    x = 7, y = 0, z = 410, yaw = 273, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o40 = image(moveby.asset.a16) {
+    x = -8, y = 0, z = 420, yaw = 280, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o41 = image(moveby.asset.a17) {
+    x = 9, y = 0, z = 430, yaw = 287, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o42 = image(moveby.asset.a18) {
+    x = -10, y = 0, z = 440, yaw = 294, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o43 = image(moveby.asset.a19) {
+    x = 11, y = 0, z = 450, yaw = 301, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o44 = image(moveby.asset.a20) {
+    x = -12, y = 0, z = 460, yaw = 308, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o45 = image(moveby.asset.a21) {
+    x = 4, y = 0, z = 470, yaw = 315, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o46 = image(moveby.asset.a22) {
+    x = -5, y = 0, z = 480, yaw = 322, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o47 = image(moveby.asset.a23) {
+    x = 6, y = 0, z = 490, yaw = 329, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o48 = image(moveby.asset.a0) {
+    x = -7, y = 0, z = 500, yaw = 336, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o49 = image(moveby.asset.a1) {
+    x = 8, y = 0, z = 510, yaw = 343, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o50 = image(moveby.asset.a2) {
+    x = -9, y = 0, z = 520, yaw = 350, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o51 = image(moveby.asset.a3) {
+    x = 10, y = 0, z = 530, yaw = 357, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o52 = image(moveby.asset.a4) {
+    x = -11, y = 0, z = 540, yaw = 4, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o53 = image(moveby.asset.a5) {
+    x = 12, y = 0, z = 550, yaw = 11, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o54 = image(moveby.asset.a6) {
+    x = -4, y = 0, z = 560, yaw = 18, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o55 = image(moveby.asset.a7) {
+    x = 5, y = 0, z = 570, yaw = 25, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o56 = image(moveby.asset.a8) {
+    x = -6, y = 0, z = 580, yaw = 32, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o57 = image(moveby.asset.a9) {
+    x = 7, y = 0, z = 590, yaw = 39, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o58 = image(moveby.asset.a10) {
+    x = -8, y = 0, z = 600, yaw = 46, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o59 = image(moveby.asset.a11) {
+    x = 9, y = 0, z = 610, yaw = 53, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o60 = image(moveby.asset.a12) {
+    x = -10, y = 0, z = 620, yaw = 60, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o61 = image(moveby.asset.a13) {
+    x = 11, y = 0, z = 630, yaw = 67, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o62 = image(moveby.asset.a14) {
+    x = -12, y = 0, z = 640, yaw = 74, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o63 = image(moveby.asset.a15) {
+    x = 4, y = 0, z = 650, yaw = 81, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o64 = image(moveby.asset.a16) {
+    x = -5, y = 0, z = 660, yaw = 88, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o65 = image(moveby.asset.a17) {
+    x = 6, y = 0, z = 670, yaw = 95, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o66 = image(moveby.asset.a18) {
+    x = -7, y = 0, z = 680, yaw = 102, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o67 = image(moveby.asset.a19) {
+    x = 8, y = 0, z = 690, yaw = 109, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o68 = image(moveby.asset.a20) {
+    x = -9, y = 0, z = 700, yaw = 116, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o69 = image(moveby.asset.a21) {
+    x = 10, y = 0, z = 710, yaw = 123, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o70 = image(moveby.asset.a22) {
+    x = -11, y = 0, z = 720, yaw = 130, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o71 = image(moveby.asset.a23) {
+    x = 12, y = 0, z = 730, yaw = 137, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o72 = image(moveby.asset.a0) {
+    x = -4, y = 0, z = 740, yaw = 144, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o73 = image(moveby.asset.a1) {
+    x = 5, y = 0, z = 750, yaw = 151, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o74 = image(moveby.asset.a2) {
+    x = -6, y = 0, z = 760, yaw = 158, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o75 = image(moveby.asset.a3) {
+    x = 7, y = 0, z = 770, yaw = 165, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o76 = image(moveby.asset.a4) {
+    x = -8, y = 0, z = 780, yaw = 172, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o77 = image(moveby.asset.a5) {
+    x = 9, y = 0, z = 790, yaw = 179, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o78 = image(moveby.asset.a6) {
+    x = -10, y = 0, z = 800, yaw = 186, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o79 = image(moveby.asset.a7) {
+    x = 11, y = 0, z = 810, yaw = 193, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o80 = image(moveby.asset.a8) {
+    x = -12, y = 0, z = 820, yaw = 200, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o81 = image(moveby.asset.a9) {
+    x = 4, y = 0, z = 830, yaw = 207, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o82 = image(moveby.asset.a10) {
+    x = -5, y = 0, z = 840, yaw = 214, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o83 = image(moveby.asset.a11) {
+    x = 6, y = 0, z = 850, yaw = 221, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o84 = image(moveby.asset.a12) {
+    x = -7, y = 0, z = 860, yaw = 228, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o85 = image(moveby.asset.a13) {
+    x = 8, y = 0, z = 870, yaw = 235, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o86 = image(moveby.asset.a14) {
+    x = -9, y = 0, z = 880, yaw = 242, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o87 = image(moveby.asset.a15) {
+    x = 10, y = 0, z = 890, yaw = 249, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o88 = image(moveby.asset.a16) {
+    x = -11, y = 0, z = 900, yaw = 256, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o89 = image(moveby.asset.a17) {
+    x = 12, y = 0, z = 910, yaw = 263, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o90 = image(moveby.asset.a18) {
+    x = -4, y = 0, z = 920, yaw = 270, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o91 = image(moveby.asset.a19) {
+    x = 5, y = 0, z = 930, yaw = 277, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o92 = image(moveby.asset.a20) {
+    x = -6, y = 0, z = 940, yaw = 284, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o93 = image(moveby.asset.a21) {
+    x = 7, y = 0, z = 950, yaw = 291, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o94 = image(moveby.asset.a22) {
+    x = -8, y = 0, z = 960, yaw = 298, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o95 = image(moveby.asset.a23) {
+    x = 9, y = 0, z = 970, yaw = 305, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o96 = image(moveby.asset.a0) {
+    x = -10, y = 0, z = 980, yaw = 312, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o97 = image(moveby.asset.a1) {
+    x = 11, y = 0, z = 990, yaw = 319, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o98 = image(moveby.asset.a2) {
+    x = -12, y = 0, z = 1000, yaw = 326, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o99 = image(moveby.asset.a3) {
+    x = 4, y = 0, z = 1010, yaw = 333, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o100 = image(moveby.asset.a4) {
+    x = -5, y = 0, z = 1020, yaw = 340, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o101 = image(moveby.asset.a5) {
+    x = 6, y = 0, z = 1030, yaw = 347, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o102 = image(moveby.asset.a6) {
+    x = -7, y = 0, z = 1040, yaw = 354, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o103 = image(moveby.asset.a7) {
+    x = 8, y = 0, z = 1050, yaw = 1, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o104 = image(moveby.asset.a8) {
+    x = -9, y = 0, z = 1060, yaw = 8, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o105 = image(moveby.asset.a9) {
+    x = 10, y = 0, z = 1070, yaw = 15, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o106 = image(moveby.asset.a10) {
+    x = -11, y = 0, z = 1080, yaw = 22, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o107 = image(moveby.asset.a11) {
+    x = 12, y = 0, z = 1090, yaw = 29, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o108 = image(moveby.asset.a12) {
+    x = -4, y = 0, z = 1100, yaw = 36, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o109 = image(moveby.asset.a13) {
+    x = 5, y = 0, z = 1110, yaw = 43, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o110 = image(moveby.asset.a14) {
+    x = -6, y = 0, z = 1120, yaw = 50, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o111 = image(moveby.asset.a15) {
+    x = 7, y = 0, z = 1130, yaw = 57, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o112 = image(moveby.asset.a16) {
+    x = -8, y = 0, z = 1140, yaw = 64, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o113 = image(moveby.asset.a17) {
+    x = 9, y = 0, z = 1150, yaw = 71, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o114 = image(moveby.asset.a18) {
+    x = -10, y = 0, z = 1160, yaw = 78, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o115 = image(moveby.asset.a19) {
+    x = 11, y = 0, z = 1170, yaw = 85, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o116 = image(moveby.asset.a20) {
+    x = -12, y = 0, z = 1180, yaw = 92, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o117 = image(moveby.asset.a21) {
+    x = 4, y = 0, z = 1190, yaw = 99, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o118 = image(moveby.asset.a22) {
+    x = -5, y = 0, z = 1200, yaw = 106, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o119 = image(moveby.asset.a23) {
+    x = 6, y = 0, z = 1210, yaw = 113, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o120 = image(moveby.asset.a0) {
+    x = -7, y = 0, z = 1220, yaw = 120, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o121 = image(moveby.asset.a1) {
+    x = 8, y = 0, z = 1230, yaw = 127, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o122 = image(moveby.asset.a2) {
+    x = -9, y = 0, z = 1240, yaw = 134, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o123 = image(moveby.asset.a3) {
+    x = 10, y = 0, z = 1250, yaw = 141, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o124 = image(moveby.asset.a4) {
+    x = -11, y = 0, z = 1260, yaw = 148, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o125 = image(moveby.asset.a5) {
+    x = 12, y = 0, z = 1270, yaw = 155, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o126 = image(moveby.asset.a6) {
+    x = -4, y = 0, z = 1280, yaw = 162, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o127 = image(moveby.asset.a7) {
+    x = 5, y = 0, z = 1290, yaw = 169, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o128 = image(moveby.asset.a8) {
+    x = -6, y = 0, z = 1300, yaw = 176, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o129 = image(moveby.asset.a9) {
+    x = 7, y = 0, z = 1310, yaw = 183, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o130 = image(moveby.asset.a10) {
+    x = -8, y = 0, z = 1320, yaw = 190, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o131 = image(moveby.asset.a11) {
+    x = 9, y = 0, z = 1330, yaw = 197, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o132 = image(moveby.asset.a12) {
+    x = -10, y = 0, z = 1340, yaw = 204, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o133 = image(moveby.asset.a13) {
+    x = 11, y = 0, z = 1350, yaw = 211, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o134 = image(moveby.asset.a14) {
+    x = -12, y = 0, z = 1360, yaw = 218, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o135 = image(moveby.asset.a15) {
+    x = 4, y = 0, z = 1370, yaw = 225, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o136 = image(moveby.asset.a16) {
+    x = -5, y = 0, z = 1380, yaw = 232, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o137 = image(moveby.asset.a17) {
+    x = 6, y = 0, z = 1390, yaw = 239, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o138 = image(moveby.asset.a18) {
+    x = -7, y = 0, z = 1400, yaw = 246, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o139 = image(moveby.asset.a19) {
+    x = 8, y = 0, z = 1410, yaw = 253, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o140 = image(moveby.asset.a20) {
+    x = -9, y = 0, z = 1420, yaw = 260, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o141 = image(moveby.asset.a21) {
+    x = 10, y = 0, z = 1430, yaw = 267, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o142 = image(moveby.asset.a22) {
+    x = -11, y = 0, z = 1440, yaw = 274, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o143 = image(moveby.asset.a23) {
+    x = 12, y = 0, z = 1450, yaw = 281, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o144 = image(moveby.asset.a0) {
+    x = -4, y = 0, z = 1460, yaw = 288, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o145 = image(moveby.asset.a1) {
+    x = 5, y = 0, z = 1470, yaw = 295, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o146 = image(moveby.asset.a2) {
+    x = -6, y = 0, z = 1480, yaw = 302, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o147 = image(moveby.asset.a3) {
+    x = 7, y = 0, z = 1490, yaw = 309, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o148 = image(moveby.asset.a4) {
+    x = -8, y = 0, z = 1500, yaw = 316, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o149 = image(moveby.asset.a5) {
+    x = 9, y = 0, z = 1510, yaw = 323, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o150 = image(moveby.asset.a6) {
+    x = -10, y = 0, z = 1520, yaw = 330, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o151 = image(moveby.asset.a7) {
+    x = 11, y = 0, z = 1530, yaw = 337, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o152 = image(moveby.asset.a8) {
+    x = -12, y = 0, z = 1540, yaw = 344, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o153 = image(moveby.asset.a9) {
+    x = 4, y = 0, z = 1550, yaw = 351, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o154 = image(moveby.asset.a10) {
+    x = -5, y = 0, z = 1560, yaw = 358, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o155 = image(moveby.asset.a11) {
+    x = 6, y = 0, z = 1570, yaw = 5, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o156 = image(moveby.asset.a12) {
+    x = -7, y = 0, z = 1580, yaw = 12, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o157 = image(moveby.asset.a13) {
+    x = 8, y = 0, z = 1590, yaw = 19, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o158 = image(moveby.asset.a14) {
+    x = -9, y = 0, z = 1600, yaw = 26, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o159 = image(moveby.asset.a15) {
+    x = 10, y = 0, z = 1610, yaw = 33, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o160 = image(moveby.asset.a16) {
+    x = -11, y = 0, z = 1620, yaw = 40, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o161 = image(moveby.asset.a17) {
+    x = 12, y = 0, z = 1630, yaw = 47, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o162 = image(moveby.asset.a18) {
+    x = -4, y = 0, z = 1640, yaw = 54, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o163 = image(moveby.asset.a19) {
+    x = 5, y = 0, z = 1650, yaw = 61, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o164 = image(moveby.asset.a20) {
+    x = -6, y = 0, z = 1660, yaw = 68, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o165 = image(moveby.asset.a21) {
+    x = 7, y = 0, z = 1670, yaw = 75, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o166 = image(moveby.asset.a22) {
+    x = -8, y = 0, z = 1680, yaw = 82, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o167 = image(moveby.asset.a23) {
+    x = 9, y = 0, z = 1690, yaw = 89, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o168 = image(moveby.asset.a0) {
+    x = -10, y = 0, z = 1700, yaw = 96, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o169 = image(moveby.asset.a1) {
+    x = 11, y = 0, z = 1710, yaw = 103, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o170 = image(moveby.asset.a2) {
+    x = -12, y = 0, z = 1720, yaw = 110, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o171 = image(moveby.asset.a3) {
+    x = 4, y = 0, z = 1730, yaw = 117, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o172 = image(moveby.asset.a4) {
+    x = -5, y = 0, z = 1740, yaw = 124, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o173 = image(moveby.asset.a5) {
+    x = 6, y = 0, z = 1750, yaw = 131, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o174 = image(moveby.asset.a6) {
+    x = -7, y = 0, z = 1760, yaw = 138, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o175 = image(moveby.asset.a7) {
+    x = 8, y = 0, z = 1770, yaw = 145, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o176 = image(moveby.asset.a8) {
+    x = -9, y = 0, z = 1780, yaw = 152, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o177 = image(moveby.asset.a9) {
+    x = 10, y = 0, z = 1790, yaw = 159, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o178 = image(moveby.asset.a10) {
+    x = -11, y = 0, z = 1800, yaw = 166, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o179 = image(moveby.asset.a11) {
+    x = 12, y = 0, z = 1810, yaw = 173, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o180 = image(moveby.asset.a12) {
+    x = -4, y = 0, z = 1820, yaw = 180, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o181 = image(moveby.asset.a13) {
+    x = 5, y = 0, z = 1830, yaw = 187, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o182 = image(moveby.asset.a14) {
+    x = -6, y = 0, z = 1840, yaw = 194, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o183 = image(moveby.asset.a15) {
+    x = 7, y = 0, z = 1850, yaw = 201, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o184 = image(moveby.asset.a16) {
+    x = -8, y = 0, z = 1860, yaw = 208, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o185 = image(moveby.asset.a17) {
+    x = 9, y = 0, z = 1870, yaw = 215, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o186 = image(moveby.asset.a18) {
+    x = -10, y = 0, z = 1880, yaw = 222, pitch = 0, roll = 0,
+    scale = 1.20 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o187 = image(moveby.asset.a19) {
+    x = 11, y = 0, z = 1890, yaw = 229, pitch = 0, roll = 0,
+    scale = 1.30 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object o188 = image(moveby.asset.a20) {
+    x = -12, y = 0, z = 1900, yaw = 236, pitch = 0, roll = 0,
+    scale = 1.40 + 0.1 sin(time * 4),
+    origin_x = 0.5, origin_y = 0
+}
+object o189 = image(moveby.asset.a21) {
+    x = 4, y = 0, z = 1910, yaw = 243, pitch = 0, roll = 0,
+    scale = 0.80 + 0.1 sin(time * 5),
+    origin_x = 0.5, origin_y = 0
+}
+object o190 = image(moveby.asset.a22) {
+    x = -5, y = 0, z = 1920, yaw = 250, pitch = 0, roll = 0,
+    scale = 0.90 + 0.1 sin(time * 1),
+    origin_x = 0.5, origin_y = 0
+}
+object o191 = image(moveby.asset.a23) {
+    x = 6, y = 0, z = 1930, yaw = 257, pitch = 0, roll = 0,
+    scale = 1.00 + 0.1 sin(time * 2),
+    origin_x = 0.5, origin_y = 0
+}
+object o192 = image(moveby.asset.a0) {
+    x = -7, y = 0, z = 1940, yaw = 264, pitch = 0, roll = 0,
+    scale = 1.10 + 0.1 sin(time * 3),
+    origin_x = 0.5, origin_y = 0
+}
+object s0 = text("SIGN 0") {
+    x = -3, y = 5, z = 30, yaw = 0, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 0),
+    color_r = 0, color_g = 0, color_b = 0
+}
+object s1 = text("SIGN 1") {
+    x = 3, y = 5, z = 54, yaw = 11, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 1),
+    color_r = 0.37, color_g = 0.53, color_b = 0.71
+}
+object s2 = text("SIGN 2") {
+    x = -3, y = 5, z = 78, yaw = 22, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 2),
+    color_r = 0.74, color_g = 0.06, color_b = 0.42
+}
+object s3 = text("SIGN 3") {
+    x = 3, y = 5, z = 102, yaw = 33, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 3),
+    color_r = 0.11, color_g = 0.59, color_b = 0.13
+}
+object s4 = text("SIGN 4") {
+    x = -3, y = 5, z = 126, yaw = 44, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 4),
+    color_r = 0.48, color_g = 0.12, color_b = 0.84
+}
+object s5 = text("SIGN 5") {
+    x = 3, y = 5, z = 150, yaw = 55, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 5),
+    color_r = 0.85, color_g = 0.65, color_b = 0.55
+}
+object s6 = text("SIGN 6") {
+    x = -3, y = 5, z = 174, yaw = 66, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 6),
+    color_r = 0.22, color_g = 0.18, color_b = 0.26
+}
+object s7 = text("SIGN 7") {
+    x = 3, y = 5, z = 198, yaw = 77, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 7),
+    color_r = 0.59, color_g = 0.71, color_b = 0.97
+}
+object s8 = text("SIGN 8") {
+    x = -3, y = 5, z = 222, yaw = 88, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 8),
+    color_r = 0.96, color_g = 0.24, color_b = 0.68
+}
+object s9 = text("SIGN 9") {
+    x = 3, y = 5, z = 246, yaw = 99, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 9),
+    color_r = 0.33, color_g = 0.77, color_b = 0.39
+}
+object s10 = text("SIGN 10") {
+    x = -3, y = 5, z = 270, yaw = 110, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 10),
+    color_r = 0.7, color_g = 0.3, color_b = 0.1
+}
+object s11 = text("SIGN 11") {
+    x = 3, y = 5, z = 294, yaw = 121, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 11),
+    color_r = 0.07, color_g = 0.83, color_b = 0.81
+}
+object s12 = text("SIGN 12") {
+    x = -3, y = 5, z = 318, yaw = 132, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 12),
+    color_r = 0.44, color_g = 0.36, color_b = 0.52
+}
+object s13 = text("SIGN 13") {
+    x = 3, y = 5, z = 342, yaw = 143, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 13),
+    color_r = 0.81, color_g = 0.89, color_b = 0.23
+}
+object s14 = text("SIGN 14") {
+    x = -3, y = 5, z = 366, yaw = 154, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 14),
+    color_r = 0.18, color_g = 0.42, color_b = 0.94
+}
+object s15 = text("SIGN 15") {
+    x = 3, y = 5, z = 390, yaw = 165, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 15),
+    color_r = 0.55, color_g = 0.95, color_b = 0.65
+}
+object s16 = text("SIGN 16") {
+    x = -3, y = 5, z = 414, yaw = 176, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 16),
+    color_r = 0.92, color_g = 0.48, color_b = 0.36
+}
+object s17 = text("SIGN 17") {
+    x = 3, y = 5, z = 438, yaw = 187, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 17),
+    color_r = 0.29, color_g = 0.01, color_b = 0.07
+}
+object s18 = text("SIGN 18") {
+    x = -3, y = 5, z = 462, yaw = 198, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 18),
+    color_r = 0.66, color_g = 0.54, color_b = 0.78
+}
+object s19 = text("SIGN 19") {
+    x = 3, y = 5, z = 486, yaw = 209, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 19),
+    color_r = 0.03, color_g = 0.07, color_b = 0.49
+}
+object s20 = text("SIGN 20") {
+    x = -3, y = 5, z = 510, yaw = 220, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 20),
+    color_r = 0.4, color_g = 0.6, color_b = 0.2
+}
+object s21 = text("SIGN 21") {
+    x = 3, y = 5, z = 534, yaw = 231, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 21),
+    color_r = 0.77, color_g = 0.13, color_b = 0.91
+}
+object s22 = text("SIGN 22") {
+    x = -3, y = 5, z = 558, yaw = 242, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 22),
+    color_r = 0.14, color_g = 0.66, color_b = 0.62
+}
+object s23 = text("SIGN 23") {
+    x = 3, y = 5, z = 582, yaw = 253, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 23),
+    color_r = 0.51, color_g = 0.19, color_b = 0.33
+}
+object s24 = text("SIGN 24") {
+    x = -3, y = 5, z = 606, yaw = 264, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 24),
+    color_r = 0.88, color_g = 0.72, color_b = 0.04
+}
+object s25 = text("SIGN 25") {
+    x = 3, y = 5, z = 630, yaw = 275, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 25),
+    color_r = 0.25, color_g = 0.25, color_b = 0.75
+}
+object s26 = text("SIGN 26") {
+    x = -3, y = 5, z = 654, yaw = 286, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 26),
+    color_r = 0.62, color_g = 0.78, color_b = 0.46
+}
+object s27 = text("SIGN 27") {
+    x = 3, y = 5, z = 678, yaw = 297, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 27),
+    color_r = 0.99, color_g = 0.31, color_b = 0.17
+}
+object s28 = text("SIGN 28") {
+    x = -3, y = 5, z = 702, yaw = 308, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 28),
+    color_r = 0.36, color_g = 0.84, color_b = 0.88
+}
+object s29 = text("SIGN 29") {
+    x = 3, y = 5, z = 726, yaw = 319, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 29),
+    color_r = 0.73, color_g = 0.37, color_b = 0.59
+}
+object s30 = text("SIGN 30") {
+    x = -3, y = 5, z = 750, yaw = 330, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 30),
+    color_r = 0.1, color_g = 0.9, color_b = 0.3
+}
+object s31 = text("SIGN 31") {
+    x = 3, y = 5, z = 774, yaw = 341, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 31),
+    color_r = 0.47, color_g = 0.43, color_b = 0.01
+}
+object s32 = text("SIGN 32") {
+    x = -3, y = 5, z = 798, yaw = 352, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 32),
+    color_r = 0.84, color_g = 0.96, color_b = 0.72
+}
+object s33 = text("SIGN 33") {
+    x = 3, y = 5, z = 822, yaw = 3, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 33),
+    color_r = 0.21, color_g = 0.49, color_b = 0.43
+}
+object s34 = text("SIGN 34") {
+    x = -3, y = 5, z = 846, yaw = 14, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 34),
+    color_r = 0.58, color_g = 0.02, color_b = 0.14
+}
+object s35 = text("SIGN 35") {
+    x = 3, y = 5, z = 870, yaw = 25, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 35),
+    color_r = 0.95, color_g = 0.55, color_b = 0.85
+}
+object s36 = text("SIGN 36") {
+    x = -3, y = 5, z = 894, yaw = 36, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 36),
+    color_r = 0.32, color_g = 0.08, color_b = 0.56
+}
+object s37 = text("SIGN 37") {
+    x = 3, y = 5, z = 918, yaw = 47, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 37),
+    color_r = 0.69, color_g = 0.61, color_b = 0.27
+}
+object s38 = text("SIGN 38") {
+    x = -3, y = 5, z = 942, yaw = 58, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 38),
+    color_r = 0.06, color_g = 0.14, color_b = 0.98
+}
+object s39 = text("SIGN 39") {
+    x = 3, y = 5, z = 966, yaw = 69, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 39),
+    color_r = 0.43, color_g = 0.67, color_b = 0.69
+}
+object s40 = text("SIGN 40") {
+    x = -3, y = 5, z = 990, yaw = 80, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 40),
+    color_r = 0.8, color_g = 0.2, color_b = 0.4
+}
+object s41 = text("SIGN 41") {
+    x = 3, y = 5, z = 1014, yaw = 91, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 41),
+    color_r = 0.17, color_g = 0.73, color_b = 0.11
+}
+object s42 = text("SIGN 42") {
+    x = -3, y = 5, z = 1038, yaw = 102, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 42),
+    color_r = 0.54, color_g = 0.26, color_b = 0.82
+}
+object s43 = text("SIGN 43") {
+    x = 3, y = 5, z = 1062, yaw = 113, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 43),
+    color_r = 0.91, color_g = 0.79, color_b = 0.53
+}
+object s44 = text("SIGN 44") {
+    x = -3, y = 5, z = 1086, yaw = 124, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 44),
+    color_r = 0.28, color_g = 0.32, color_b = 0.24
+}
+object s45 = text("SIGN 45") {
+    x = 3, y = 5, z = 1110, yaw = 135, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 45),
+    color_r = 0.65, color_g = 0.85, color_b = 0.95
+}
+object s46 = text("SIGN 46") {
+    x = -3, y = 5, z = 1134, yaw = 146, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 46),
+    color_r = 0.02, color_g = 0.38, color_b = 0.66
+}
+object s47 = text("SIGN 47") {
+    x = 3, y = 5, z = 1158, yaw = 157, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 47),
+    color_r = 0.39, color_g = 0.91, color_b = 0.37
+}
+object s48 = text("SIGN 48") {
+    x = -3, y = 5, z = 1182, yaw = 168, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 48),
+    color_r = 0.76, color_g = 0.44, color_b = 0.08
+}
+object s49 = text("SIGN 49") {
+    x = 3, y = 5, z = 1206, yaw = 179, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 49),
+    color_r = 0.13, color_g = 0.97, color_b = 0.79
+}
+object s50 = text("SIGN 50") {
+    x = -3, y = 5, z = 1230, yaw = 190, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 50),
+    color_r = 0.5, color_g = 0.5, color_b = 0.5
+}
+object s51 = text("SIGN 51") {
+    x = 3, y = 5, z = 1254, yaw = 201, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 51),
+    color_r = 0.87, color_g = 0.03, color_b = 0.21
+}
+object s52 = text("SIGN 52") {
+    x = -3, y = 5, z = 1278, yaw = 212, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 52),
+    color_r = 0.24, color_g = 0.56, color_b = 0.92
+}
+object s53 = text("SIGN 53") {
+    x = 3, y = 5, z = 1302, yaw = 223, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 53),
+    color_r = 0.61, color_g = 0.09, color_b = 0.63
+}
+object s54 = text("SIGN 54") {
+    x = -3, y = 5, z = 1326, yaw = 234, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 54),
+    color_r = 0.98, color_g = 0.62, color_b = 0.34
+}
+object s55 = text("SIGN 55") {
+    x = 3, y = 5, z = 1350, yaw = 245, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 55),
+    color_r = 0.35, color_g = 0.15, color_b = 0.05
+}
+object s56 = text("SIGN 56") {
+    x = -3, y = 5, z = 1374, yaw = 256, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 56),
+    color_r = 0.72, color_g = 0.68, color_b = 0.76
+}
+object s57 = text("SIGN 57") {
+    x = 3, y = 5, z = 1398, yaw = 267, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 57),
+    color_r = 0.09, color_g = 0.21, color_b = 0.47
+}
+object s58 = text("SIGN 58") {
+    x = -3, y = 5, z = 1422, yaw = 278, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 58),
+    color_r = 0.46, color_g = 0.74, color_b = 0.18
+}
+object s59 = text("SIGN 59") {
+    x = 3, y = 5, z = 1446, yaw = 289, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 59),
+    color_r = 0.83, color_g = 0.27, color_b = 0.89
+}
+object s60 = text("SIGN 60") {
+    x = -3, y = 5, z = 1470, yaw = 300, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 60),
+    color_r = 0.2, color_g = 0.8, color_b = 0.6
+}
+object s61 = text("SIGN 61") {
+    x = 3, y = 5, z = 1494, yaw = 311, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 61),
+    color_r = 0.57, color_g = 0.33, color_b = 0.31
+}
+object s62 = text("SIGN 62") {
+    x = -3, y = 5, z = 1518, yaw = 322, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 62),
+    color_r = 0.94, color_g = 0.86, color_b = 0.02
+}
+object s63 = text("SIGN 63") {
+    x = 3, y = 5, z = 1542, yaw = 333, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 63),
+    color_r = 0.31, color_g = 0.39, color_b = 0.73
+}
+object s64 = text("SIGN 64") {
+    x = -3, y = 5, z = 1566, yaw = 344, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 64),
+    color_r = 0.68, color_g = 0.92, color_b = 0.44
+}
+object s65 = text("SIGN 65") {
+    x = 3, y = 5, z = 1590, yaw = 355, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 65),
+    color_r = 0.05, color_g = 0.45, color_b = 0.15
+}
+object s66 = text("SIGN 66") {
+    x = -3, y = 5, z = 1614, yaw = 6, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 66),
+    color_r = 0.42, color_g = 0.98, color_b = 0.86
+}
+object s67 = text("SIGN 67") {
+    x = 3, y = 5, z = 1638, yaw = 17, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 67),
+    color_r = 0.79, color_g = 0.51, color_b = 0.57
+}
+object s68 = text("SIGN 68") {
+    x = -3, y = 5, z = 1662, yaw = 28, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 68),
+    color_r = 0.16, color_g = 0.04, color_b = 0.28
+}
+object s69 = text("SIGN 69") {
+    x = 3, y = 5, z = 1686, yaw = 39, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 69),
+    color_r = 0.53, color_g = 0.57, color_b = 0.99
+}
+object s70 = text("SIGN 70") {
+    x = -3, y = 5, z = 1710, yaw = 50, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 70),
+    color_r = 0.9, color_g = 0.1, color_b = 0.7
+}
+object s71 = text("SIGN 71") {
+    x = 3, y = 5, z = 1734, yaw = 61, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 71),
+    color_r = 0.27, color_g = 0.63, color_b = 0.41
+}
+object s72 = text("SIGN 72") {
+    x = -3, y = 5, z = 1758, yaw = 72, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 72),
+    color_r = 0.64, color_g = 0.16, color_b = 0.12
+}
+object s73 = text("SIGN 73") {
+    x = 3, y = 5, z = 1782, yaw = 83, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 73),
+    color_r = 0.01, color_g = 0.69, color_b = 0.83
+}
+object s74 = text("SIGN 74") {
+    x = -3, y = 5, z = 1806, yaw = 94, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 74),
+    color_r = 0.38, color_g = 0.22, color_b = 0.54
+}
+object s75 = text("SIGN 75") {
+    x = 3, y = 5, z = 1830, yaw = 105, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 75),
+    color_r = 0.75, color_g = 0.75, color_b = 0.25
+}
+object s76 = text("SIGN 76") {
+    x = -3, y = 5, z = 1854, yaw = 116, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 76),
+    color_r = 0.12, color_g = 0.28, color_b = 0.96
+}
+object s77 = text("SIGN 77") {
+    x = 3, y = 5, z = 1878, yaw = 127, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 77),
+    color_r = 0.49, color_g = 0.81, color_b = 0.67
+}
+object s78 = text("SIGN 78") {
+    x = -3, y = 5, z = 1902, yaw = 138, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 78),
+    color_r = 0.86, color_g = 0.34, color_b = 0.38
+}
+object s79 = text("SIGN 79") {
+    x = 3, y = 5, z = 1926, yaw = 149, height = 3,
+    alpha = 0.5 + 0.5 sin(time + 79),
+    color_r = 0.23, color_g = 0.87, color_b = 0.09
+}
+object s80 = text("SIGN 80") {
+    x = -3, y = 5, z = 1950, yaw = 160, height = 4,
+    alpha = 0.5 + 0.5 sin(time + 80),
+    color_r = 0.6, color_g = 0.4, color_b = 0.8
+}
+object s81 = text("SIGN 81") {
+    x = 3, y = 5, z = 1974, yaw = 171, height = 2,
+    alpha = 0.5 + 0.5 sin(time + 81),
+    color_r = 0.97, color_g = 0.93, color_b = 0.51
+}

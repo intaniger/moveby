@@ -24,8 +24,8 @@ pub struct SceneryLayer {
     /// stable backing pointer (the field layer's `vbuf` twin). `pub`: not a JS type; Rust-public so `tests/`
     /// can assert against it.
     pub vbuf: Vec<f32>,
-    /// `N_objects · VERTS_PER_QUAD_INDEXED · SCENERY_FLOATS_PER_VERTEX` — the scenery's per-frame worst case,
-    /// computed once by `new`. Sizes `vbuf` AND the GL scenery store (`max_scenery_draw_bytes`).
+    /// `(N_objects + N_placed) · VERTS_PER_QUAD_INDEXED · SCENERY_FLOATS_PER_VERTEX` — the scenery's
+    /// per-frame worst case, computed once by `new`. Sizes `vbuf` AND the GL scenery store (`max_scenery_draw_bytes`).
     pub(crate) max_floats: usize,
     /// emit-hotpath-bounds §② — direct-address table `sprite id → palette index` (into `config.sprites`),
     /// built ONCE by `new` so the per-frame billboard emit joins each object to its sprite in O(1)
@@ -64,16 +64,18 @@ impl SceneryLayer {
     /// Validate (O-codes) and s-sort the config against the route, then size every store — the
     /// SINGLE site for the `config` ↔ `max_floats` ↔ `vbuf` invariant (§1: state confined behind one seam),
     /// shared by `Engine::from_parts` (the JS path) and `demo_with_scenery` (the `tests/` path). The store
-    /// is sized to the per-frame worst case `N_objects · VERTS_PER_QUAD_INDEXED · SCENERY_FLOATS_PER_VERTEX`
-    /// (every declared object visible at once — quad-index-buffer Phase 5: scenery emits 4 unique
-    /// corners/object via `push_quad4!`, not 6), so `vbuf` never reallocates ⇒ the
+    /// is sized to the per-frame worst case `(N_objects + N_placed) · VERTS_PER_QUAD_INDEXED ·
+    /// SCENERY_FLOATS_PER_VERTEX` (every road-frame and placed card visible at once — quad-index-buffer
+    /// Phase 5: scenery emits 4 unique corners/object via `push_quad4!`, not 6), so `vbuf` never reallocates ⇒ the
     /// `fill_scenery_and_view` `unsafe` view's backing pointer is stable (the field layer's `vbuf` twin).
     /// This is also OQ1's resolved capacity formula — the fail-loud Uint16 guard (Phase 6, JS) is what
     /// actually protects this count against the 16,383-quad index cap; this sizing is unaffected by it.
     pub(crate) fn new(core: &Core, config: SceneryConfig) -> Result<SceneryLayer, SceneryError> {
         let validated = validate_scenery(config, core.track_length())?;
-        let max_floats =
-            validated.objects.len() * VERTS_PER_QUAD_INDEXED * SCENERY_FLOATS_PER_VERTEX;
+        // Road-frame and placed cards share the one store: a placed card draws through it too.
+        let max_floats = (validated.objects.len() + validated.placed.len())
+            * VERTS_PER_QUAD_INDEXED
+            * SCENERY_FLOATS_PER_VERTEX;
         // ── emit-hotpath-bounds §② — the sprite-id → palette-index direct-address table (CLRS 11.1), built
         // ONCE so the per-frame emit's sprite join is O(1), not an O(P) `find()` scan. O2 bounds every id <
         // cols·rows and forbids duplicates ⇒ the table is exact; `u32::MAX` marks a grid cell with no sprite.

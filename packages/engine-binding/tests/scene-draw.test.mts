@@ -4,38 +4,18 @@
 // the language's own value of every leaf (the oracle). A frame the library gathers must equal that
 // value, bit for bit. The engine is the gate build: run `bun run --cwd packages/wasm-engine
 // build:stable` once. bunfig.toml preloads the plugin through which bun loads it.
-import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
-import { Engine, encode_config_bytes } from '@repo/wasm-engine'
+import { Engine } from '@repo/wasm-engine'
 import * as engineGlue from '../../wasm-engine/dist/wasm_engine_bg.js'
 import * as engineWasm from '../../wasm-engine/dist/wasm_engine_bg.wasm'
-import { type Layer, MovebyError, createScene, road, scenery, text } from '@repo/engine-binding/scene'
+import { type Layer, createScene, road, scenery, text } from '@repo/engine-binding/scene'
 import {
-  type Asset, type GatherPlan, type LoadInputs, type Track, asset, checkScene, loadTrack, readHostTable,
+  type Asset, type LoadInputs, type Track, asset, checkScene, loadTrack, readHostTable,
 } from '@repo/engine-binding/scene-module'
+import {
+  FIXTURES, SCENE_TRACK, TREE, expectedStage, faultAsync, faultOf, file, load, moduleOf,
+} from './scene-fixtures.mts'
 import { image, makeRecordingGl } from './recording-gl.mts'
-
-const DIST = new URL('../../wasm-engine/dist/wasm_engine_bg.wasm', import.meta.url)
-if (!existsSync(DIST)) {
-  throw new Error(`${DIST.pathname} is missing: run "bun run --cwd packages/wasm-engine build:stable"`)
-}
-
-interface Fixture {
-  readonly module: string
-  readonly host: string
-  readonly frames?: ReadonlyArray<{ readonly dynamic: object; readonly values: ReadonlyArray<unknown> }>
-}
-
-const FIXTURES: Readonly<Record<string, Fixture>> = JSON.parse(
-  readFileSync(new URL('./fixtures/scene-modules.json', import.meta.url), 'utf8'),
-).fixtures
-
-/// A fixture's file as bytes over a buffer of their own (the load takes no view into another buffer).
-function file(base64: string): Uint8Array<ArrayBuffer> {
-  const view = new Uint8Array(Buffer.from(base64, 'base64'))
-  const own = view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength)
-  return new Uint8Array<ArrayBuffer>(own)
-}
 
 /// A WebAssembly module with no code and one custom section, `moveby.host`, holding `host`: a host
 /// table in a module that exports nothing.
@@ -58,43 +38,6 @@ function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   return -1
 }
 
-/// A track for a scene, made with the studio encoder: the deployed route, an 8×8 atlas of 16-pixel
-/// cells, and the Minecraft font. No placed part (both sections version 1).
-const SCENE_TRACK: Uint8Array = encode_config_bytes({
-  polyline: readFileSync(new URL('../../wasm-engine/tests/fixtures/polyline.txt', import.meta.url), 'utf8').trim(),
-  scenery: { atlas: { cols: 8, rows: 8, pxWidth: 16, pxHeight: 16 }, sprites: [], objects: [] },
-  text: {
-    font: JSON.parse(
-      readFileSync(new URL('../../wasm-engine/tests/fixtures/minecraft_glyph_table.json', import.meta.url), 'utf8'),
-    ),
-    labels: [],
-  },
-})
-
-const TREE: Asset = asset('tree', { cell: 0, width: 6, height: 3 })
-
-/// Load a fixture's scene on the scene track. A scene's assets are the records given; `guide`'s one
-/// asset is `tree` by default.
-const load = (name: string, inputs: LoadInputs = { assets: [TREE] }): Promise<Track> =>
-  loadTrack(SCENE_TRACK, file(FIXTURES[name]!.module), inputs)
-
-/// A language value as the fixture keeps it: a number, or the word `NaN` for one.
-function number(value: unknown): number {
-  return value === 'NaN' ? NaN : (value as number)
-}
-
-/// What the staging block must hold after a frame: the language's value at each leaf, by the gather
-/// plan. Where no leaf feeds a slot, the asset's size, or the camera's default seat `(0, 2)`.
-function expectedStage(plan: GatherPlan, fixture: Fixture, frame: number, records: readonly Asset[]): unknown[] {
-  return Array.from(plan.map, (leaf, slot) => {
-    if (leaf >= 0) return number(fixture.frames![frame]!.values[leaf])
-    if (slot === 0) return 0
-    if (slot === 1) return 2
-    // The asset slots run two per asset: width at an even slot, height at an odd one.
-    return slot % 2 === 0 ? records[(slot - 2) >> 1]!.width : records[(slot - 2) >> 1]!.height
-  })
-}
-
 /// Draw every frame of a fixture in order and expect each frame's staging block to be the language's,
 /// slot for slot. The draw is the track's own, or a composed scene's when a test passes one.
 function expectLanguageValues(
@@ -108,31 +51,10 @@ function expectLanguageValues(
   fixture.frames!.forEach((frame, i) => {
     draw(frame.dynamic)
     const block = track.engine.value_view()
-    expectedStage(plan, fixture, i, records).forEach((expected, slot) => {
+    expectedStage(plan, frame.values!, records).forEach((expected, slot) => {
       expect(Object.is(block[slot], expected)).toBe(true, `frame ${i}, slot ${slot}`)
     })
   })
-}
-
-/// The fault of a call that must fail: its error, with the code and the detail a person reads.
-function faultOf(call: () => unknown): MovebyError {
-  try {
-    call()
-  } catch (error) {
-    expect(error).toBeInstanceOf(MovebyError)
-    return error as MovebyError
-  }
-  throw new Error('the call passed where it must fail')
-}
-
-async function faultAsync(call: () => Promise<unknown>): Promise<MovebyError> {
-  try {
-    await call()
-  } catch (error) {
-    expect(error).toBeInstanceOf(MovebyError)
-    return error as MovebyError
-  }
-  throw new Error('the call passed where it must fail')
 }
 
 /// The scene every test composes: the track under a recording GL, with every layer the track declares.
@@ -291,7 +213,7 @@ describe('the load', () => {
     const outOffset = readHostTable(host).outOffset
     expect(outOffset % 4).toBe(0)
     expect(host[35]).toBe(outOffset)
-    const module = file(guide.module)
+    const module = moduleOf(guide)
     const at = indexOfBytes(module, host)
     expect(at).toBeGreaterThan(0)
     const moved = module.slice()
@@ -316,6 +238,17 @@ describe('the frame', () => {
     // The road draws once per frame; each draw uploads its geometry in place first.
     expect(countOf(spy, 'drawElements')).toBeGreaterThanOrEqual(50)
     expect(countOf(spy, 'bufferSubData')).toBeGreaterThanOrEqual(50)
+  })
+
+  it("the scene's image draws: the placed tree reaches the scenery pass", async () => {
+    const { track, scene, spy } = makeScene(await load('guide'))
+    // The scenery store holds the placed card. At 0 bytes the pass would build no program and draw no
+    // image: the guide's track has no road-frame object.
+    expect(track.engine.max_scenery_draw_bytes()).toBeGreaterThan(0)
+    // Frame 0 stands the tree 20 m ahead of the eye (slots 4–6 of the block: x 12, y 0, z 20).
+    scene.draw(FIXTURES.guide!.frames![0]!.dynamic)
+    expect(Array.from(track.engine.value_view().subarray(4, 7))).toEqual([12, 0, 20])
+    expect(spy.draws.filter(({ program }) => program.includes('scenery'))).toHaveLength(1)
   })
 
   it('the pivot that follows time differs between two frames of that run', async () => {

@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The measurement page's shell. The bundle (`page.js`) asks for `@repo/wasm-engine` at run time;
+     the import map sends that name to the engine linked by hand (`engine-web.js`). `measure.ts` builds
+     both beside this file and serves the folder. -->
+<meta charset="utf-8" />
+<title>running</title>
+<style>
+  body { margin: 16px; font: 14px / 1.4 system-ui, sans-serif; background: #1b1b1f; color: #e6e6ea; }
+  canvas { display: block; border: 1px solid #55555c; }
+  pre { margin-top: 12px; padding: 12px; background: #101013; border-radius: 6px; overflow: auto; max-height: 40vh; }
+</style>
+<script type="importmap">
+  { "imports": { "@repo/wasm-engine": "./engine-web.js" } }
+</script>
+<canvas width="960" height="540"></canvas>
+<pre>measuring…</pre>
+<script type="module" src="./page.js"></script>
