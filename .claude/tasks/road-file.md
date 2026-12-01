@@ -8,14 +8,16 @@
 
 ## Status — latest (2026-12-02)
 
-All 5 phases are built and pass their test gates, on branch `rfc/road-file`. The plan is
-`implemented`. It is not reviewed (T8) and not merged. Tiger's executive order deferred every
-comprehension question: D36 to D40 below.
+All 5 phases are built and pass their test gates. The plan is `implemented`. It is on `main`, rebased
+onto `a8dcf77` and merged by Tiger's order. It is not reviewed (T8) and not pushed. Tiger's executive
+order deferred every comprehension question: D36 to D40 below.
 
 The two committed roads, as `road.json` files, draw the committed goldens bit for bit, with no bless.
-Measured against the base `bc98113`: `.wasm` full 219 949 → 223 633 B, lean 174 360 → 176 989 B, and
-`dist-tooling/` is new at 63 122 B. Both page `.d.ts` files are identical to the base.
-`bun run check-types` did not run: it needs a `nightly` toolchain alias. Both `tsc` legs ran alone.
+Measured against `a8dcf77`: `.wasm` full 220 697 → 224 561 B, lean 175 120 → 177 909 B, and
+`dist-tooling/` is new at 63 122 B. Both page `.d.ts` files are identical to `a8dcf77`'s.
+Gate on the merged tree: 780 Rust (260 × 3), 71 wasm, 144 bun, clippy 0, both `tsc`.
+`bun run check-types` does not run on this machine: there is no `nightly` toolchain. Its three builds
+pass with `nightly-2025-10-27` in its place.
 
 The build differs from the letter of this plan in these places. Tiger can reverse each one at review.
 

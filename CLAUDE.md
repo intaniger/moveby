@@ -703,7 +703,7 @@ board above.
 | `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in the three flavors |
 | `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests (they need `build:stable` once; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
 | `cargo clippy` (in `packages/wasm-engine/`) | lint. No new warning is accepted |
-| `bun run check-types` | builds the engine and type-checks the binding |
+| `bun run check-types` | builds the engine and type-checks the binding and `moveby-build` |
 | `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor), `dist-core/` (lean flavor) and `dist-tooling/` (the build's encoder, for Node) |
 | `bun run build` | the ship build. It needs a nightly toolchain |
 
