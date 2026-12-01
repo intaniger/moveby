@@ -5,8 +5,8 @@
 //! by crate path. Every definition lives in a module below — the façade in engine.rs over `Core` and one
 //! file per layer, the pure geometry leaves beside their owners (route/sample, base/atlas,
 //! layers/{road,field/mesh,text/layout}), each owner's schema + rules beside it
-//! (route/schema, layers/{field,scenery,text}/schema, anim/schema, base/{atlas,color}), the
-//! shared animation types in anim/, and the test-only API in test_ext.rs.
+//! (route/schema, layers/{field,scenery,text}/schema, base/{atlas,color}), and the test-only API in
+//! test_ext.rs.
 
 // ── Notation ──────────────────────────────────────────────────────────────────
 //
@@ -45,10 +45,9 @@
 // Process shorthands:
 //   DRY Don't-Repeat-Yourself · CQS Command-Query Separation · DCE Dead-Code Elimination
 //   E0502     Rust borrow-check error (conflicting borrows)
-//   E1–E6 / O1–O11  field / scenery validation rules (E3 is a retired row; see FieldError / SceneryError)
+//   E1–E6 / O1–O13  field / scenery validation rules (E3 and O8–O10 are retired; see FieldError / SceneryError)
 //   §N        section N of the cited RFC / contract (.claude/contracts/engine-scenery-*.v1)
 
-mod anim;
 mod base;
 pub mod camera;
 pub mod config_wire;
@@ -58,7 +57,7 @@ mod core;
 // `studio` feature: its only external callers are the two gated `#[wasm_bindgen]` roots (`Engine::new`,
 // `encode_config_bytes`), and everything it defines (`EngineConfig::decode` + `AtlasGrid`/`FontConfig::decode`
 // + `req_*` helpers) is module-internal, so it lifts out cleanly for the lean `dist-core` flavor
-// (engine-build-flavors RFC). `expr::parse` (sole caller `decode.rs`) DCEs with it.
+// (engine-build-flavors RFC).
 #[cfg(feature = "studio")]
 mod decode;
 mod engine;
@@ -71,16 +70,11 @@ pub mod test_ext;
 // the split), and `Side` is the #[wasm_bindgen] JS enum.
 pub use base::wire::WireError;
 pub use config_wire::{WIRE_VERSION, decode as decode_config, encode as encode_config};
-pub use base::{consts, expr, vec}; // OQ6 (a): the five moved modules keep their tests/ paths
+pub use base::{consts, vec}; // OQ6 (a): the moved modules keep their tests/ paths
 pub use route::{polyline, track};
 pub use consts::{
     FIELD_FLOATS_PER_VERTEX, FLOATS_PER_VERTEX, SCENERY_FLOATS_PER_VERTEX, TEXT_FLOATS_PER_VERTEX,
     VERTS_PER_QUAD_INDEXED,
-};
-pub use anim::schema::{
-    Driver, Oscillation, Preset, PropertyAnimation, SceneryAnimation, SceneryOscillation,
-    SceneryShape, ShapeBinding, ShapeParam, ShapeVar, Waveform,
-    KEYFRAMES_MAX, Keyframe, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES,
 };
 pub use base::atlas::AtlasGrid;
 pub use contract::EngineConfig;
@@ -105,5 +99,4 @@ pub use layers::field::mesh::{clip_lambda, field_tile_anchor, span_strip_range};
 pub use layers::road::dash_anchor;
 pub use layers::text::layout::{GlyphQuad, layout};
 pub use route::sample::{cursor_advance, sample_between};
-pub use anim::spring::{chain_boundaries, eval_chain, eval_oscillation, s_reach};
 pub use test_ext::EngineTestExt;

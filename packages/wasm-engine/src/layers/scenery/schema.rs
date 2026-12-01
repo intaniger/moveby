@@ -1,14 +1,8 @@
 //! SCENERY schema — the billboard contract (engine-scenery-objects.v1 §4/§5): `Sprite`,
 //! `SceneryObject`, `SceneryConfig`, the O-rules and their error type, behind the pure
-//! `validate_scenery` seam. The animation TYPES live in `anim/`; this file holds scenery's
-//! own rules ABOUT them (O9's `osc_bad`, O10's `shape_bad`).
+//! `validate_scenery` seam. The numbers O8–O10 are retired (lib-retire-animation).
 
-use crate::anim::schema::{
-    Driver, Oscillation, PropKind, SceneryAnimation, SceneryOscillation, SceneryShape,
-    ShapeVar, SHAPE_DOMAIN_SAMPLES, SHAPE_POSITION_SAMPLES, anim_bad,
-};
 use crate::base::atlas::AtlasGrid;
-use crate::base::expr::{self, VarSpelling};
 
 /// One sprite USED by the scene: a grid INDEX into the atlas + the world size the grid cannot give
 /// (engine-scenery-objects.v1 §4). `pub` fields: the `tests/` idiom + read by the emit. A missing
@@ -27,9 +21,7 @@ pub struct Sprite {
 
 /// One billboard, placed individually by JS (engine-scenery-objects.v1 §4). The SAME record for every
 /// object — overhead is just `lateral 0` + `elevationM = clearance` + a wide sprite (§1b; no enum).
-/// No longer `Copy` since v1.6: `shape` owns compiled `ExprProgram`s (heap `Vec<Instr>`, the
-/// RFC-ratified sketch) — construction-built, immutable, read by-ref on the emit path (never copied
-/// per frame), so `Clone` is the honest bound.
+/// Every property is a constant: the engine has no animation (lib-retire-animation).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneryObject {
     /// arc-length along the road (m), `0 ≤ s ≤ track_length`.
@@ -53,22 +45,8 @@ pub struct SceneryObject {
     /// CSS `transform-origin` convention: `originX ∈ [0,1]` (0 left edge, 0.5 center, 1 right), `originY ∈
     /// [0,1]` (0 foot, 1 top). Default `[0.5, 0]` = bottom-center = the v1.4 foot pivot ⇒ byte-identical (the
     /// origin cancels at zero rotation — it perturbs only a ROTATED card). Bounded to the card (O11) so the
-    /// off-foot translation stays ≤ card-size (the accepted cull residual). STATIC (not animatable): the
-    /// angles animate, the point they turn about does not.
+    /// off-foot translation stays ≤ card-size (the accepted cull residual).
     pub rotation_origin: [f32; 2],
-    /// v1.3 — optional per-property springs (scenery-object-animation.md). `None` ⇒ every property stays
-    /// its constant: byte-identical to v1.2 (guarantee 6.1 / 12). `Option<SceneryAnimation>` is `Copy`
-    /// (the whole chain is `Copy`).
-    pub animate: Option<SceneryAnimation>,
-    /// v1.x (scenery-idle-oscillation) — optional per-property LFO (perpetual ambient loop), COMPOSED onto
-    /// `animate`/base: `final = base + amplitude·wave` (C1, always-on; OQ2⊗OQ4). `None` ⇒ byte-identical.
-    /// `Copy` (6 × `Option<Oscillation>`, all `Copy`).
-    pub oscillate: Option<SceneryOscillation>,
-    /// v1.6 (scenery-shape-equation) — optional equation-shaped POSITIONAL props: each of `s`/`lateral`/
-    /// `elevationM` may instead be DERIVED each frame as `y = f(variable)` from the shared `t` track or
-    /// the vehicle's `position` (guarantee 13). `None` ⇒ byte-identical (6.1). Owning the compiled
-    /// programs (heap) is what ends `SceneryObject`'s `Copy` — see the struct doc.
-    pub shape: Option<SceneryShape>,
 }
 
 /// One LOOK a placed object binds to (lib-world-objects, Decision 1): the atlas cell and block
@@ -115,7 +93,7 @@ pub struct SceneryConfig {
     pub placed: Vec<PlacedObject>,
 }
 
-/// Why a `scenery` config was rejected (O1–O11, engine-scenery-objects.v1 §5; O7 reuses O2's code). A pure
+/// Why a `scenery` config was rejected (O1–O13, engine-scenery-objects.v1 §5; O7 reuses O2's code). A pure
 /// Rust error (not `JsError`) so
 /// `validate_scenery` is a `cargo test` seam to the EXACT rule; `from_parts` maps it to a short STABLE
 /// JS code (no `.wasm` prose — apps/studio translates it, like FieldError).
@@ -127,18 +105,8 @@ pub enum SceneryError {
     ObjectS,   // O4: object.s out of [0, track_length] / non-finite; or lateral|elevationM non-finite
     Scale,     // O5: object.scale < 0 or non-finite (0 is legal: "hidden" — the emit skips its draw)
     RotationNotFinite, // O6: object.rotationDeg non-finite (NaN / ±∞)
-    Anim, // O8 (v1.3): a PropertyAnimation with non-finite from/to/at, or response_* ≤ 0 / non-finite.
-    // (O7 = the v1.2 cellSpan block-fits-grid check; it REUSES this SCENERY_SPRITE code by extending
-    // the O2 sprite-entry loop, so it is no enum variant of its own. Unknown preset/driver is a decode
-    // boundary error, the Side/anchor type-validity precedent, NOT an O8 row.)
-    Osc, // O9 (idle oscillation): an Oscillation with non-finite amplitude/phase, period ≤ 0 / non-finite;
-    // or scale BOTH sprung AND oscillating (single-channel); or an oscillating scale with base −
-    // |amplitude| ≤ 0 (would invert/collapse the card).
-    Shape, // O10 (v1.6 shape): a binding's variable spelling ≠ its declared source (or `x` — sourceless
-           // in v1); a shaped prop also carrying animate/oscillate (single-channel); the `t` spec ⊕
-           // `x:"t"` bindings unpaired; bad ShapeParam numerics (range/at/over); or a non-finite f(vᵢ)
-           // on the per-source sampled span. Parse/caps failures throw EARLIER, at the decode boundary
-           // (the O8 `> 8`-keyframes bounded-config precedent).
+    // (O7 = the v1.2 cellSpan block-fits-grid check; it REUSES the SCENERY_SPRITE code by extending
+    // the O2 sprite-entry loop, so it is no enum variant of its own.)
     Origin, // O11 (scenery-rotation-origin): rotationOrigin non-finite, OR originX / originY outside [0, 1]
             // (the pivot must lie ON the card). Unlike O5/O6 this is NOT a convenience range — the bound is
             // load-bearing: an off-foot pivot translates the card off its foot-keyed cz sort/cull anchor, and
@@ -158,9 +126,6 @@ impl SceneryError {
             SceneryError::ObjectS => "SCENERY_OBJECT_S",
             SceneryError::Scale => "SCENERY_SCALE",
             SceneryError::RotationNotFinite => "SCENERY_ROTATION",
-            SceneryError::Anim => "SCENERY_ANIM",
-            SceneryError::Osc => "SCENERY_OSC",
-            SceneryError::Shape => "SCENERY_SHAPE",
             SceneryError::Origin => "SCENERY_ORIGIN",
             SceneryError::Asset => "SCENERY_ASSET",
             SceneryError::Placed => "SCENERY_PLACED",
@@ -168,7 +133,7 @@ impl SceneryError {
     }
 }
 
-/// Validate the `scenery` config (O1–O11 — the FIRST failure returns, atomic, contract §5) and SORT its
+/// Validate the `scenery` config (O1–O13 — the FIRST failure returns, atomic, contract §5) and SORT its
 /// objects by `s` (so the per-frame window is a binary-search slice, like the road/field).
 /// A PURE fn of `(scenery, track_length)` — the `cargo test` seam for the error model (§1: validation
 /// behind a pure fn). `pub`: the `tests/` idiom, not a JS export.
@@ -238,49 +203,6 @@ pub fn validate_scenery(
         {
             return Err(SceneryError::RotationNotFinite);
         }
-        // O8 (v1.3) — each animated property's spring is well-formed (finite from/to/at, a positive finite
-        // response scale — BOTH knobs checked, the active one chosen by `driver` downstream). The animatable
-        // SET is the fixed `props()` order (OQ4 open-for-extension). Unknown preset/driver was rejected at
-        // decode (§5 note). A build-time author error ⇒ fail loud.
-        if obj.animate.as_ref().is_some_and(|anim| {
-            PropKind::ALL
-                .iter()
-                .filter_map(|&kind| anim.get(kind).as_ref())
-                .any(anim_bad)
-        }) {
-            return Err(SceneryError::Anim);
-        }
-        // O9 (idle oscillation) — each oscillator numerically well-formed (finite amplitude/phase, period > 0),
-        // PLUS the `scale` rules: single-channel (scale can't be BOTH sprung and oscillating — keeps the domain
-        // guard a per-channel check) and the domain guard (an oscillating scale must keep base − |amplitude| > 0,
-        // else a non-positive scale inverts / collapses the card). The 5 unbounded props compose freely.
-        if let Some(osc) = &obj.oscillate {
-            if PropKind::ALL
-                .iter()
-                .filter_map(|&kind| osc.get(kind))
-                .any(osc_bad)
-            {
-                return Err(SceneryError::Osc);
-            }
-            if let Some(scale_osc) = osc.get(PropKind::Scale) {
-                let scale_also_sprung = obj
-                    .animate
-                    .as_ref()
-                    .is_some_and(|a| a.get(PropKind::Scale).is_some());
-                if scale_also_sprung || obj.scale - scale_osc.amplitude.abs() <= 0.0 {
-                    return Err(SceneryError::Osc);
-                }
-            }
-        }
-        // O10 (v1.6 shape) — the cross-field shape rules; parse/caps failures already threw at the
-        // decode boundary, so here every program is compiled and capped.
-        if obj
-            .shape
-            .as_ref()
-            .is_some_and(|shape| shape_bad(shape, obj, track_length))
-        {
-            return Err(SceneryError::Shape);
-        }
         // O11 (scenery-rotation-origin) — the pivot must lie ON the card: finite AND originX, originY ∈ [0,1].
         // The bound is load-bearing (not a convenience clamp like O5/O6): an off-foot pivot TRANSLATES the
         // rendered card off its foot-keyed cz sort/cull anchor, and [0,1]×[0,1] keeps that translation ≤
@@ -332,81 +254,3 @@ pub fn validate_scenery(
     scenery.objects.sort_by(|x, y| x.s.total_cmp(&y.s));
     Ok(scenery)
 }
-
-/// True when an idle oscillator's numeric domain is bad (O9): non-finite amplitude/phase, or a period that is
-/// non-finite or `≤ 0` (the `mod period` divide + a degenerate cycle). The `scale` single-channel + domain
-/// rules are object-level (they need `obj.scale` / `obj.animate`), so they live inline in `validate_scenery`.
-fn osc_bad(o: &Oscillation) -> bool {
-    !o.amplitude.is_finite() || !o.phase.is_finite() || !o.period.is_finite() || o.period <= 0.0
-}
-
-/// A shape channel is malformed iff (O10, v1.6 — parse/caps already rejected at the decode boundary):
-/// the `t` spec and the `x:"t"` bindings don't PAIR (either without the other — dead or dangling
-/// config); the `ShapeParam` numerics are bad — `range` non-finite or `t0 ≥ t1`, `at` non-finite,
-/// `over ≤ 0`/non-finite (each would poison `resolve_shape_t` into NaN, a silent garble — §7 fail-loud);
-/// a shaped prop ALSO carries `animate`/`oscillate` (single-channel, OQ5 — one writer per value, incl.
-/// the v1.7 keyframed animate); a binding's recorded variable SPELLING mismatches its declared source
-/// (OQ4 strict: `t`-track ⇒ `t`, `position` ⇒ `s`; `x` is sourceless in v1 — the reserved coupling; a
-/// constant expression records no spelling and binds to any source); or `f` is non-finite at any point
-/// of the variable's per-source sampled span (OQ1: `t` exactly `[t0, t1]` at N = 257; `position` over
-/// `[0, track_length]` at N = 1025 — the between-samples residual is documented + dev-asserted at emit).
-fn shape_bad(shape: &SceneryShape, obj: &SceneryObject, track_length: f32) -> bool {
-    const SHAPED: [PropKind; 3] = [PropKind::S, PropKind::Lateral, PropKind::ElevationM];
-    // t ⊕ x:"t" pairing — a `t` spec with no consumer, or an `x:"t"` binding with no `t` spec.
-    let uses_t = SHAPED
-        .iter()
-        .any(|&k| shape.get(k).is_some_and(|b| b.x == ShapeVar::T));
-    if uses_t != shape.t.is_some() {
-        return true;
-    }
-    // The t spec's numeric domain — guards resolve_shape_t's divide and the sample span below.
-    if let Some(p) = &shape.t
-        && (!p.range[0].is_finite()
-            || !p.range[1].is_finite()
-            || p.range[0] >= p.range[1]
-            || !p.at.is_finite()
-            || !p.over.is_finite()
-            || p.over <= 0.0
-            // A DISTANCE sweep's raw progress is construction-bounded: |position − s − at| ≤
-            // track_length + |at| (both position and the anchor live on the track). Reject an `over`
-            // so small the worst-case raw OVERFLOWS f32 — an infinite raw through the looped
-            // `rem_euclid` wrap is NaN, a silent garbled card in release (§7; found by the
-            // fail-loud review dimension). The time driver's clock is unbounded, so its residual is
-            // handled at the wrap instead (resolve_shape_t saturates a non-finite wrap to t1).
-            || (matches!(p.driver, Driver::Distance)
-                && !((track_length + p.at.abs()) / p.over).is_finite()))
-    {
-        return true;
-    }
-    for kind in SHAPED {
-        let Some(binding) = shape.get(kind) else {
-            continue;
-        };
-        // single-channel: a shaped prop refuses its own spring AND its own LFO (OQ5).
-        if obj.animate.as_ref().is_some_and(|a| a.get(kind).is_some())
-            || obj
-                .oscillate
-                .as_ref()
-                .is_some_and(|o| o.get(kind).is_some())
-        {
-            return true;
-        }
-        // strict source-matched spelling + the per-source sampled domain span.
-        let (required, lo, hi, n) = match binding.x {
-            // pairing was checked above, so `t` is Some for every T binding (the else is unreachable).
-            ShapeVar::T => {
-                let Some(p) = &shape.t else { return true };
-                (VarSpelling::T, p.range[0], p.range[1], SHAPE_DOMAIN_SAMPLES)
-            }
-            ShapeVar::Position => (VarSpelling::S, 0.0, track_length, SHAPE_POSITION_SAMPLES),
-        };
-        if binding.program.spelling.is_some_and(|sp| sp != required) {
-            return true;
-        }
-        if !expr::finite_over(&binding.program, lo, hi, n) {
-            return true;
-        }
-    }
-    false
-}
-

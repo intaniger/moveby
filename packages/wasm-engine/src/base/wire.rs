@@ -12,7 +12,7 @@ use crate::base::varint::{read_svarint, read_uvarint, write_svarint, write_uvari
 #[derive(Debug, PartialEq)]
 pub enum WireError {
     /// W1 — a truncated / over-length varint, a length or count running past the file or its section,
-    /// an out-of-range enum byte or keyframe count (no finer variant exists — W1 is the malformed-value
+    /// an out-of-range enum byte (no finer variant exists — W1 is the malformed-value
     /// bucket), or invalid UTF-8. Carries the byte index; for an invalid value it is the byte AFTER the
     /// one that failed.
     Truncated(usize),
@@ -25,9 +25,6 @@ pub enum WireError {
     /// non-empty `fields` with `fields_atlas: None`: a span cannot be read without a grid. Carries
     /// `"fields_atlas"`.
     Unsupported(&'static str),
-    /// W6 — a shape program with a malformed / oversized / stack-invalid instruction stream (a hostile
-    /// blob), caught before it can underflow-panic `eval_expr` per frame. Carries the failing byte.
-    BadProgram(usize),
     /// W7 (engine-text-wire, encode-side only) — a font whose glyph metrics cannot losslessly encode
     /// under px-derive: a non-POT `scaleW`/`scaleH` (font-level; carries `usize::MAX`), or a glyph whose
     /// atlas-px x/y/width/height/xadvance isn't an exact value that fits u8 / round-trips its stored
@@ -53,7 +50,6 @@ impl WireError {
             WireError::Trailing(_) => "WIRE_TRAILING",
             WireError::Version(_) => "WIRE_VERSION",
             WireError::Unsupported(_) => "WIRE_UNSUPPORTED",
-            WireError::BadProgram(_) => "WIRE_PROGRAM",
             WireError::GlyphMetric(_) => "WIRE_GLYPH_METRIC",
             WireError::Section(_) => "WIRE_SECTION",
             WireError::Route => "WIRE_ROUTE",
@@ -62,21 +58,9 @@ impl WireError {
     }
 }
 
-/// The fixed-point category a property's endpoints / amplitude quantize under. `Scale` is the ONE `F32`
-/// (its sky-drop-sentinel range defeats a cm grid — the module-doc contract).
-#[derive(Clone, Copy)]
-pub(crate) enum Grain {
-    Metre,
-    Degree,
-    F32,
-}
-
-/// A geometric property's grain, by kind (the RFC grain-by-slot rule). Angles → degree, `scale` → f32,
-/// the three positional props → metre.
 // Fixed-point grains (OQ4). `scale` is deliberately NOT quantized (carried as `f32`); see the module doc.
 const METRE_SCALE: f32 = 100.0; // metre → cm
 const DEGREE_SCALE: f32 = 10.0; // degree → 0.1°
-const SECOND_SCALE: f32 = 100.0; // second → 0.01 s
 
 // The rotation origin's grain: a [0,1]-bounded fraction, the divider_color u8-fraction idiom
 // re-tuned to 254 (not 255) — 254 = 2×127 is exactly divisible by 2, so 0.5·254 = 127.0 exactly, and
@@ -93,10 +77,7 @@ pub(crate) fn qm(buf: &mut Vec<u8>, v: f32) {
 pub(crate) fn qd(buf: &mut Vec<u8>, v: f32) {
     write_svarint(buf, (v * DEGREE_SCALE).round() as i32);
 }
-pub(crate) fn qs(buf: &mut Vec<u8>, v: f32) {
-    write_svarint(buf, (v * SECOND_SCALE).round() as i32);
-}
-// A bounded, non-negative [0,1] fraction — unlike qm/qd/qs (unbounded deltas, hence signed zigzag
+// A bounded, non-negative [0,1] fraction — unlike qm/qd (unbounded deltas, hence signed zigzag
 // varint), this fits a bare u8 with no varint machinery at all (the divider_color idiom).
 pub(crate) fn qo(buf: &mut Vec<u8>, v: f32) {
     buf.push((v.clamp(0.0, 1.0) * ORIGIN_SCALE).round() as u8);
@@ -120,13 +101,6 @@ pub(crate) fn write_u16(buf: &mut Vec<u8>, v: u16) {
 pub(crate) fn write_str(buf: &mut Vec<u8>, s: &str) {
     write_uvarint(buf, s.len() as u32);
     buf.extend_from_slice(s.as_bytes());
-}
-pub(crate) fn put_grain(buf: &mut Vec<u8>, grain: Grain, v: f32) {
-    match grain {
-        Grain::Metre => qm(buf, v),
-        Grain::Degree => qd(buf, v),
-        Grain::F32 => write_f32(buf, v),
-    }
 }
 
 /// A bounds-checked byte cursor over the (possibly UNTRUSTED) blob. Every accessor returns a `WireError`
@@ -195,21 +169,11 @@ impl<'a> Reader<'a> {
     pub(crate) fn qd(&mut self) -> Result<f32, WireError> {
         Ok(self.svarint()? as f32 / DEGREE_SCALE)
     }
-    pub(crate) fn qs(&mut self) -> Result<f32, WireError> {
-        Ok(self.svarint()? as f32 / SECOND_SCALE)
-    }
     /// A bounded [0,1] fraction — a bare u8, no varint (the `qo` write-side twin, `ORIGIN_SCALE = 254`).
     /// NOT range-checked here: a hostile byte (255) decodes to a value slightly > 1.0, caught downstream
     /// by `validate_scenery`'s existing `SceneryError::Origin` (see `read_object`'s comment).
     pub(crate) fn qo(&mut self) -> Result<f32, WireError> {
         Ok(f32::from(self.u8()?) / ORIGIN_SCALE)
-    }
-    pub(crate) fn get_grain(&mut self, grain: Grain) -> Result<f32, WireError> {
-        match grain {
-            Grain::Metre => self.qm(),
-            Grain::Degree => self.qd(),
-            Grain::F32 => self.f32(),
-        }
     }
     /// A length-prefixed UTF-8 string. Bound-before-read (a hostile length past the buffer ⇒ W1, never an
     /// OOM `with_capacity`), and invalid UTF-8 ⇒ W1 (never a `from_utf8` panic).

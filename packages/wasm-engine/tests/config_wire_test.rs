@@ -1,25 +1,21 @@
 //! The gate for the binary `EngineConfig` codec (`config_wire.rs`). Native `cargo test` — the pure codec has no `JsValue` in the path (Core
 //! Principle 1 / PRINCIPLES §8). Covers:
-//! (a) round-trip `decode(encode(cfg)) == cfg` over EVERY field (base scalars incl. a sky-drop `scale`,
-//! both animation forms — a legacy-desugared `n = 1` chain AND a multi-keyframe chain, oscillation, a
-//! compiled `shape.expr`); (b) a byte-exact checked-in fixture (the twin anchor); (c) the ADVERSARIAL
-//! decode set the config blob demands as UNTRUSTED input — prefix truncation, over-long varint, an
-//! oversize count (bound-before-alloc, no OOM), invalid UTF-8, trailing garbage, a stack-invalid shape
-//! program; (d) the lossy-but-bounded grain contract `|v − q(v)| ≤ ½·grain`; (e) the one remaining
-//! fail-loud reject of a FILE-mode field span (`W5`); (f) the TEXT section — glyph geometry is BYTE-EXACT
-//! (px-derive, proven by a checked-in fixture + adversarial `W7` guards), label placement/animation is the
-//! same lossy-but-bounded grain as (d); (h) the section frame — every subset of layers, every frame fault,
-//! and a cut between two sections; (i) a version-4 file is refused.
+//! (a) round-trip `decode(encode(cfg)) == cfg` over EVERY field (base scalars incl. a sky-drop `scale`);
+//! (b) a byte-exact checked-in fixture (the twin anchor); (c) the ADVERSARIAL decode set the config blob
+//! demands as UNTRUSTED input — prefix truncation, over-long varint, an oversize count
+//! (bound-before-alloc, no OOM), invalid UTF-8, trailing garbage, an animation bit; (d) the
+//! lossy-but-bounded grain contract `|v − q(v)| ≤ ½·grain`; (e) the one remaining fail-loud reject of a
+//! FILE-mode field span (`W5`); (f) the TEXT section — glyph geometry is BYTE-EXACT (px-derive, proven by
+//! a checked-in fixture + adversarial `W7` guards), label placement is the same lossy-but-bounded grain
+//! as (d); (h) the section frame — every subset of layers, every frame fault, and a cut between two
+//! sections.
 
 use wasm_engine::{
-    AtlasGrid, DividerPattern, Driver, EngineConfig, FieldSpan, FontConfig, GlyphRecord,
-    KEYFRAMES_MAX, Keyframe, LaneSpan, Oscillation, PlacedLabel, PlacedObject, Preset,
-    PropertyAnimation, RoadLabel, SceneryAnimation, SceneryConfig, SceneryObject,
-    SceneryOscillation, SceneryShape, Side, Sprite, WIRE_VERSION,
-    Waveform, WireError,
+    AtlasGrid, DividerPattern, EngineConfig, FieldSpan, FontConfig, GlyphRecord, LaneSpan, PlacedLabel,
+    PlacedObject, RoadLabel, SceneryConfig, SceneryObject, Side, Sprite, WIRE_VERSION, WireError,
 };
 use wasm_engine::{Engine, EngineTestExt};
-use wasm_engine::{decode_config, encode_config, expr};
+use wasm_engine::{decode_config, encode_config};
 
 // ── Builders ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -36,9 +32,6 @@ fn base_object(s: f32) -> SceneryObject {
         pitch_deg: 0.0,
         roll_deg: 0.0,
         rotation_origin: [0.5, 0.0],
-        animate: None,
-        oscillate: None,
-        shape: None,
     }
 }
 
@@ -143,59 +136,6 @@ fn base_label(s: f32) -> RoadLabel {
 
 #[test]
 fn roundtrip_all_fields() {
-    // A legacy `{from:0, to:45}` (no `at`) desugars in `decode.rs` to the n=1 chain with `at =
-    // −response_distance` (= −15, the default). Reproducing THAT exact keyframe is what forces the P3 TS
-    // twin to get the desugar default right (the advisor's fixture note).
-    let legacy_desugar = PropertyAnimation {
-        driver: Driver::Distance,
-        from: 0.0,
-        keyframes: {
-            let mut k = [Keyframe {
-                at: 0.0,
-                value: 0.0,
-            }; KEYFRAMES_MAX];
-            k[0] = Keyframe {
-                at: -15.0,
-                value: 45.0,
-            };
-            k
-        },
-        n: 1,
-        preset: Preset::Gentle,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-    // A 3-keyframe momentum chain, with a NON-default response_distance (25) to exercise that flag.
-    let chain = PropertyAnimation {
-        driver: Driver::Distance,
-        from: 0.0,
-        keyframes: {
-            let mut k = [Keyframe {
-                at: 0.0,
-                value: 0.0,
-            }; KEYFRAMES_MAX];
-            k[0] = Keyframe {
-                at: 10.0,
-                value: -3.5,
-            };
-            k[1] = Keyframe {
-                at: 20.0,
-                value: 3.5,
-            };
-            k[2] = Keyframe {
-                at: 30.0,
-                value: 0.0,
-            };
-            k
-        },
-        n: 3,
-        preset: Preset::Stiff,
-        response_distance: 25.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-
     let mut rich = base_object(42.5);
     rich.lateral = -3.5;
     rich.elevation_m = 2.25;
@@ -203,41 +143,6 @@ fn roundtrip_all_fields() {
     rich.rotation_deg = 45.0;
     rich.pitch_deg = 12.5;
     rich.roll_deg = -90.0;
-    rich.animate = Some(SceneryAnimation {
-        rotation_deg: Some(legacy_desugar),
-        lateral: Some(chain),
-        ..Default::default()
-    });
-    rich.oscillate = Some(SceneryOscillation {
-        pitch_deg: Some(Oscillation {
-            waveform: Waveform::Sine,
-            amplitude: 5.0,
-            period: 2.0,
-            phase: 0.0,
-        }),
-        roll_deg: Some(Oscillation {
-            waveform: Waveform::Triangle,
-            amplitude: -10.0,
-            period: 1.5,
-            phase: 0.25,
-        }),
-        ..Default::default()
-    });
-    rich.shape = Some(SceneryShape {
-        t: Some(wasm_engine::ShapeParam {
-            range: [0.0, 6.5],
-            driver: Driver::Distance,
-            at: 0.0,
-            over: 100.0,
-            looped: true,
-        }),
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::T,
-            program: expr::parse("16*sin(t)^3").expect("heart curve compiles"),
-        }),
-        ..Default::default()
-    });
-
     let config = wrap(vec![base_object(10.0), rich]);
     let decoded = roundtrip(&config);
     assert_eq!(
@@ -325,8 +230,8 @@ fn wire_hostile_origin_byte_passes_through_decode_unvalidated() {
     let mut obj = base_object(1.0);
     obj.rotation_origin = [1.0, 1.0]; // any non-default origin to set has_origin
     let mut bytes = encode_config(&wrap(vec![obj])).unwrap();
-    // SCENERY is the last section and this object has no animate/oscillate/shape, so its two origin
-    // bytes end the blob. originX is the second-to-last byte.
+    // SCENERY is the last section and the origin is an object's last field, so its two bytes end the
+    // blob. originX is the second-to-last byte.
     let origin_byte_index = bytes.len() - 2;
     assert_eq!(
         bytes[origin_byte_index], 254,
@@ -569,154 +474,12 @@ fn bad_version_rejected() {
     );
 }
 
-#[test]
-fn bad_program_opcode_rejected() {
-    // Encode a shaped object, then corrupt the opcode stream so decode must reject the program (never
-    // build one `eval_expr` could underflow-panic on).
-    let mut shaped = base_object(1.0);
-    shaped.shape = Some(SceneryShape {
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::Position,
-            program: expr::parse("2*s").unwrap(),
-        }),
-        ..Default::default()
-    });
-    let mut bytes = encode_config(&wrap(vec![shaped])).unwrap();
-    // Flip the LAST byte (inside the program's instr stream) to an out-of-range opcode.
-    *bytes.last_mut().unwrap() = 99;
-    assert!(matches!(
-        decode_config(&bytes),
-        Err(WireError::BadProgram(_)) | Err(WireError::Truncated(_))
-    ));
-}
-
-/// The five expr-multiarg-functions (opcodes 14–18: `Max`/`Min`/`Step`/`Mix`/`Clamp`) round-trip
-/// byte-exact through a `shape` binding — additive opcodes, `WIRE_VERSION` unchanged.
-#[test]
-fn roundtrip_multiarg_shape_program() {
-    let mut shaped = base_object(2.0);
-    shaped.shape = Some(SceneryShape {
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::Position,
-            program: expr::parse("clamp(mix(0, step(5,s), 0.5), 0, 10)").expect("compiles"),
-        }),
-        ..Default::default()
-    });
-    let config = wrap(vec![shaped]);
-    let decoded = roundtrip(&config);
-    assert_eq!(
-        decoded, config,
-        "opcodes 14-18 round-trip exactly, additive, no WIRE_VERSION change FOR THIS FEATURE"
-    );
-    // The format is 5 for the sectioned frame, an unrelated change: the multiarg opcodes themselves
-    // stayed additive. This pin makes the next bump a deliberate act.
-    assert_eq!(WIRE_VERSION, 5);
-}
-
-/// A hostile blob whose `Mix` (opcode 17, ternary — needs 3 live operands) has only 2 pushed ahead
-/// of it must reject via `validate_program` at decode, never underflow-panic `eval_expr` (Core
-/// Principle 3). `write_program` serializes whatever `ExprProgram` it is given with no validation
-/// at encode time (the module doc's "depth is NOT written, decode re-derives + re-proves it" —
-/// `config_wire.rs:378`), so a hand-built stack-invalid program is the direct way to construct this
-/// blob rather than guessing at byte offsets.
-#[test]
-fn hostile_ternary_underflow_rejected() {
-    let mut shaped = base_object(1.0);
-    shaped.shape = Some(SceneryShape {
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::Position,
-            program: expr::ExprProgram {
-                instrs: vec![
-                    expr::Instr::Push(1.0),
-                    expr::Instr::Push(2.0),
-                    expr::Instr::Mix,
-                ],
-                depth: 1, // deliberately false — decode never trusts this, it re-derives via validate_program
-                spelling: None,
-            },
-        }),
-        ..Default::default()
-    });
-    let bytes = encode_config(&wrap(vec![shaped])).expect("encode does not validate program shape");
-    assert!(matches!(
-        decode_config(&bytes),
-        Err(WireError::BadProgram(_))
-    ));
-}
-
-/// `select` (opcode 19, quaternary, expr-select-function) round-trips byte-exact through a `shape`
-/// binding — additive, `WIRE_VERSION` unchanged, same discipline as `roundtrip_multiarg_shape_program`.
-#[test]
-fn roundtrip_select_shape_program() {
-    let mut shaped = base_object(2.0);
-    shaped.shape = Some(SceneryShape {
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::Position,
-            program: expr::parse("select(5, s, 0, 10)").expect("compiles"),
-        }),
-        ..Default::default()
-    });
-    let config = wrap(vec![shaped]);
-    let decoded = roundtrip(&config);
-    assert_eq!(
-        decoded, config,
-        "opcode 19 (select) round-trips exactly, additive, no WIRE_VERSION change"
-    );
-    assert_eq!(WIRE_VERSION, 5);
-}
-
-/// A hostile blob whose `Select` (opcode 19, quaternary — needs 4 live operands) has only 3 pushed
-/// ahead of it must reject via `validate_program` at decode, never underflow-panic `eval_expr` — the
-/// untrusted-wire twin of `hostile_ternary_underflow_rejected`, one operand wider.
-#[test]
-fn hostile_select_underflow_rejected() {
-    let mut shaped = base_object(1.0);
-    shaped.shape = Some(SceneryShape {
-        s: Some(wasm_engine::ShapeBinding {
-            x: wasm_engine::ShapeVar::Position,
-            program: expr::ExprProgram {
-                instrs: vec![
-                    expr::Instr::Push(1.0),
-                    expr::Instr::Push(2.0),
-                    expr::Instr::Push(3.0),
-                    expr::Instr::Select,
-                ],
-                depth: 1, // deliberately false — decode never trusts this, it re-derives via validate_program
-                spelling: None,
-            },
-        }),
-        ..Default::default()
-    });
-    let bytes = encode_config(&wrap(vec![shaped])).expect("encode does not validate program shape");
-    assert!(matches!(
-        decode_config(&bytes),
-        Err(WireError::BadProgram(_))
-    ));
-}
-
-#[test]
-fn validate_program_rejects_stack_invalid() {
-    use wasm_engine::expr::Instr;
-    // A lone binary op underflows the eval stack.
-    assert_eq!(expr::validate_program(&[Instr::Add]), None);
-    // Two operands but no operator ⇒ ends with depth 2, not 1.
-    assert_eq!(
-        expr::validate_program(&[Instr::Push(1.0), Instr::Push(2.0)]),
-        None
-    );
-    // A well-formed program returns its proven depth.
-    assert_eq!(
-        expr::validate_program(&[Instr::Push(1.0), Instr::LoadVar, Instr::Add]),
-        Some(2)
-    );
-}
-
 // ── (d) Lossy-but-bounded grain contract ──────────────────────────────────────────────────────────────
 
 #[test]
 fn grain_bounds_hold() {
     // Round-trip an arbitrary (non-grid-aligned) value through each category and assert the error is
-    // within ½·grain (metre 5 mm, degree 0.05°, second 5 ms). A tiny epsilon absorbs f32 division noise.
+    // within ½·grain (metre 5 mm, degree 0.05°). A tiny epsilon absorbs f32 division noise.
     const EPS: f32 = 1e-4;
     for &v in &[-1234.567_f32, 0.001, 89.999, 42.4242, -0.006] {
         let mut obj = base_object(500.0);
@@ -735,27 +498,6 @@ fn grain_bounds_hold() {
             "degree grain: {v} → {}",
             out.rotation_deg
         );
-    }
-    // second grain via an oscillator period.
-    for &p in &[0.007_f32, 2.4242, 59.999] {
-        let mut obj = base_object(1.0);
-        obj.oscillate = Some(SceneryOscillation {
-            pitch_deg: Some(Oscillation {
-                waveform: Waveform::Sine,
-                amplitude: 1.0,
-                period: p,
-                phase: 0.0,
-            }),
-            ..Default::default()
-        });
-        let decoded = roundtrip(&wrap(vec![obj]));
-        let out = decoded.scenery.unwrap().objects[0]
-            .oscillate
-            .unwrap()
-            .pitch_deg
-            .unwrap()
-            .period;
-        assert!((out - p).abs() <= 0.005 + EPS, "second grain: {p} → {out}");
     }
     // metre grain via a field span's start/end (config-wire-fields v1.1) — the RFC's own
     // "grain-bound property test extended to start/end".
@@ -1020,34 +762,11 @@ fn oversize_glyph_count_does_not_allocate() {
 
 // ── (P2) Engine::from_config_bytes — the bytes constructor converges with the shared core ─────────────
 
-/// A valid config on a REAL polyline track (large span ⇒ small-`s` objects in range), with a base object
-/// and an animated one — enough to drive the scenery + road emit both constructors share.
+/// A valid config on a REAL polyline track (large span ⇒ small-`s` objects in range), with two objects,
+/// one of them turned — enough to drive the scenery + road emit both constructors share.
 fn valid_track_config() -> EngineConfig {
-    let anim = PropertyAnimation {
-        driver: Driver::Distance,
-        from: 0.0,
-        keyframes: {
-            let mut k = [Keyframe {
-                at: 0.0,
-                value: 0.0,
-            }; KEYFRAMES_MAX];
-            k[0] = Keyframe {
-                at: -15.0,
-                value: 30.0,
-            };
-            k
-        },
-        n: 1,
-        preset: Preset::Wobbly,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-    let mut animated = base_object(30.0);
-    animated.animate = Some(SceneryAnimation {
-        rotation_deg: Some(anim),
-        ..Default::default()
-    });
+    let mut turned = base_object(30.0);
+    turned.rotation_deg = 30.0;
     EngineConfig {
         polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),
         elevation: None,
@@ -1066,7 +785,7 @@ fn valid_track_config() -> EngineConfig {
                 world_size: [2.0, 4.0],
                 cell_span: [1, 1],
             }],
-            objects: vec![base_object(20.0), animated],
+            objects: vec![base_object(20.0), turned],
             assets: vec![],
             placed: vec![],
         }),
@@ -1501,6 +1220,23 @@ fn v5_codes_are_stable() {
 }
 
 // ── lib-retire-animation: a file that holds animation fails loud ──────────────────────────────────────
+
+/// An object header with bit 0 (`animate`), 1 (`oscillate`) or 2 (`shape`) set is refused by name.
+#[test]
+fn an_object_header_with_an_animation_bit_is_refused() {
+    let bytes = encode_config(&wrap(vec![base_object(1.0)])).expect("the config encodes");
+    // SCENERY is the last section and holds one object, so its header is found from the end: header,
+    // header2, sprite(2), Δs(2), lateral(1).
+    let header = bytes.len() - 7;
+    assert_eq!(bytes[header..header + 2], [0, 0], "the offset points at the object header");
+    for bit in [0b001, 0b010, 0b100] {
+        let mut hostile = bytes.clone();
+        hostile[header] = bit;
+        let error = decode_config(&hostile).expect_err("an animation bit must not load");
+        assert_eq!(error, WireError::Anim(header));
+        assert_eq!(error.code(), "WIRE_ANIM");
+    }
+}
 
 /// A label header with bit 0 (`animate`) or bit 1 (`shape`) set is refused by name. The rest of such a
 /// label was animation data, so the reader stops at the header.

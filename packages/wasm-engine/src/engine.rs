@@ -3,8 +3,7 @@
 //! layer, each with its whole `impl` in its own file: core.rs, layers/road.rs, layers/field.rs,
 //! layers/scenery.rs, layers/text.rs. A layer reads the core and never another layer. The pure geometry
 //! leaves live beside their owners (route/sample, base/atlas, layers/field/mesh, layers/text/layout),
-//! each owner's schema + rules beside it, the shared animation types in anim/, and the test-only API in
-//! test_ext.rs.
+//! each owner's schema + rules beside it, and the test-only API in test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
 use crate::base::consts::{SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
@@ -44,8 +43,7 @@ pub struct Engine {
     /// The textured ground (layers/field.rs). `None` when the track has no field spans.
     #[wasm_bindgen(skip)]
     pub field: Option<FieldLayer>,
-    /// The roadside billboards and their animation state (layers/scenery.rs). `None` when the track
-    /// declares no scenery.
+    /// The roadside billboards (layers/scenery.rs). `None` when the track declares no scenery.
     #[wasm_bindgen(skip)]
     pub scenery: Option<SceneryLayer>,
     /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
@@ -219,22 +217,18 @@ impl Engine {
         self.core.track_length()
     }
 
-    /// Advance the clock by `dt` seconds — the `time`-driver animation clock (and the arming it feeds).
-    /// Call once per animation frame, before the `fill_*_and_view` calls. Position has no integrator
-    /// (lib-route-camera): `seek` owns the playhead. A `dt` that is negative or not finite does
-    /// nothing: the clock holds.
+    /// Advance the clock by `dt` seconds. Nothing in the engine reads the clock (lib-retire-animation).
+    /// Position has no integrator (lib-route-camera): `seek` owns the playhead. A `dt` that is negative
+    /// or not finite does nothing: the clock holds.
     pub fn update(&mut self, dt: f32) {
         self.core.advance(dt);
-        if let Some(scenery) = &mut self.scenery {
-            scenery.arm(&self.core); // level-triggered arming of time-driven springs (Design §7c)
-        }
     }
 
     pub fn position(&self) -> f32 {
         self.core.position
     }
 
-    /// The wall-clock accumulator (seconds) — the `time`-driver clock + the studio transport readout (OQ10).
+    /// The wall-clock accumulator (seconds) — the studio transport readout (OQ10).
     pub fn time(&self) -> f32 {
         self.core.time
     }
@@ -244,9 +238,6 @@ impl Engine {
     /// setter (CQS command). A NaN target is ignored: the playhead keeps its position.
     pub fn seek(&mut self, meters: f32) {
         self.core.seek(meters);
-        if let Some(scenery) = &mut self.scenery {
-            scenery.reconcile(&self.core); // re-derive the arm store for the new position (Design §7d)
-        }
     }
 
     /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, SCALE_FAR]`.

@@ -5,94 +5,13 @@
 
 use wasm_engine::EngineTestExt;
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{
-    CAMERA_HEIGHT, CULL_MAX_CZ, CULL_PAST_MARGIN_M, NEAR_PLANE, OVERHEAD_CLEARANCE_M,
-};
+use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, NEAR_PLANE, OVERHEAD_CLEARANCE_M};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    AtlasGrid, Driver, Engine, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation,
-    SCENERY_FLOATS_PER_VERTEX, SceneryAnimation, SceneryConfig, SceneryError, SceneryObject,
-    SceneryOscillation, Sprite, Waveform, chain_boundaries, eval_chain, eval_oscillation,
-    grid_cell_uv, s_reach, validate_scenery,
+    AtlasGrid, Engine, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryError, SceneryObject, Sprite,
+    grid_cell_uv, validate_scenery,
 };
 
-/// A v1 two-state spring as the `n = 1` keyframe chain (`from` + one keyframe `{at, to}`), with `boundaries`
-/// precomputed exactly as `set_scenery` would — so a test can `eval_chain(&spring, drv)` DIRECTLY (matching
-/// the engine's filled boundaries) AND feed the same spec through the engine. The emit-test workhorse.
-fn two_state(from: f32, to: f32, at: f32, preset: Preset, rd: f32, rdur: f32) -> PropertyAnimation {
-    let mut kf = [Keyframe {
-        at: 0.0,
-        value: 0.0,
-    }; KEYFRAMES_MAX];
-    kf[0] = Keyframe { at, value: to };
-    let mut a = PropertyAnimation {
-        driver: Driver::Distance,
-        from,
-        keyframes: kf,
-        n: 1,
-        preset,
-        response_distance: rd,
-        response_duration: rdur,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-    a.boundaries = chain_boundaries(&a);
-    a
-}
-
-/// The `two_state` twin for the TIME driver (boundaries are driver-independent for `n = 1`, so reusing
-/// `two_state`'s carry is correct — `boundaries[0] = (from, 0)` either way).
-fn two_state_time(
-    from: f32,
-    to: f32,
-    at: f32,
-    preset: Preset,
-    rd: f32,
-    rdur: f32,
-) -> PropertyAnimation {
-    PropertyAnimation {
-        driver: Driver::Time,
-        ..two_state(from, to, at, preset, rd, rdur)
-    }
-}
-
-/// A distance chain from `from` + a list of `(at, value)` keyframes (multi-keyframe builder for the O8 /
-/// momentum tests). Boundaries filled; on a deliberately-malformed chain the boundaries are never read
-/// (validation rejects first).
-fn chain_dist(from: f32, keyframes: &[(f32, f32)]) -> PropertyAnimation {
-    let mut kf = [Keyframe {
-        at: 0.0,
-        value: 0.0,
-    }; KEYFRAMES_MAX];
-    for (slot, &(at, value)) in kf.iter_mut().zip(keyframes) {
-        *slot = Keyframe { at, value };
-    }
-    let mut a = PropertyAnimation {
-        driver: Driver::Distance,
-        from,
-        keyframes: kf,
-        n: keyframes.len() as u8,
-        preset: Preset::Gentle,
-        response_distance: 15.0,
-        response_duration: 1.0,
-        boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-    };
-    a.boundaries = chain_boundaries(&a);
-    a
-}
-
-/// `valid_pa` with a non-finite keyframe VALUE / `at` (the O8 numeric-domain rejects for the v1 `to` / `at`).
-fn pa_kf_value(value: f32) -> PropertyAnimation {
-    let mut a = valid_pa();
-    a.keyframes[0].value = value;
-    a
-}
-fn pa_kf_at(at: f32) -> PropertyAnimation {
-    let mut a = valid_pa();
-    a.keyframes[0].at = at;
-    a
-}
-
-// Scenery's 5-float stride: [ndc_x, ndc_y, scale, uScaled, vScaled].
 const STRIDE: usize = SCENERY_FLOATS_PER_VERTEX;
 
 // The mock atlas the scenery fixtures share: a 2×2 / 64² sheet ⇒ 32-texel cells. ONE const so the
@@ -125,9 +44,6 @@ fn one_object_scenery(s: f32, lateral: f32, scale: f32) -> SceneryConfig {
             pitch_deg: 0.0,
             roll_deg: 0.0,
             rotation_origin: [0.5, 0.0],
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],
@@ -284,186 +200,27 @@ fn billboard_within_the_far_bound_still_renders() {
     );
 }
 
-// ── near / "past" cull (object-far-cull.md amendment, 2026-07-10) ──────────────────────────────────────
-
 #[test]
-fn billboard_is_culled_when_rendered_s_falls_more_than_the_buffer_behind_the_player() {
-    // The near-cull's own trap (object-far-cull.md Phase 1 plan): a STATIC object anchored behind the
-    // player is already eaten by the s-window pre-filter (`billboard_is_culled_when_behind_the_player`)
-    // — a static fixture would pass whether or not this near-cull exists, verifying nothing. This fixture
-    // is therefore s-ANIMATED: the authored anchor (70) sits BEHIND the window at player=80 (w_lo≈80.25)
-    // and is admitted ONLY because the `s` spring's reach widens the pre-filter margin — exactly the
-    // "extra objects this admits get culled in the build below" case the pre-filter comment anticipates.
-    let object_s = 70.0; // authored anchor — behind the window at margin=0
+fn a_scale_zero_object_draws_nothing() {
+    // O5: scale 0 is legal and means "hidden". The emit skips the draw, so no zero-area quad reaches the
+    // buffer. The same object at scale 1 draws one quad (the control).
     let position = 80.0;
-    let lateral = 45.0; // reproduces the grounded bend geometry (Amendment §"The geometry, grounded")
-    let s_spring = two_state(70.0, 50.0, -200.0, Preset::Gentle, 20.0, 1.0); // settles well before d=10
-    let rendered_s = eval_chain(&s_spring, position - object_s);
-    assert!(
-        (rendered_s - 50.0).abs() < 1.0,
-        "test setup must let the spring settle near its target (rendered_s={rendered_s})"
-    );
-
-    // (A) — the rendered position has fallen more than CULL_PAST_MARGIN_M behind the player.
-    assert!(
-        rendered_s < position - CULL_PAST_MARGIN_M,
-        "test setup must push the rendered s past the buffer (rendered_s={rendered_s}, bound={})",
-        position - CULL_PAST_MARGIN_M
-    );
-    // (B) — the AUTHORED anchor still clears the widened s-window pre-filter (margin from the SAME spring).
-    let margin = s_reach(&s_spring, object_s);
-    let w_lo = position + NEAR_PLANE;
-    assert!(
-        object_s > w_lo - margin,
-        "test setup must keep the anchor admitted by the widened pre-filter (anchor={object_s}, \
-         w_lo-margin={}, margin={margin})",
-        w_lo - margin
-    );
-    // (C) — the rendered position still projects in front of the camera today (visible, on-screen).
-    let cz = static_object_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the card visible today (cz={cz})"
-    );
-
-    let mut sa = one_object_scenery(object_s, lateral, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.core.position = position;
-    assert!(
-        engine.scenery_buffer().is_empty(),
-        "a card whose RENDERED s ({rendered_s}) has fallen more than CULL_PAST_MARGIN_M behind the \
-         player ({position}) must be culled even though it still projects in front of the camera \
-         (cz={cz}) — the near-cull's whole point"
-    );
+    let draw = |scale: f32| {
+        let mut engine = Engine::demo_with_scenery(one_object_scenery(90.0, 0.0, scale))
+            .expect("scale 0 and 1 both validate");
+        engine.core.position = position;
+        engine.scenery_buffer().len()
+    };
+    assert_eq!(draw(1.0), 4 * STRIDE, "control: a visible card is one quad");
+    assert_eq!(draw(0.0), 0, "a hidden card draws nothing");
 }
 
-#[test]
-fn billboard_animated_ahead_of_the_player_is_unaffected_by_the_near_cull() {
-    // Control 1 for the discriminating test above: same s-animated shape, rendered position stays AHEAD
-    // of the player ⇒ the near-cull must not touch it — a regression check on the `.map` → `.filter_map`
-    // refactor itself (independent of the existing byte-identical `s`-animation suite).
-    let object_s = 70.0;
-    let position = 80.0;
-    let lateral = 45.0;
-    let s_spring = two_state(70.0, 95.0, -200.0, Preset::Gentle, 20.0, 1.0); // settles ahead of the player
-    let rendered_s = eval_chain(&s_spring, position - object_s);
-    assert!(
-        rendered_s > position,
-        "test setup must keep the rendered s AHEAD of the player (rendered_s={rendered_s})"
-    );
-    let cz = static_object_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the card visible today (cz={cz})"
-    );
-
-    let mut sa = one_object_scenery(object_s, lateral, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.core.position = position;
-    assert_eq!(
-        engine.scenery_buffer().len(),
-        4 * STRIDE,
-        "an animated card still ahead of the player must render, unaffected by the near-cull"
-    );
-}
-
-#[test]
-fn billboard_within_the_past_buffer_still_renders() {
-    // Control 2 — the check that discriminates "buffered" from the ungraced `rendered_s < position` rule:
-    // an object whose RENDERED s lands only 5 m behind the player (inside CULL_PAST_MARGIN_M's 10 m grace
-    // distance) must still render. Anchor (95) sits ahead of the window with margin=0 already (95 >
-    // w_lo≈80.25) — admission needs no animation-margin help here; the animation instead swings the
-    // RENDERED position backward past the player, landing 5 m behind — the "animated object whose s
-    // changes during scrolling" case the near-cull exists for (Tiger's original amendment request).
-    let object_s = 95.0;
-    let position = 80.0;
-    let lateral = 45.0;
-    let s_spring = two_state(95.0, 75.0, -200.0, Preset::Gentle, 20.0, 1.0);
-    let rendered_s = eval_chain(&s_spring, position - object_s);
-    assert!(
-        (rendered_s - 75.0).abs() < 1.0,
-        "test setup must let the spring settle near its target (rendered_s={rendered_s})"
-    );
-    assert!(
-        rendered_s < position && rendered_s > position - CULL_PAST_MARGIN_M,
-        "test setup must land the rendered s WITHIN the buffer (rendered_s={rendered_s}, position={position})"
-    );
-    let cz = static_object_cz(rendered_s, lateral, position);
-    assert!(
-        cz > 0.0 && cz <= CULL_MAX_CZ,
-        "test setup must keep the card visible today (cz={cz})"
-    );
-
-    let mut sa = one_object_scenery(object_s, lateral, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    engine.core.position = position;
-    assert_eq!(
-        engine.scenery_buffer().len(),
-        4 * STRIDE,
-        "a card within the CULL_PAST_MARGIN_M grace distance must still render one full quad"
-    );
-}
-
-#[test]
-fn scale_zero_object_pops_in_once_its_own_scale_spring_settles_away_from_zero() {
-    // O5 (2026-08-05, Tiger's call): `obj.scale == 0` authors "starts hidden", and the gate must read
-    // the RESOLVED per-frame scale (after resolve_prop), not the declared `obj.scale` field frozen at
-    // authoring time — declared-field gating would keep a pop-in object hidden FOREVER, since
-    // `resolve_prop`'s spring arm never reads `obj.scale` again once `animate.scale` exists
-    // (`Some(spring) => eval_chain(..)`, `konst` is only its own never-hit fallback).
-    //
-    // Pre-trigger, PURE math (no engine/cull machinery involved): `eval_chain` at a very negative `du`
-    // must return exactly `from` == 0 — the spring hasn't started, so "hidden" is the correct read
-    // regardless of which field the render gate checks.
-    let scale_spring = two_state(0.0, 8.0, -200.0, Preset::Gentle, 20.0, 1.0);
-    let resolved_pre_trigger = eval_chain(&scale_spring, -1000.0);
-    assert_eq!(resolved_pre_trigger, 0.0, "test setup: far pre-trigger must resolve exactly to `from`");
-
-    // Post-trigger, ENGINE-level: object 10 m AHEAD of the player — inside the forward-looking window
-    // with no `s`-animation needed to admit it (unlike the near-cull suite above, which needs an `s`
-    // spring specifically because ITS object starts BEHIND the window) — so a render failure here can
-    // only be the scale gate, nothing else.
-    let object_s = 90.0;
-    let position = 80.0;
-    let resolved_after = eval_chain(&scale_spring, position - object_s);
-    assert!(
-        (resolved_after - 8.0).abs() < 0.1,
-        "test setup must let the spring settle near its target (resolved_after={resolved_after})"
-    );
-
-    let mut sa = one_object_scenery(object_s, 0.0, 0.0); // obj.scale == 0 — starts hidden
-    sa.objects[0].animate = Some(SceneryAnimation {
-        scale: Some(scale_spring),
-        ..Default::default()
-    });
-    let mut engine = Engine::demo_with_scenery(sa).expect("scale == 0 must validate (O5, hidden)");
-    engine.core.position = position;
-    assert_eq!(
-        engine.scenery_buffer().len(),
-        4 * STRIDE,
-        "once its own scale spring has carried it away from 0 (resolved_after={resolved_after}), a \
-         scale == 0 (declared) object must render — the pop-in the gate exists to allow"
-    );
-}
-
-// ── near-CLIP cull (cz < NEAR_PLANE, distinct from the s-position "past" cull above) ────────────────
+// ── near-CLIP cull (cz < NEAR_PLANE) ───────────────────────────────────────────────────────────────
 
 #[test]
 fn a_card_whose_cz_falls_inside_near_plane_is_culled() {
-    // A card can drift to within centimetres of the camera plane (a static object the player is almost
-    // exactly on top of, or an s/shape animation that converges there) without ever falling BEHIND it —
+    // A card can drift to within centimetres of the camera plane (an object the player is almost
+    // exactly on top of) without ever falling BEHIND it —
     // the vertex shader's per-vertex safety net (`step(u_nearPlane, cz)`) alone isn't the gate here; this
     // pins the sort-pass foot-level filter, which drops the card BEFORE it ever reaches the shader. This
     // is the discriminating case: cz strictly between 0 and NEAR_PLANE.
@@ -594,9 +351,6 @@ fn cards_emit_back_to_front_by_view_depth() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 40.0,
@@ -608,9 +362,6 @@ fn cards_emit_back_to_front_by_view_depth() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
         ],
         assets: vec![],
@@ -797,9 +548,6 @@ fn rotation_90_aligns_the_card_axis_with_the_tangent() {
             pitch_deg: 0.0,
             roll_deg: 0.0,
             rotation_origin: [0.5, 0.0],
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],
@@ -890,9 +638,6 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 408.0,
@@ -904,9 +649,6 @@ fn a_yawed_card_keeps_the_base_keyed_back_to_front_order() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
         ],
         assets: vec![],
@@ -967,9 +709,6 @@ fn rotation_origin_default_is_byte_identical() {
             pitch_deg: 10.0,
             roll_deg: 30.0,
             rotation_origin: [0.5, 0.0],
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],
@@ -1050,9 +789,6 @@ fn origin_with_zero_rotation_is_byte_identical() {
             pitch_deg: 0.0,
             roll_deg: 0.0,
             rotation_origin: origin,
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],
@@ -1098,9 +834,6 @@ fn roll_about_center_holds_the_geometric_center_fixed() {
             pitch_deg: 0.0,
             roll_deg: roll,
             rotation_origin: [0.5, 0.5],
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],
@@ -1226,9 +959,6 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
                 pitch_deg: 0.0,
                 roll_deg: 90.0,
                 rotation_origin: [0.5, 0.5],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 408.0,
@@ -1240,9 +970,6 @@ fn an_off_foot_rolled_card_still_composites_back_to_front() {
                 pitch_deg: 0.0,
                 roll_deg: 90.0,
                 rotation_origin: [0.5, 0.5],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
         ],
         assets: vec![],
@@ -1315,9 +1042,6 @@ fn valid_scenery() -> SceneryConfig {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 20.0,
@@ -1329,9 +1053,6 @@ fn valid_scenery() -> SceneryConfig {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 60.0,
@@ -1343,45 +1064,11 @@ fn valid_scenery() -> SceneryConfig {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             }, // overhead
         ],
         assets: vec![],
         placed: vec![],
     }
-}
-
-/// A valid distance-driven `PropertyAnimation` — the O8 baseline the rejects below mutate.
-fn valid_pa() -> PropertyAnimation {
-    two_state(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 1.0)
-}
-
-/// Wrap a `PropertyAnimation` as the `rotationDeg` animation of an object (the other 3 slots `None`).
-fn anim_rot(pa: PropertyAnimation) -> Option<SceneryAnimation> {
-    Some(SceneryAnimation {
-        rotation_deg: Some(pa),
-        ..Default::default()
-    })
-}
-
-/// A well-formed idle oscillator (scenery-idle-oscillation O9), the `valid_pa` twin.
-fn valid_osc() -> Oscillation {
-    Oscillation {
-        waveform: Waveform::Sine,
-        amplitude: 5.0,
-        period: 2.0,
-        phase: 0.0,
-    }
-}
-
-/// Wrap an oscillator onto the `rotationDeg` slot (the `anim_rot` twin; rotation is unbounded, no domain guard).
-fn osc_rot(o: Oscillation) -> Option<SceneryOscillation> {
-    Some(SceneryOscillation {
-        rotation_deg: Some(o),
-        ..Default::default()
-    })
 }
 
 #[test]
@@ -1434,7 +1121,7 @@ fn validate_scenery_rejects_each_domain_error() {
         SceneryError::Sprite,
     );
     // O2 — a ±∞ world size too: the NaN-only idiom passes it, and it would emit inf corners the culls
-    // do not drop (the O6 rule's own reason; the O8 comment names this idiom as the hole).
+    // do not drop (the O6 rule's own reason).
     reject(
         &|c| c.sprites[0].world_size = [f32::INFINITY, 9.0],
         SceneryError::Sprite,
@@ -1466,150 +1153,6 @@ fn validate_scenery_rejects_each_domain_error() {
     reject(
         &|c| c.objects[0].rotation_deg = f32::INFINITY,
         SceneryError::RotationNotFinite,
-    );
-    // O8 — a malformed PropertyAnimation on any animated slot (scenery-animation-keyframes generalizes v1.3).
-    // `from` + each keyframe `at`/`value` reject NaN AND ±∞; the response scales ALSO reject ≤0 AND +∞ (the O5
-    // idiom `is_nan() || <=0` would silently PASS +∞ — the response_distance = +∞ case below is its guard).
-    reject(
-        &|c| {
-            c.objects[0].animate = anim_rot(PropertyAnimation {
-                from: f32::NAN,
-                ..valid_pa()
-            })
-        },
-        SceneryError::Anim,
-    );
-    // a non-finite keyframe VALUE (the v1 `to`):
-    reject(
-        &|c| c.objects[0].animate = anim_rot(pa_kf_value(f32::INFINITY)),
-        SceneryError::Anim,
-    );
-    // a non-finite keyframe `at`:
-    reject(
-        &|c| c.objects[0].animate = anim_rot(pa_kf_at(f32::NAN)),
-        SceneryError::Anim,
-    );
-    reject(
-        &|c| {
-            c.objects[0].animate = anim_rot(PropertyAnimation {
-                response_distance: 0.0,
-                ..valid_pa()
-            })
-        },
-        SceneryError::Anim,
-    );
-    reject(
-        &|c| {
-            c.objects[0].animate = anim_rot(PropertyAnimation {
-                response_distance: f32::INFINITY,
-                ..valid_pa()
-            })
-        },
-        SceneryError::Anim,
-    ); // the +∞ regression guard — must fail (the O5 idiom would pass it)
-    reject(
-        &|c| {
-            c.objects[0].animate = anim_rot(PropertyAnimation {
-                response_duration: -1.0,
-                ..valid_pa()
-            })
-        },
-        SceneryError::Anim,
-    );
-    // NEW (keyframes): non-STRICTLY-ascending `at`s (a zero-width segment / out-of-order chain):
-    reject(
-        &|c| c.objects[0].animate = anim_rot(chain_dist(0.0, &[(0.0, 10.0), (0.0, 20.0)])),
-        SceneryError::Anim,
-    );
-    // NEW: a MULTI-keyframe chain on the TIME driver (time-keyframes reserved, OQ4):
-    reject(
-        &|c| {
-            c.objects[0].animate = anim_rot(PropertyAnimation {
-                driver: Driver::Time,
-                ..chain_dist(0.0, &[(0.0, 10.0), (5.0, 20.0)])
-            })
-        },
-        SceneryError::Anim,
-    );
-    // NEW: an empty chain (n = 0) is out of range:
-    reject(
-        &|c| c.objects[0].animate = anim_rot(PropertyAnimation { n: 0, ..valid_pa() }),
-        SceneryError::Anim,
-    );
-    // NEW: a finite-but-huge opposite-sign `at` pair whose SPAN overflows `du` to ±∞ (⇒ NaN vertices) must fail
-    // LOUD, not silently garble (review wf_025ec148, validation dimension; §7 / Core Principle 3):
-    reject(
-        &|c| c.objects[0].animate = anim_rot(chain_dist(0.0, &[(-3.0e38, 10.0), (3.0e38, 20.0)])),
-        SceneryError::Anim,
-    );
-    // a bad spec in a NON-rotation slot is caught too — all props() slots are checked:
-    reject(
-        &|c| {
-            c.objects[0].animate = Some(SceneryAnimation {
-                scale: Some(PropertyAnimation {
-                    from: f32::NAN,
-                    ..valid_pa()
-                }),
-                ..Default::default()
-            })
-        },
-        SceneryError::Anim,
-    );
-    // O9 (idle oscillation) — non-finite amplitude/phase, period ≤ 0.
-    reject(
-        &|c| {
-            c.objects[0].oscillate = osc_rot(Oscillation {
-                amplitude: f32::NAN,
-                ..valid_osc()
-            })
-        },
-        SceneryError::Osc,
-    );
-    reject(
-        &|c| {
-            c.objects[0].oscillate = osc_rot(Oscillation {
-                period: 0.0,
-                ..valid_osc()
-            })
-        },
-        SceneryError::Osc,
-    );
-    reject(
-        &|c| {
-            c.objects[0].oscillate = osc_rot(Oscillation {
-                phase: f32::INFINITY,
-                ..valid_osc()
-            })
-        },
-        SceneryError::Osc,
-    );
-    // O9 — `scale` single-channel: scale BOTH sprung AND oscillating ⇒ Osc.
-    reject(
-        &|c| {
-            c.objects[0].animate = Some(SceneryAnimation {
-                scale: Some(valid_pa()),
-                ..Default::default()
-            });
-            c.objects[0].oscillate = Some(SceneryOscillation {
-                scale: Some(valid_osc()),
-                ..Default::default()
-            });
-        },
-        SceneryError::Osc,
-    );
-    // O9 — `scale` domain: an oscillating scale with base − |amplitude| ≤ 0 (scale 1.0, amplitude 1.0 ⇒ 0).
-    reject(
-        &|c| {
-            c.objects[0].scale = 1.0;
-            c.objects[0].oscillate = Some(SceneryOscillation {
-                scale: Some(Oscillation {
-                    amplitude: 1.0,
-                    ..valid_osc()
-                }),
-                ..Default::default()
-            });
-        },
-        SceneryError::Osc,
     );
     // O11 (scenery-rotation-origin) — rotationOrigin non-finite, or either component outside [0, 1] (the
     // pivot must lie ON the card — the bound keeps the off-foot translation ≤ card-size, the cull residual).
@@ -1650,410 +1193,6 @@ fn validate_scenery_accepts_a_zero_scale_object() {
     assert!(
         validate_scenery(c, 5000.0).is_ok(),
         "scale == 0 must be accepted — it means \"hidden\", not \"malformed\""
-    );
-}
-
-#[test]
-fn validate_scenery_accepts_a_valid_animation() {
-    let mut c = valid_scenery();
-    c.objects[0].animate = anim_rot(valid_pa());
-    assert!(
-        validate_scenery(c, 5000.0).is_ok(),
-        "a well-formed animation (finite from/to/at, positive finite responses) must pass O8"
-    );
-}
-
-#[test]
-fn validate_scenery_accepts_compose_on_an_unbounded_prop() {
-    // rotationDeg may carry BOTH a spring AND an oscillator (C1 compose, the five unbounded props).
-    let mut c = valid_scenery();
-    c.objects[0].animate = anim_rot(valid_pa());
-    c.objects[0].oscillate = osc_rot(valid_osc());
-    assert!(
-        validate_scenery(c, 5000.0).is_ok(),
-        "compose (spring + osc) on rotationDeg must pass O9"
-    );
-}
-
-#[test]
-fn oscillation_composes_additively_with_the_spring() {
-    // C1: a rotationDeg with BOTH a distance spring AND an oscillator emits as a constant card whose rotation
-    // = eval_spring(d) + eval_oscillation(time). Proves `resolve_prop` returns base + offset (not one or the
-    // other), at a fixed (position, self.time). The offset is non-zero ⇒ this differs from spring-only.
-    let object_s = 50.0;
-    let position = 45.0; // d = −5 ⇒ a non-trivial spring value
-    let time = 0.5; // a non-trivial sine phase (u = .25 ⇒ +amplitude)
-
-    let spring = two_state(0.0, 60.0, -10.0, Preset::Gentle, 20.0, 1.0);
-    let oscill = Oscillation {
-        waveform: Waveform::Sine,
-        amplitude: 10.0,
-        period: 2.0,
-        phase: 0.0,
-    };
-    let expected_rot = eval_chain(&spring, position - object_s) + eval_oscillation(&oscill, time);
-
-    // composed: rotation spring + rotation oscillator
-    let mut sa = one_object_scenery(object_s, 0.0, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        rotation_deg: Some(spring),
-        ..Default::default()
-    });
-    sa.objects[0].oscillate = Some(SceneryOscillation {
-        rotation_deg: Some(oscill),
-        ..Default::default()
-    });
-    let mut ea = Engine::demo_with_scenery(sa).expect("a valid composed scenery must build");
-    ea.update(time); // advance self.time to `time`; update never moves the playhead
-    ea.core.position = position;
-
-    // reference: a CONSTANT card at the composed value
-    let mut sb = one_object_scenery(object_s, 0.0, 1.0);
-    sb.objects[0].rotation_deg = expected_rot;
-    let mut eb = Engine::demo_with_scenery(sb).expect("a valid constant scenery must build");
-    eb.core.position = position;
-
-    assert_eq!(
-        ea.scenery_buffer(),
-        eb.scenery_buffer(),
-        "compose emits as base + osc offset (C1)"
-    );
-    // and the offset is real — it must DIFFER from spring-only (osc at u=.25 = +10°):
-    let mut sc = one_object_scenery(object_s, 0.0, 1.0);
-    sc.objects[0].rotation_deg = eval_chain(&spring, position - object_s);
-    let mut ec = Engine::demo_with_scenery(sc).expect("a valid spring-only scenery must build");
-    ec.core.position = position;
-    assert_ne!(
-        ea.scenery_buffer(),
-        ec.scenery_buffer(),
-        "compose must differ from spring-only (the oscillation offset is non-zero)"
-    );
-}
-
-// ── Phase 3: the time-driver clock + per-object trigger store (arm / seek-reconcile, Design §7) ───────
-
-/// One object at `object_s` whose `rotationDeg` is a TIME-driven spring released at approach distance `at`.
-fn engine_with_time_rotation(object_s: f32, at: f32) -> Engine {
-    let mut scenery = one_object_scenery(object_s, 0.0, 1.0);
-    scenery.objects[0].animate = Some(SceneryAnimation {
-        rotation_deg: Some(two_state_time(90.0, 0.0, at, Preset::Gentle, 15.0, 1.0)),
-        ..Default::default()
-    });
-    Engine::demo_with_scenery(scenery).expect("a valid time-animated scenery must build")
-}
-
-#[test]
-fn update_advances_the_clock_and_position_holds() {
-    let mut e = Engine::demo();
-    e.update(0.5);
-    assert_eq!(e.core.time, 0.5, "a tick advances the clock");
-    e.update(0.5);
-    assert_eq!(e.core.time, 1.0, "the clock keeps advancing");
-    assert_eq!(
-        e.core.position, 0.0,
-        "position has no integrator (lib-route-camera): seek owns the playhead"
-    );
-}
-
-#[test]
-fn time_trigger_arms_when_d_crosses_at_and_records_current_time() {
-    let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.core.position = 80.0;
-    e.update(2.0); // time → 2.0; d = 80 − 100 = −20 < −10 ⇒ NOT armed
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        None,
-        "below the trigger: unarmed"
-    );
-    e.core.position = 95.0;
-    e.update(0.0); // time stays 2.0; d = −5 ≥ −10 ⇒ ARM, recording the current self.time
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(2.0),
-        "armed at self.time the frame d first crosses at"
-    );
-}
-
-#[test]
-fn seek_reconciles_the_time_trigger_store() {
-    let mut e = engine_with_time_rotation(100.0, -10.0);
-    e.core.position = 95.0;
-    e.update(3.0); // time → 3.0; d = −5 ≥ −10 ⇒ armed at τ = 3.0
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(3.0)
-    );
-    e.seek(50.0); // back before the trigger (d = −50 < −10) ⇒ un-arm
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        None,
-        "seek back before the trigger un-arms"
-    );
-    e.seek(95.0); // forward across the trigger from unarmed ⇒ arm at the current time (still 3.0)
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(3.0),
-        "seek across the trigger arms at now"
-    );
-    e.update(5.0); // time → 8.0 (the playhead holds — update has no integrator); already armed in-region ⇒ τ NOT re-stamped
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(3.0),
-        "an in-region update keeps τ (no re-arm)"
-    );
-    e.seek(97.0); // a nudge within the armed region (d = −3 ≥ −10) ⇒ keep τ
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        Some(3.0),
-        "an in-region seek nudge holds τ"
-    );
-}
-
-// ── Phase 4: emit integration — animated properties feed the quad + the cz sort (guarantee 12) ────────
-
-/// One object at `object_s` carrying `animate` (baseline constants: lateral 0, scale 1, rotation 0).
-fn engine_with_anim(object_s: f32, animate: SceneryAnimation) -> Engine {
-    let mut s = one_object_scenery(object_s, 0.0, 1.0);
-    s.objects[0].animate = Some(animate);
-    Engine::demo_with_scenery(s).expect("a valid animated scenery must build")
-}
-
-/// One object at `object_s` with CONSTANT lateral + rotation (no animation) — the comparison baseline.
-fn engine_with_const(object_s: f32, lateral: f32, rotation_deg: f32) -> Engine {
-    let mut s = one_object_scenery(object_s, lateral, 1.0);
-    s.objects[0].rotation_deg = rotation_deg;
-    Engine::demo_with_scenery(s).expect("a valid constant scenery must build")
-}
-
-fn only_rotation(p: PropertyAnimation) -> SceneryAnimation {
-    SceneryAnimation {
-        rotation_deg: Some(p),
-        ..Default::default()
-    }
-}
-fn only_lateral(p: PropertyAnimation) -> SceneryAnimation {
-    SceneryAnimation {
-        lateral: Some(p),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn no_animate_is_byte_identical_to_constant() {
-    // The animation machinery, when INACTIVE, perturbs nothing: `animate: None` (rotation 45) emits
-    // byte-for-byte the same as a not-yet-released distance spring returning its `from` = 45 — both the
-    // constant rotation, no float drift (guarantee 6.1).
-    let object_s = 30.0;
-    let position = object_s - 5.0; // d = −5 < at = −2 ⇒ the spring is before release ⇒ returns `from`
-    let spring = two_state(45.0, 999.0, -2.0, Preset::Gentle, 1.0, 1.0);
-    let mut e_none = engine_with_const(object_s, 0.0, 45.0); // animate: None, constant rotation 45
-    e_none.core.position = position;
-    let mut e_inactive = engine_with_anim(object_s, only_rotation(spring)); // before release ⇒ from = 45
-    e_inactive.core.position = position;
-    let buf = e_none.scenery_buffer();
-    assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible (one quad)");
-    assert_eq!(
-        buf,
-        e_inactive.scenery_buffer(),
-        "an inactive spring (before release, from = the constant) emits byte-identically to no animation"
-    );
-}
-
-#[test]
-fn desugar_emit_is_byte_identical_to_v1() {
-    // (P3 emit oracle) A legacy-shaped spring (desugared to the n = 1 chain, boundaries filled by
-    // set_scenery) must reproduce a fixed golden BYTE-FOR-BYTE — the emit-level companion to the
-    // spring-level golden (advisor #1); it pins the whole desugar → resolve_prop → emit path unperturbed.
-    // quad-index-buffer Phase 5: 4 unique corners (push_quad4!) — the original 6-record golden's kept
-    // records {0,1,2,5} (BL,BR,TR,TL; records 3,4 were the BL/TR duplicates, dropped here too).
-    //
-    // RE-CAPTURED 2026-07-18 (project-in-shader, extended to scenery): the buffer is now WORLD-SPACE
-    // [cornerX, cornerY, cornerZ, u, v] (RAW, unscaled UV), not the old projected NDC — a different
-    // representation of the SAME geometry, so the golden's bytes changed but what it guards (the
-    // desugar/resolve_prop/emit path staying unperturbed) did not. Re-captured directly from this test's
-    // own scenario (object_s=30, position=object_s−5, `two_state(90,0,−10,Gentle,20,1)` rotation).
-    const GOLDEN: [f32; 20] = [
-        -2.3783028, 0.0, 28.17143, 0.5078125, 0.4921875, 2.3783028, 0.0, 31.828573, 0.9921875,
-        0.4921875, 2.3783028, 9.0, 31.828573, 0.9921875, 0.0078125, -2.3783028, 9.0, 28.17143,
-        0.5078125, 0.0078125,
-    ];
-    let object_s = 30.0;
-    let spring = two_state(90.0, 0.0, -10.0, Preset::Gentle, 20.0, 1.0);
-    let mut ea = engine_with_anim(object_s, only_rotation(spring));
-    ea.core.position = object_s - 5.0;
-    assert_eq!(
-        ea.scenery_buffer(),
-        GOLDEN,
-        "the desugared keyframe emit is byte-identical to v1"
-    );
-}
-
-#[test]
-fn multi_keyframe_rotation_emits_as_constant_eval_chain() {
-    // (P3) A genuine MULTI-keyframe rotation emits as a CONSTANT card rotated to eval_chain(chain, d) — the
-    // new feature exercised end-to-end through resolve_prop → the emit → the cz-sort, not just the desugar.
-    let object_s = 30.0;
-    let position = object_s - 5.0; // d = −5
-    let chain = chain_dist(0.0, &[(-20.0, 90.0), (-8.0, -45.0), (0.0, 30.0)]);
-    let angle = eval_chain(&chain, position - object_s); // the animated rotation at d = −5
-    let mut ea = engine_with_anim(object_s, only_rotation(chain));
-    ea.core.position = position;
-    let mut eb = engine_with_const(object_s, 0.0, angle);
-    eb.core.position = position;
-    let buf = ea.scenery_buffer();
-    assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
-    assert_eq!(
-        buf,
-        eb.scenery_buffer(),
-        "multi-keyframe rotationDeg emits as constant = eval_chain(d) = {angle}"
-    );
-}
-
-#[test]
-fn distance_rotation_emits_as_constant_eval() {
-    // An animated rotationDeg emits exactly as a CONSTANT card rotated to eval(spring, d) at the same camera.
-    let object_s = 30.0;
-    let position = object_s - 5.0; // d = −5
-    let spring = two_state(90.0, 0.0, -10.0, Preset::Gentle, 20.0, 1.0); // released (d = −5 ≥ −10)
-    let angle = eval_chain(&spring, position - object_s); // independent: the rotation at drv = d = −5
-    let mut ea = engine_with_anim(object_s, only_rotation(spring));
-    ea.core.position = position;
-    let mut eb = engine_with_const(object_s, 0.0, angle);
-    eb.core.position = position;
-    let buf = ea.scenery_buffer();
-    assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
-    assert_eq!(
-        buf,
-        eb.scenery_buffer(),
-        "animated rotationDeg emits as constant rotation = eval(d) = {angle}"
-    );
-}
-
-#[test]
-fn time_rotation_progresses_while_stopped_and_matches_eval() {
-    let object_s = 30.0;
-    let spring = two_state_time(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 2.0); // arm 15 m before the object
-    let mut e = engine_with_anim(object_s, only_rotation(spring));
-    e.core.position = object_s - 5.0; // d = −5 ≥ −15 ⇒ armed; object 5 m ahead ⇒ visible
-    e.update(1.0); // time → 1.0, arm at τ = 1.0; elapsed 0 ⇒ rotation = from
-    let at_arm = e.scenery_buffer();
-    assert_eq!(at_arm.len(), 4 * STRIDE, "the card must be visible");
-    // The playhead holds (update has no integrator) — advancing the wall clock must still progress
-    // the rotation:
-    e.update(1.0); // time → 2.0, position held; elapsed = 1.0
-    let later = e.scenery_buffer();
-    assert_ne!(
-        at_arm, later,
-        "a time spring keeps progressing while the vehicle is stopped"
-    );
-    let angle = eval_chain(&spring, e.core.time - 1.0); // elapsed = 1.0
-    let mut ec = engine_with_const(object_s, 0.0, angle);
-    ec.core.position = object_s - 5.0;
-    assert_eq!(
-        later,
-        ec.scenery_buffer(),
-        "the stopped time-spring emit matches a constant card rotated to eval(elapsed)"
-    );
-}
-
-#[test]
-fn animated_lateral_feeds_the_emit_and_sort() {
-    // Animated lateral emits (and cz-sorts) as a constant card at lateral = eval(spring, d): the sort-pass
-    // base AND the build both read resolve_prop(Lateral) (Design §4).
-    let object_s = 30.0;
-    let position = object_s - 5.0; // d = −5
-    let spring = two_state(-8.0, 8.0, -10.0, Preset::Gentle, 20.0, 1.0);
-    let lat = eval_chain(&spring, position - object_s);
-    let mut ea = engine_with_anim(object_s, only_lateral(spring));
-    ea.core.position = position;
-    let mut eb = engine_with_const(object_s, lat, 0.0);
-    eb.core.position = position;
-    let buf = ea.scenery_buffer();
-    assert_eq!(buf.len(), 4 * STRIDE, "the card must be visible");
-    assert_eq!(
-        buf,
-        eb.scenery_buffer(),
-        "animated lateral emits + sorts as constant lateral = eval(d) = {lat}"
-    );
-}
-
-#[test]
-fn time_emit_indexes_the_absolute_object_not_the_window_slot() {
-    // The emit window is a sub-slice `objects[lo..hi]`; the trigger store is indexed by the ABSOLUTE object
-    // index `lo + wi`, not the window-relative `wi`. Two objects, the earlier one culled (player past it) so
-    // `lo = 1`: a `wi`-bug would read object[0]'s (unarmed) slot and emit `from`, not object[1]'s progressed
-    // value. (Q-P4 promoted to a test — the one load-bearing path single-object tests can't reach.)
-    let spring = two_state_time(90.0, 0.0, -15.0, Preset::Gentle, 15.0, 2.0);
-    let scenery = SceneryConfig {
-        atlas: MOCK_ATLAS,
-        sprites: vec![Sprite {
-            sprite: 1,
-            world_size: [6.0, 9.0],
-            cell_span: [1, 1],
-        }],
-        objects: vec![
-            // s = 20 (plain, no animation — will be culled behind the player ⇒ window starts at lo = 1):
-            SceneryObject {
-                s: 20.0,
-                lateral: 0.0,
-                sprite: 1,
-                elevation_m: 0.0,
-                scale: 1.0,
-                rotation_deg: 0.0,
-                pitch_deg: 0.0,
-                roll_deg: 0.0,
-                rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
-            },
-            // s = 100 (the time-driven rotationDeg — the visible, armed object at index 1):
-            SceneryObject {
-                s: 100.0,
-                lateral: 0.0,
-                sprite: 1,
-                elevation_m: 0.0,
-                scale: 1.0,
-                rotation_deg: 0.0,
-                pitch_deg: 0.0,
-                roll_deg: 0.0,
-                rotation_origin: [0.5, 0.0],
-                animate: anim_rot(spring),
-                oscillate: None,
-                shape: None,
-            },
-        ],
-        assets: vec![],
-        placed: vec![],
-    };
-    let mut e = Engine::demo_with_scenery(scenery).expect("a valid two-object scenery must build");
-    e.core.position = 90.0; // object[0] (s=20) is 70 m behind ⇒ culled; object[1] (s=100) is 10 m ahead, d=−10 ≥ −15 ⇒ arms
-    e.update(1.0); // time → 1.0; arm object[1] at τ = 1.0 (arm loop walks ALL objects ⇒ absolute index)
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[0].rotation_deg,
-        None,
-        "object[0] has no spring ⇒ unarmed"
-    );
-    assert_eq!(
-        e.scenery.as_ref().unwrap().triggers[1].rotation_deg,
-        Some(1.0),
-        "object[1] armed at τ = 1.0 (absolute index 1)"
-    );
-    e.update(1.0); // time → 2.0; object[1] elapsed = 1.0 ⇒ its rotation progresses while the playhead holds
-    let two_obj = e.scenery_buffer();
-    assert_eq!(
-        two_obj.len(),
-        4 * STRIDE,
-        "only object[1] is in the window (object[0] culled)"
-    );
-    // reference: a SINGLE object at s = 100 with the progressed rotation, same camera ⇒ same emitted card.
-    let angle = eval_chain(&spring, e.core.time - 1.0); // elapsed = 1.0
-    let mut ref_e = engine_with_const(100.0, 0.0, angle);
-    ref_e.core.position = 90.0;
-    assert_eq!(
-        two_obj,
-        ref_e.scenery_buffer(),
-        "the culled-window emit reads the ABSOLUTE trigger index (object[1]); a wi-bug would emit `from`"
     );
 }
 
@@ -2131,77 +1270,6 @@ fn roll_90_spins_the_card_in_its_plane() {
     );
 }
 
-// ── v1.4 `s` animation — the object travels along the road (fixed anchor, render moves) ───────────────
-
-#[test]
-fn s_animation_renders_the_card_at_eval_not_the_anchor() {
-    // An `s` spring moves the rendered position from the anchor (30) toward 60 as the vehicle nears. At
-    // position 30 the card emits AS IF a constant object sat at `eval(spring, d=0)` — the anchor 30 is only
-    // the cull/sort/driver reference (no self-reference). The WIDENED cull keeps it visible even though its
-    // anchor 30 sits at the near edge (without widening, `o.s ≤ w_lo` would cull it ⇒ empty buf).
-    let object_s = 30.0;
-    let position = 30.0;
-    let s_spring = two_state(30.0, 60.0, -10.0, Preset::Gentle, 20.0, 1.0);
-    let rendered_s = eval_chain(&s_spring, position - object_s); // drv = 0 ⇒ u = 0.5 ⇒ ≈ 60.8
-    let mut sa = one_object_scenery(object_s, 0.0, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        s: Some(s_spring),
-        ..Default::default()
-    });
-    let mut ea = Engine::demo_with_scenery(sa).expect("a valid s-animated scenery must build");
-    ea.core.position = position;
-    // Reference: a CONSTANT object sitting at the rendered s, same camera.
-    let eb_cfg = one_object_scenery(rendered_s, 0.0, 1.0);
-    let mut eb = Engine::demo_with_scenery(eb_cfg).expect("a valid constant scenery must build");
-    eb.core.position = position;
-    let buf = ea.scenery_buffer();
-    assert_eq!(
-        buf.len(),
-        4 * STRIDE,
-        "the moved card stays visible via the widened cull"
-    );
-    assert_eq!(
-        buf,
-        eb.scenery_buffer(),
-        "s-animation renders the card at eval(s), not at the anchor"
-    );
-}
-
-#[test]
-fn animated_pitch_emits_as_a_constant_pitch_of_eval() {
-    // A distance-driven pitchDeg spring: the animated card's emit must equal a CONSTANT card whose pitch =
-    // eval(spring, d). This is the ONLY test of an animated pitch/roll — pitch_90/roll_90 exercise the
-    // CONSTANT path only. A `SceneryAnimation::get` slot swap (PitchDeg ↔ RollDeg) would animate the wrong
-    // axis (pitch reads None ⇒ stays 0; roll springs) and this assert_eq would fail.
-    let spring = two_state(0.0, 60.0, -10.0, Preset::Gentle, 20.0, 1.0);
-    let object_s = 50.0;
-    let position = 45.0; // d = −5 ⇒ a mid-flight, non-trivial pitch (object visible 5 m ahead)
-    let pitch = eval_chain(&spring, position - object_s);
-    assert!(
-        pitch.abs() > 1.0,
-        "the test position must give a non-trivial pitch (got {pitch})"
-    );
-
-    let mut sa = one_object_scenery(object_s, 0.0, 1.0);
-    sa.objects[0].animate = Some(SceneryAnimation {
-        pitch_deg: Some(spring),
-        ..Default::default()
-    });
-    let mut ea = Engine::demo_with_scenery(sa).expect("a valid pitch-animated scenery must build");
-    ea.core.position = position;
-
-    let mut sb = one_object_scenery(object_s, 0.0, 1.0);
-    sb.objects[0].pitch_deg = pitch;
-    let mut eb = Engine::demo_with_scenery(sb).expect("a valid constant-pitch scenery must build");
-    eb.core.position = position;
-
-    assert_eq!(
-        ea.scenery_buffer(),
-        eb.scenery_buffer(),
-        "animated pitchDeg emits as a constant pitch = eval(d) (proves the get() pitch slot, not roll)"
-    );
-}
-
 #[test]
 fn from_parts_threads_validated_scenery_onto_the_engine() {
     // End-to-end on the deployed fixture (mirrors from_parts_threads_validated_fields): a valid config
@@ -2263,9 +1331,6 @@ fn two_objects_join_to_their_own_sprite_size_and_uv_cell() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             }, // near
             SceneryObject {
                 s: 40.0,
@@ -2277,9 +1342,6 @@ fn two_objects_join_to_their_own_sprite_size_and_uv_cell() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             }, // far
         ],
         assets: vec![],
@@ -2358,9 +1420,6 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
             SceneryObject {
                 s: 408.0,
@@ -2372,9 +1431,6 @@ fn cz_sort_orders_a_divergent_pair_far_first_where_reverse_s_would_fail() {
                 pitch_deg: 0.0,
                 roll_deg: 0.0,
                 rotation_origin: [0.5, 0.0],
-                animate: None,
-                oscillate: None,
-                shape: None,
             },
         ],
         assets: vec![],
@@ -2727,9 +1783,6 @@ fn validate_scenery_accepts_a_fitting_cellspan_block() {
             pitch_deg: 0.0,
             roll_deg: 0.0,
             rotation_origin: [0.5, 0.0],
-            animate: None,
-            oscillate: None,
-            shape: None,
         }],
         assets: vec![],
         placed: vec![],

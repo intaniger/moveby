@@ -87,22 +87,13 @@ pub const NEAR_PLANE: f32 = 0.25;
 /// The ROAD needs no such check: its own vertices are never built past VIEW_DISTANCE (M4,
 /// `visible_window` in core.rs), so cz is already bounded by construction. Scenery/text are instead
 /// pre-filtered on their
-/// AUTHORED `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend,
-/// or when `s`/`lateral` animation renders an object outside the window that admitted its anchor
+/// `s` — an arc-length proxy for camera distance that can diverge from the true cz on a bend
 /// (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
 /// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in layers/field/mesh.rs) sit at — named
 /// once here so a 4th re-spelling doesn't creep in; those three now reference it instead of re-deriving
 /// `NEAR_PLANE + VIEW_DISTANCE` inline.
 pub const CULL_MAX_CZ: f32 = NEAR_PLANE + VIEW_DISTANCE;
 
-/// Grace distance (m, road arc-length) an object/label's RENDERED `s` may sit behind the player before
-/// the near/"past" cull drops it (object-far-cull.md amendment). `cz` cannot express "past" — on a bend a
-/// behind-in-`s` object can still have `cz > 0` (in front of the camera, visible), so this is a road-
-/// position bound, not a camera-distance one (CULL_MAX_CZ's twin in code shape only, not in metric).
-/// Compared against `self.position` directly (not `w_lo = position + NEAR_PLANE`): anchoring to `w_lo`
-/// would silently shrink the authored buffer by NEAR_PLANE. A plain engine-wide tuning knob, not scene
-/// content — freely retunable, no other constant derives from it.
-pub const CULL_PAST_MARGIN_M: f32 = 10.0;
 
 // tan(75°) for FOV = 75°, precomputed (f32::sqrt is not const fn). Identity: tan(45°+30°) = 2 + √3.
 // To change FOV: set this to 1/tan(new_fov° · π/180).

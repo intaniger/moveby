@@ -11,13 +11,7 @@
 //! so a structural error is an adapter bug, not untrusted runtime input ([[feedback-build-time-input-not-untrusted]]).
 
 use crate::base::consts::{DASH_GAP_LENGTH, DASH_ON_LENGTH};
-use crate::anim::schema::{
-    Driver, KEYFRAMES_MAX, Keyframe, Oscillation, Preset, PropertyAnimation, SceneryAnimation,
-    SceneryOscillation, SceneryShape, ShapeBinding, ShapeParam, ShapeVar, Waveform,
-    DEFAULT_RESPONSE_DISTANCE, DEFAULT_RESPONSE_DURATION,
-};
 use crate::base::atlas::AtlasGrid;
-use crate::base::expr;
 use crate::contract::EngineConfig;
 use crate::layers::field::schema::{FieldSpan, Side};
 use crate::layers::scenery::schema::{SceneryConfig, SceneryObject, Sprite};
@@ -109,16 +103,6 @@ fn req_string(obj: &JsValue, key: &str) -> Result<String, JsError> {
     get(obj, key)?.as_string().ok_or_else(|| err(key))
 }
 
-/// An optional bool (`shape.t.loop`): absent ⇒ the default; present-non-boolean throws.
-fn opt_bool(obj: &JsValue, key: &str, default: bool) -> Result<bool, JsError> {
-    let v = get(obj, key)?;
-    if absent(&v) {
-        Ok(default)
-    } else {
-        v.as_bool().ok_or_else(|| err(key))
-    }
-}
-
 /// An optional string (EngineConfig::elevation): absent ⇒ `None`.
 fn opt_string(obj: &JsValue, key: &str) -> Result<Option<String>, JsError> {
     let v = get(obj, key)?;
@@ -144,54 +128,6 @@ fn opt_divider_pattern(obj: &JsValue, key: &str) -> Result<DividerPattern, JsErr
     } else {
         let n = int_in_range(&v, key, u8::MAX as f64)? as u8;
         DividerPattern::try_from(n).map_err(|_| err(key))
-    }
-}
-
-/// `driver` (the `AnimationDriver` string) → `Driver`. OPTIONAL — absent ⇒ `Distance`. An unknown string
-/// throws at the boundary with the key (the `TextLabel` anchor / `Side` precedent — an enum's validity IS
-/// its type, no §5 domain-error row; scenery-object-animation.md §5 note).
-fn opt_driver(obj: &JsValue, key: &str) -> Result<Driver, JsError> {
-    let v = get(obj, key)?;
-    if absent(&v) {
-        Ok(Driver::Distance)
-    } else {
-        match v.as_string().ok_or_else(|| err(key))?.as_str() {
-            "distance" => Ok(Driver::Distance),
-            "time" => Ok(Driver::Time),
-            _ => Err(err(key)),
-        }
-    }
-}
-
-/// `preset` (the `SpringPreset` string) → `Preset`. OPTIONAL — absent ⇒ `Gentle`. Unknown ⇒ throw with the
-/// key (the `opt_driver` twin).
-fn opt_preset(obj: &JsValue, key: &str) -> Result<Preset, JsError> {
-    let v = get(obj, key)?;
-    if absent(&v) {
-        Ok(Preset::Gentle)
-    } else {
-        match v.as_string().ok_or_else(|| err(key))?.as_str() {
-            "gentle" => Ok(Preset::Gentle),
-            "wobbly" => Ok(Preset::Wobbly),
-            "stiff" => Ok(Preset::Stiff),
-            "noWobble" => Ok(Preset::NoWobble),
-            _ => Err(err(key)),
-        }
-    }
-}
-
-/// `waveform` (the `Waveform` string) → `Waveform`. OPTIONAL — absent ⇒ `Sine`. Unknown ⇒ throw with the key
-/// (the `opt_preset` twin; scenery-idle-oscillation OQ3 — only the two seamless shapes).
-fn opt_waveform(obj: &JsValue, key: &str) -> Result<Waveform, JsError> {
-    let v = get(obj, key)?;
-    if absent(&v) {
-        Ok(Waveform::Sine)
-    } else {
-        match v.as_string().ok_or_else(|| err(key))?.as_str() {
-            "sine" => Ok(Waveform::Sine),
-            "triangle" => Ok(Waveform::Triangle),
-            _ => Err(err(key)),
-        }
     }
 }
 
@@ -328,207 +264,13 @@ impl Sprite {
     }
 }
 
-impl Keyframe {
-    /// Decode one `{at, value}` keyframe (scenery-animation-keyframes) — both required. Numeric domain
-    /// (finite, strictly-ascending `at`, `n ≤ K_max`) is the O8 validator's job (the §5 split).
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        Ok(Keyframe {
-            at: req_f32(v, "at")?,
-            value: req_f32(v, "value")?,
-        })
-    }
-}
-
-impl PropertyAnimation {
-    /// Decode one property's animation spec. The TS `SpringConfig` (`preset` / `responseDistance` /
-    /// `responseDuration`) is FLATTENED onto the Rust struct (contract §4) — read the nested JS `config`
-    /// object inline; absent ⇒ all defaults (Gentle / 15 m / 1.0 s).
-    ///
-    /// Two authoring shapes (scenery-animation-keyframes OQ2), both lowered to the SAME keyframe chain:
-    /// - **new** `{from, keyframes:[{at,value}]}` — decoded directly into the chain (`1..=K_max` frames);
-    /// - **legacy** `{from, to, at?}` (no `keyframes`) — **desugared** to the `n = 1` chain `[{at, to}]`,
-    ///   byte-identical to the v1 two-state. `at` keeps its DRIVER-DEPENDENT default (distance ⇒
-    ///   −responseDistance, settling ≈ at the object; time ⇒ 0, arm on reaching it).
-    ///
-    /// The JS array length is checked BEFORE decoding its elements, so a hostile config cannot allocate an
-    /// unbounded `Vec` (the `scenery-repeat-primitive` proven-bound discipline; the fixed array caps it too).
-    /// Unused slots `[n..]` stay canonically zeroed (`PartialEq`); `boundaries` are filled later
-    /// in `SceneryLayer::new`.
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let cfg = opt_object(v, "config")?;
-        let cfg = cfg.as_ref();
-        let (preset, response_distance, response_duration) = match cfg {
-            Some(c) => (
-                opt_preset(c, "preset")?,
-                opt_f32(c, "responseDistance", DEFAULT_RESPONSE_DISTANCE)?,
-                opt_f32(c, "responseDuration", DEFAULT_RESPONSE_DURATION)?,
-            ),
-            None => (
-                Preset::Gentle,
-                DEFAULT_RESPONSE_DISTANCE,
-                DEFAULT_RESPONSE_DURATION,
-            ),
-        };
-        let driver = opt_driver(v, "driver")?;
-        let from = req_f32(v, "from")?;
-
-        let mut keyframes = [Keyframe {
-            at: 0.0,
-            value: 0.0,
-        }; KEYFRAMES_MAX];
-        let arr = opt_array(v, "keyframes")?;
-        let n = if arr.length() == 0 {
-            // legacy desugar: {from, to, at?} → the single keyframe {at_resolved, to}.
-            let at_default = match driver {
-                Driver::Distance => -response_distance,
-                Driver::Time => 0.0,
-            };
-            keyframes[0] = Keyframe {
-                at: opt_f32_or_none(v, "at")?.unwrap_or(at_default),
-                value: req_f32(v, "to")?,
-            };
-            1u8
-        } else {
-            // BOUND the chain BEFORE allocating (a hostile array can't unbounded-alloc): reject `> K_max` up
-            // front, then decode the ≤ K_max frames into the fixed slots. Emptiness / ordering ⇒ O8.
-            if arr.length() as usize > KEYFRAMES_MAX {
-                return Err(err("keyframes"));
-            }
-            for (slot, kf) in keyframes
-                .iter_mut()
-                .zip(decode_each(&arr, Keyframe::decode)?)
-            {
-                *slot = kf;
-            }
-            arr.length() as u8
-        };
-
-        Ok(PropertyAnimation {
-            driver,
-            from,
-            keyframes,
-            n,
-            preset,
-            response_distance,
-            response_duration,
-            boundaries: [(0.0, 0.0); KEYFRAMES_MAX],
-        })
-    }
-}
-
-impl SceneryAnimation {
-    /// Decode the per-property bundle: each of the 7 slots is an optional nested `PropertyAnimation`
-    /// (the `fall` `Option<Nested>` template). An absent slot ⇒ `None` ⇒ that property stays constant.
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let prop = |key: &str| -> Result<Option<PropertyAnimation>, JsError> {
-            opt_object(v, key)?
-                .as_ref()
-                .map(PropertyAnimation::decode)
-                .transpose()
-        };
-        Ok(SceneryAnimation {
-            rotation_deg: prop("rotationDeg")?,
-            pitch_deg: prop("pitchDeg")?,
-            roll_deg: prop("rollDeg")?,
-            scale: prop("scale")?,
-            lateral: prop("lateral")?,
-            elevation_m: prop("elevationM")?,
-            s: prop("s")?,
-        })
-    }
-}
-
-impl Oscillation {
-    /// Decode one property's idle-oscillator. `waveform` defaults to `Sine`, `phase` to 0 s; `amplitude` and
-    /// `period` are required. Numeric domain (finite, `period > 0`) is the O9 validator's job (the §5 split).
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        Ok(Oscillation {
-            waveform: opt_waveform(v, "waveform")?,
-            amplitude: req_f32(v, "amplitude")?,
-            period: req_f32(v, "period")?,
-            phase: opt_f32(v, "phase", 0.0)?,
-        })
-    }
-}
-
-impl SceneryOscillation {
-    /// Decode the per-property LFO bundle: SIX optional slots (no `s` — not oscillatable, OQ5; an `s` key in
-    /// the JS is simply ignored, like any unknown key). The `SceneryAnimation::decode` twin.
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let osc = |key: &str| -> Result<Option<Oscillation>, JsError> {
-            opt_object(v, key)?
-                .as_ref()
-                .map(Oscillation::decode)
-                .transpose()
-        };
-        Ok(SceneryOscillation {
-            rotation_deg: osc("rotationDeg")?,
-            pitch_deg: osc("pitchDeg")?,
-            roll_deg: osc("rollDeg")?,
-            scale: osc("scale")?,
-            lateral: osc("lateral")?,
-            elevation_m: osc("elevationM")?,
-        })
-    }
-}
-
-/// v1.6 shape — decode one `{x, expr}` binding. `x` is a required source string ("t" | "position";
-/// unknown throws — the `Driver`/anchor type-validity precedent). `expr` is COMPILED HERE at the
-/// boundary by the hand-rolled `expr.rs`, so the string never enters the engine: a parse/caps/mixed-
-/// spelling failure throws with the `expr` key — the bounded-config guard before any engine state
-/// exists (the O8 `> 8`-keyframes precedent). The cross-field rules (spelling-vs-source, single-channel,
-/// `t` pairing, domain sampling) are O10's, downstream in `validate_scenery`.
-impl ShapeBinding {
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let x = match req_string(v, "x")?.as_str() {
-            "t" => ShapeVar::T,
-            "position" => ShapeVar::Position,
-            _ => return Err(err("x")),
-        };
-        let program = expr::parse(&req_string(v, "expr")?).map_err(|_| err("expr"))?;
-        Ok(ShapeBinding { x, program })
-    }
-}
-
-impl ShapeParam {
-    /// Decode the shared `t` track: required `range` [2] + `over`; optional `driver` (Distance),
-    /// `at` (0), `loop` (false — the Rust field is `looped`, `loop` being a keyword). Numeric domain
-    /// (finite range / t0 < t1 / finite at / over > 0) is the O10 validator's job (the §5 split).
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        Ok(ShapeParam {
-            range: f32_array::<2>(v, "range")?,
-            driver: opt_driver(v, "driver")?,
-            at: opt_f32(v, "at", 0.0)?,
-            over: req_f32(v, "over")?,
-            looped: opt_bool(v, "loop", false)?,
-        })
-    }
-}
-
-impl SceneryShape {
-    /// Decode the shape channel: the optional shared `t` spec + the three optional positional bindings
-    /// (the `SceneryOscillation` bundle twin).
-    fn decode(v: &JsValue) -> Result<Self, JsError> {
-        let binding = |key: &str| -> Result<Option<ShapeBinding>, JsError> {
-            opt_object(v, key)?
-                .as_ref()
-                .map(ShapeBinding::decode)
-                .transpose()
-        };
-        Ok(SceneryShape {
-            t: opt_object(v, "t")?
-                .as_ref()
-                .map(ShapeParam::decode)
-                .transpose()?,
-            s: binding("s")?,
-            lateral: binding("lateral")?,
-            elevation_m: binding("elevationM")?,
-        })
-    }
-}
-
 impl SceneryObject {
+    /// An `animate`, `oscillate` or `shape` key is refused with `SCENERY_ANIM`: a config that holds
+    /// animation fails loud, never loads without it (lib-retire-animation).
     fn decode(v: &JsValue) -> Result<Self, JsError> {
+        if any_present(v, &["animate", "oscillate", "shape"])? {
+            return Err(JsError::new("SCENERY_ANIM"));
+        }
         Ok(SceneryObject {
             s: req_f32(v, "s")?,
             lateral: req_f32(v, "lateral")?,
@@ -541,18 +283,6 @@ impl SceneryObject {
             // The pivot the rotation turns about (CSS transform-origin); absent ⇒ [0.5, 0] = foot-center =
             // byte-identical (the cellSpan/dividerColor opt-array-with-non-zero-default twin). Range O11.
             rotation_origin: opt_f32_array::<2>(v, "rotationOrigin", [0.5, 0.0])?,
-            animate: opt_object(v, "animate")?
-                .as_ref()
-                .map(SceneryAnimation::decode)
-                .transpose()?,
-            oscillate: opt_object(v, "oscillate")?
-                .as_ref()
-                .map(SceneryOscillation::decode)
-                .transpose()?,
-            shape: opt_object(v, "shape")?
-                .as_ref()
-                .map(SceneryShape::decode)
-                .transpose()?,
         })
     }
 }

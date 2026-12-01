@@ -17,9 +17,8 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen_test::*;
 use wasm_engine::{Engine, EngineConfig, EngineTestExt, encode_config, encode_config_bytes};
 
-// Scenery-only config on the canonical polyline (large span ⇒ small-`s` objects in range). Object 2 uses
-// the LEGACY `{from,to}` animation (no `at`) — decode desugars it to `at = −responseDistance`, so this
-// also exercises the desugar default surviving an X2 round-trip. Object 1's `rotationOrigin` (v4,
+// Scenery-only config on the canonical polyline (large span ⇒ small-`s` objects in range). Object 1's
+// `rotationOrigin` (v4,
 // config-wire-rotation-origin) is a non-default HUB pivot — has_origin=true, so its two `qo` bytes are
 // on the wire, exercised by `bytes_path_matches_js_object_path`'s convergence check below.
 const CONFIG_JSON: &str = r#"{
@@ -29,14 +28,14 @@ const CONFIG_JSON: &str = r#"{
     "sprites": [{ "sprite": 5, "worldSize": [6.0, 9.0] }],
     "objects": [
       { "s": 30.0, "lateral": 4.0, "sprite": 5, "elevationM": 0.5, "scale": 2.0, "rotationDeg": 45.0, "rotationOrigin": [0.5, 0.5] },
-      { "s": 60.0, "lateral": -3.0, "sprite": 5, "animate": { "rotationDeg": { "from": 0.0, "to": 30.0, "config": { "preset": "wobbly" } } } }
+      { "s": 60.0, "lateral": -3.0, "sprite": 5, "rotationDeg": 30.0 }
     ]
   }
 }"#;
 
 // Text-only config (engine-text-wire v2). Grid-aligned label values (qm's 1 cm grain) and a glyph whose
 // UV rect is exactly {x,y,x+w,y+h}/256 — the byte-identity scope: glyph geometry is proven bit-exact via
-// px-derive; label placement/animation is the SAME lossy-but-bounded grain as scenery, so a non-aligned
+// px-derive; label placement is the SAME lossy-but-bounded grain as scenery, so a non-aligned
 // value here would need a within-grain assert, not exact equality.
 const TEXT_CONFIG_JSON: &str = r#"{
   "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
@@ -423,8 +422,8 @@ fn hostile_origin_byte_throws_scenery_origin_across_seam() {
     }"#;
     let cfg = EngineConfig::decode(&parse(origin_json)).expect("JS-object decode succeeds");
     let mut bytes = encode_config(&cfg).expect("in-scope config encodes");
-    // SCENERY is the last section, and this object has no animate/oscillate/shape/elevation/scale/
-    // rotation/pitch/roll, so its two origin bytes end the blob (the offset the native test verifies).
+    // SCENERY is the last section, and this object has no elevation/scale/rotation/pitch/roll, so its
+    // two origin bytes end the blob (the offset the native test verifies).
     let origin_byte_index = bytes.len() - 2;
     assert_eq!(
         bytes[origin_byte_index], 254,

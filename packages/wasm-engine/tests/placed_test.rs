@@ -36,9 +36,6 @@ fn static_object(s: f32, lateral: f32, origin: [f32; 2]) -> (SceneryObject, Spri
             pitch_deg: 0.0,
             roll_deg: 0.0,
             rotation_origin: origin,
-            animate: None,
-            oscillate: None,
-            shape: None,
         },
         Sprite {
             sprite: 1,
@@ -154,7 +151,6 @@ fn placed_object_matches_road_object() {
     let static_objects: Vec<&SceneryObject> = config
         .objects
         .iter()
-        .filter(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none())
         .collect();
     assert!(
         !static_objects.is_empty(),

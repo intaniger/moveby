@@ -24,20 +24,16 @@
 //!
 //! LOSSY-BUT-BOUNDED (the correctness contract, Core Principle 2): a scalar quantizes to
 //! `q(v) = round(v·S)/S`, so `|v − q(v)| ≤ ½·grain`, ABSOLUTE and input-independent. Grains: metre → cm
-//! (×100), degree → 0.1° (×10), second → 0.01 s (×100), lane colour → 8-bit (×255). `scale` stays
+//! (×100), degree → 0.1° (×10), lane colour → 8-bit (×255). `scale` stays
 //! `float32` — its 6-order sky-drop-sentinel range (`0.00001…10`) defeats a cm grid.
 //!
 //! FAIL-LOUD at the boundary (Core Principle 3 / PRINCIPLES §7): the decoded blob may be UNTRUSTED (a
 //! fetched config, unlike the build-baked polyline strings), so every byte fault surfaces as a `WireError`
 //! with a short STABLE code — never a panic, never an empty-as-success render. The reader bounds every
-//! read against its section, caps every varint (`varint.rs`), and re-proves a decoded shape program is
-//! stack-safe (`expr::validate_program`) so `eval_expr` can't underflow-panic per frame on a hostile blob.
+//! read against its section and caps every varint (`varint.rs`).
 //!
-//! WIRE-vs-STRUCT. The Rust `PropertyAnimation` is always a desugared keyframe chain (`decode.rs`: legacy
-//! `{from,to,at}` → the `n = 1` chain), so the wire carries the chain form only. `ShapeBinding` holds a
-//! COMPILED `ExprProgram`, not the source string ("the string never lives in the engine", `expr.rs`), so
-//! the wire carries the compiled program (opcodes + `Push` f32 + `spelling`; `depth` is re-derived, so a
-//! hostile blob can't assert a false one).
+//! NO ANIMATION (lib-retire-animation). Bits 0–2 of an object's header and bits 0–1 of a label's header
+//! once carried animation channels. They are reserved: a set bit is `WIRE_ANIM`.
 //!
 //! TEXT. The glyph UV rect is PX-DERIVE, not quantized like everything else — atlas-px `x,y` ride as
 //! `u8`, and `u0,v0,u1,v1` are recomputed at decode via `{x,y,x+width,y+height}/scale`. This is
@@ -45,8 +41,7 @@
 //! f32 with NO mantissa rounding — `encode` proves this per font (`is_pot_scale`) and per glyph (an
 //! integer, in-range `x,y`, and that the stored `u1`/`v1` is EXACTLY what the derive formula
 //! reconstructs), refusing fail-loud (`W7`, `GlyphMetric`) when a font doesn't fit the scheme. Everything
-//! else on a label is the same metre grain as scenery, reusing its leaf codecs
-//! (`write_prop_anim`/`write_program`) behind a `TextPropKind`-iterating wrapper.
+//! else on a label is the same metre grain as scenery.
 //!
 //! FIELDS are atlas-cell only: a FILE-mode span (`sprite: None`) rejects the whole list (`W5`); there is
 //! no mode bit, `sprite` is always present and `texture_id` never crosses the seam. Author order is

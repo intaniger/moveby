@@ -18,8 +18,8 @@ const NOT_FROM_THE_ENGINE = [
   'ROAD_CAPACITY', 'FIELD_CAPACITY', 'FIELD_IMAGE_SIZE', 'TEXT_IMAGE_SIZE',
 ]
 
-/// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions, the codes it throws
-/// directly, and `expr`, the key a shape equation fails under (decode.rs).
+/// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions and the codes it
+/// throws directly.
 function engineCodes(): string[] {
   const folder = new URL('../../wasm-engine/src/', import.meta.url)
   const source = readdirSync(folder, { recursive: true })
@@ -30,15 +30,14 @@ function engineCodes(): string[] {
     ...source.matchAll(/=> "([A-Z][A-Z0-9_]+)"/g),
     ...source.matchAll(/JsError::new\("([A-Z][A-Z0-9_]+)"\)/g),
   ].map((match) => match[1]!)
-  expect(source).toContain('err("expr")')
-  return [...new Set([...found, 'expr'])].sort()
+  return [...new Set(found)].sort()
 }
 
 describe('error messages', () => {
   it('give every engine code exactly one message', () => {
     const codes = engineCodes()
     // A pattern that matched nothing would pass the loop below: one code from each source, by name.
-    for (const known of ['LANE_COUNT', 'FIELD_END', 'SCENERY_SHAPE', 'TEXT_ANIM', 'WIRE_ROUTE', 'TRACK_EMPTY']) {
+    for (const known of ['LANE_COUNT', 'FIELD_END', 'SCENERY_ANIM', 'TEXT_ANIM', 'WIRE_ROUTE', 'TRACK_EMPTY']) {
       expect(codes).toContain(known)
     }
     const counts = codes.map((code) => [code, TABLES.filter((table) => code in table).length])

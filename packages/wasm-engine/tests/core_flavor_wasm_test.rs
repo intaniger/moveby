@@ -35,9 +35,6 @@ fn fixture() -> EngineConfig {
         pitch_deg: 0.0,
         roll_deg: 0.0,
         rotation_origin: [0.5, 0.0],
-        animate: None,
-        oscillate: None,
-        shape: None,
     };
     EngineConfig {
         polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@".to_owned(),

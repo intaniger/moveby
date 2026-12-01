@@ -193,7 +193,7 @@ impl EngineTestExt for Engine {
     }
 
     /// The MOCK demo track WITH text labels (`demo()` is the no-text case) — validates the config against
-    /// the MOCK track length (T1–T8) exactly like `from_parts`, then lays out + sizes the zero-copy text
+    /// the MOCK track length (T1–T6) exactly like `from_parts`, then lays out + sizes the zero-copy text
     /// store, so `tests/` can emit glyph billboards on the known MOCK geometry. Plain impl: Rust-`pub` for
     /// `tests/`, off the JS surface.
     fn demo_with_text(text: TextConfig) -> Result<Engine, JsError> {
@@ -279,8 +279,8 @@ impl EngineTestExt for Engine {
     }
 }
 
-/// lib-world-objects, "The conversion that proves equality": convert one road-frame object (no
-/// animation, no oscillation, no shape) into the 7-value placed record that draws the SAME card:
+/// lib-world-objects, "The conversion that proves equality": convert one road-frame object into the
+/// 7-value placed record that draws the SAME card:
 ///
 /// ```text
 ///   px = (originX − 0.5) · 2 · (width·scale / 2)

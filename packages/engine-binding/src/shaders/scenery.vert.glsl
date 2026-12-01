@@ -1,6 +1,6 @@
 // project-in-shader (scenery; road and field project the same way, text is still projected in Rust):
 // projection now runs HERE. Rust still resolves the cz-dependent
-// DECISIONS (the back-to-front sort key, the far/"past" culls — `SceneryLayer::emit`, layers/scenery.rs)
+// DECISIONS (the back-to-front sort key, the far cull — `SceneryLayer::emit`, layers/scenery.rs)
 // and hands this shader a fully-resolved WORLD-SPACE billboard corner (built on the ROAD frame — camera-
 // independent); only the FINAL per-vertex projection (dot(q, forward) etc — Camera::project's exact
 // math) moves CPU → GPU.

@@ -43,9 +43,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use wasm_engine::{
-    Driver, Engine, EngineConfig, EngineTestExt, SceneryObject, decode_config, encode_config,
-};
+use wasm_engine::{Engine, EngineTestExt, decode_config, encode_config};
 
 /// One track the gate rides. `bin` is interactive-resume's file at `663e262`, migrated to format 5: other
 /// bytes, an equal decoded config (lib-tagged-track). The original `home.bin` is in `fixtures/v4/`.
@@ -55,8 +53,6 @@ struct Ride {
     /// Does the track draw text? Stated here, not read from the decoded config, so a decoder that drops
     /// the labels cannot also drop the check.
     has_text: bool,
-    /// Does the track have time-driven animations? Stated for the same reason.
-    has_time_animations: bool,
     /// The positions (m) of the three dwells.
     dwells: [f32; 3],
 }
@@ -66,7 +62,6 @@ const HOME: Ride = Ride {
     name: "home",
     bin: include_bytes!("fixtures/home.bin"),
     has_text: false,
-    has_time_animations: false,
     dwells: [0.0, 5.0, 10.0],
 };
 
@@ -76,7 +71,6 @@ const TRACK: Ride = Ride {
     name: "track",
     bin: include_bytes!("fixtures/track.bin"),
     has_text: true,
-    has_time_animations: false,
     dwells: [156.0, 777.0, 2244.0],
 };
 
@@ -84,9 +78,8 @@ const ASPECTS: [f32; 2] = [16.0 / 9.0, 9.0 / 16.0]; // a landscape desktop, a po
 const DT: f32 = 1.0 / 60.0; // every frame, as at 60 fps
 const FORWARD_STEP_M: f32 = 5.0;
 const BACK_STEP_M: f32 = 50.0;
-const REWIND_TO_M: f32 = 0.0; // before every arm point of both tracks
-const MIN_DWELL_FRAMES: usize = 180; // 3 s
-const SETTLE_FRAMES: usize = 60; // held after the slowest armed animation has had its duration
+const REWIND_TO_M: f32 = 0.0; // the start, before each dwell
+const DWELL_FRAMES: usize = 180; // 3 s
 
 // ── The script ───────────────────────────────────────────────────────────────
 
@@ -98,9 +91,9 @@ enum Segment {
     Back,
 }
 
-/// The seek position of every frame, in order: a function of the track's content alone.
-fn script(config: &EngineConfig, length: f32, dwells: [f32; 3]) -> Vec<(Segment, f32)> {
-    script_with(length, dwells, dwells.map(|at| dwell_frames(config, at)))
+/// The seek position of every frame, in order: a function of the track's length and its dwells.
+fn script(length: f32, dwells: [f32; 3]) -> Vec<(Segment, f32)> {
+    script_with(length, dwells, [DWELL_FRAMES; 3])
 }
 
 /// `script` with the three dwell lengths (frames) given.
@@ -121,49 +114,6 @@ fn script_with(length: f32, dwells: [f32; 3], held_for: [usize; 3]) -> Vec<(Segm
         .chain([0.0]);
     steps.extend(back.map(|s| (Segment::Back, s)));
     steps
-}
-
-/// How long a dwell at `position` holds: until the slowest time-driven animation armed there has had its
-/// duration, and never less than `MIN_DWELL_FRAMES`.
-fn dwell_frames(config: &EngineConfig, position: f32) -> usize {
-    let slowest = config
-        .scenery
-        .iter()
-        .flat_map(|scenery| &scenery.objects)
-        .filter(|object| position < object.s) // an object behind the camera is culled
-        .flat_map(|object| armed_durations(object, position))
-        .fold(0.0_f32, f32::max);
-    MIN_DWELL_FRAMES.max((slowest / DT).ceil() as usize + SETTLE_FRAMES)
-}
-
-/// The durations (s) of this object's time-driven animations that are armed at `position`. Armed is the
-/// engine's own rule: `position − object.s ≥ at`.
-fn armed_durations(object: &SceneryObject, position: f32) -> impl Iterator<Item = f32> {
-    let d = position - object.s;
-    let springs = object
-        .animate
-        .iter()
-        .flat_map(|a| {
-            [
-                &a.rotation_deg,
-                &a.pitch_deg,
-                &a.roll_deg,
-                &a.scale,
-                &a.lateral,
-                &a.elevation_m,
-                &a.s,
-            ]
-        })
-        .flatten()
-        .filter(move |spring| matches!(spring.driver, Driver::Time) && d >= spring.keyframes[0].at)
-        .map(|spring| spring.response_duration);
-    let sweeps = object
-        .shape
-        .iter()
-        .filter_map(|shape| shape.t.as_ref())
-        .filter(move |t| matches!(t.driver, Driver::Time) && d >= t.at)
-        .map(|t| t.over);
-    springs.chain(sweeps)
 }
 
 // ── One frame ────────────────────────────────────────────────────────────────
@@ -434,9 +384,8 @@ fn first_difference<'a>(golden: Option<&'a str>, actual: &'a str) -> (&'a str, &
 /// Ride the whole script at both aspects and compare it with the golden file, or rewrite the file under
 /// `BASELINE_BLESS=1`. The coverage checks run either way, so a bless cannot record an idle replay.
 fn check(ride: &Ride) {
-    let config = decode_config(ride.bin).expect("the fixture decodes");
     let length = open(ride.bin).track_length();
-    let steps = script(&config, length, ride.dwells);
+    let steps = script(length, ride.dwells);
     let path = golden_path(ride.name);
     let golden = (!is_on("BASELINE_BLESS")).then(|| read_golden(&path));
 
@@ -504,9 +453,8 @@ fn track_frames_match_the_baseline() {
 #[test]
 fn reused_buffers_equal_their_allocating_twins() {
     for ride in [&HOME, &TRACK] {
-        let config = decode_config(ride.bin).expect("the fixture decodes");
         let mut engine = open(ride.bin);
-        let steps = script(&config, engine.track_length(), ride.dwells);
+        let steps = script(engine.track_length(), ride.dwells);
         for &(_, s) in steps.iter().filter(|step| step.0 == Segment::Forward) {
             let parts = frame(&mut engine, s, ASPECTS[0]);
             let twin = |name| &lists(&parts, name)[0];
@@ -531,62 +479,11 @@ fn reused_buffers_equal_their_allocating_twins() {
     }
 }
 
-/// A dwell is there to watch time-driven animations from their start. The Rewind frame makes that true
-/// whatever ran before it. The golden replay cannot show it: without the rewind, oscillators still move
-/// in the first track dwell.
-#[test]
-fn every_dwell_starts_its_time_animations_at_zero() {
-    for ride in [&HOME, &TRACK] {
-        let config = decode_config(ride.bin).expect("the fixture decodes");
-        let mut engine = open(ride.bin);
-        let steps = script(&config, engine.track_length(), ride.dwells);
-        let mut previous = Segment::Forward;
-        for &(segment, s) in &steps {
-            let before = engine.time(); // `seek` stamps a newly armed animation with this clock
-            step(&mut engine, s, ASPECTS[0]);
-            if matches!(segment, Segment::Dwell(_)) && segment != previous {
-                let clocks: Vec<f32> = engine
-                    .scenery
-                    .as_ref()
-                    .unwrap()
-                    .triggers
-                    .iter()
-                    .flat_map(|slot| {
-                        [
-                            slot.rotation_deg,
-                            slot.pitch_deg,
-                            slot.roll_deg,
-                            slot.scale,
-                            slot.lateral,
-                            slot.elevation_m,
-                            slot.s,
-                            slot.shape_t,
-                        ]
-                    })
-                    .flatten()
-                    .collect();
-                assert_eq!(
-                    !clocks.is_empty(),
-                    ride.has_time_animations,
-                    "{}: armed animations in the dwell at s = {s}",
-                    ride.name
-                );
-                assert!(
-                    clocks.iter().all(|&clock| clock == before),
-                    "{}: the dwell at s = {s} kept an older clock",
-                    ride.name
-                );
-            }
-            previous = segment;
-        }
-    }
-}
-
 // ── lib-retire-animation: re-base A ──────────────────────────────────────────
 //
 // The Phase 1 bless is checked against the goldens it replaced (`fixtures/pre-retire/`). The old
 // fixtures stop decoding in Phase 2, so the old run's dwell lengths are stated here, as measured with
-// the animation-aware `dwell_frames` at commit 138a995.
+// the animation-aware dwell length at commit 138a995.
 
 const OLD_DWELL_FRAMES: [[usize; 3]; 2] = [[180, 180, 180], [240, 576, 180]]; // home, track
 
@@ -617,10 +514,9 @@ fn rebase_a_changes_only_animated_parts() {
     }
     let name_of = |token: &str| token.split('=').next().expect("a part token").to_string();
     for (ride, old_frames) in [&HOME, &TRACK].into_iter().zip(OLD_DWELL_FRAMES) {
-        let config = decode_config(ride.bin).expect("the fixture decodes");
         let length = open(ride.bin).track_length();
         let old_steps = script_with(length, ride.dwells, old_frames);
-        let new_steps = script(&config, length, ride.dwells);
+        let new_steps = script(length, ride.dwells);
         let old_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("tests/fixtures/pre-retire/baseline/{}.txt", ride.name));
         let old_lines = read_golden(&old_path).1;
@@ -682,7 +578,7 @@ fn baseline_detects_a_moved_object() {
     }
     let mut config = decode_config(TRACK.bin).expect("the fixture decodes");
     let length = open(TRACK.bin).track_length();
-    let mut steps = script(&config, length, TRACK.dwells);
+    let mut steps = script(length, TRACK.dwells);
     steps.retain(|step| step.0 == Segment::Forward);
     // The forward ride at the first aspect is the first block of the golden file.
     let golden = read_golden(&golden_path(TRACK.name)).1;
@@ -696,7 +592,7 @@ fn baseline_detects_a_moved_object() {
         "re-encoding alone changed the frames"
     );
 
-    // Move one visible object that nothing animates by 1 cm.
+    // Move one visible object by 1 cm.
     let objects = &mut config
         .scenery
         .as_mut()
@@ -704,8 +600,8 @@ fn baseline_detects_a_moved_object() {
         .objects;
     let index = objects
         .iter()
-        .position(|o| o.animate.is_none() && o.oscillate.is_none() && o.shape.is_none() && o.scale != 0.0)
-        .expect("track.bin has a static object");
+        .position(|o| o.scale != 0.0)
+        .expect("track.bin has a visible object");
     let before = objects[index].s;
     objects[index].s += 0.01;
     let moved = encode_config(&config).expect("the moved config encodes");
