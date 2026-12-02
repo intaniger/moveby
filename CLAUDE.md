@@ -690,6 +690,7 @@ TypeScript binding, and a scene language. It was extracted from `~/works/interac
 | `packages/engine-binding/` | the TypeScript binding and the GLSL shaders |
 | `packages/moveby-build/` | the build-time TypeScript: the `road.json` and `atlas.json` schemas, their readers, the encoder, and the `moveby build` command (`src/cli.ts`). Its compiler, `moveby-lang`, is a git dependency on a private repository, so `bun install` needs SSH |
 | `packages/moveby/` | the published package `@i7r.tech/moveby`: its build (`scripts/build.ts`: the binding bundled, the engine's ship core, the `.d.ts`, and the `moveby` command in `bin/`), its pack and type tests, and the smoke (`scripts/smoke.mts`: a Vite project and a plain HTML page from the packed tarball) |
+| `apps/site/` | the documentation and playground site (SvelteKit, `adapter-static`, Vercel). **Outside the root workspace**: it has its own `package.json` and `bun.lock`, and installs `@i7r.tech/moveby` from npm at one exact version (decisions 107, 112). Its samples (`samples/`) are real files that its tests build and type-check |
 | `.claude/tasks/_library-extraction.md` | **the board**: the single source of truth for scheduling |
 
 This repository has no `.claude/tasks/_index.md`. Where a copied document names that file, read the
@@ -708,6 +709,9 @@ board above.
 | `bun run --cwd packages/wasm-engine build:stable` | the gate build. It writes `dist/` (full flavor), `dist-core/` (lean flavor) and `dist-tooling/` (the build's encoder, for Node) |
 | `bun run build` | the ship build. It needs a nightly toolchain |
 | `bun run --cwd packages/moveby build` | the package build. It runs the ship `build:core` (the pinned nightly) and writes `packages/moveby/dist/` and `bin/` |
+| `bun run --cwd apps/site test` | the site's tests: every sample builds with the installed package's `moveby build` and type-checks against its `.d.ts`, the site uses the npm copy and not the workspace. It needs `bun run --cwd apps/site build` once (the link and reference tests read `apps/site/build/`), Node 22 or later on `PATH` (or `MOVEBY_NODE`), and the npm registry for `bun install` in `apps/site`. Root `bun test` does not run it (`bunfig.toml`: `[test] root = "packages"`, decision 114) |
+| `bun run --cwd apps/site check` | the playground's Chrome check: a separate Chrome instance opens the built site and draws every variant at three positions with two layer lists, shows the library's error for a refused list, runs four Quick Start samples in a plain page, and shows the WEBGL_UNSUPPORTED message with no WebGL. Prints `playground: ok`. It needs `build` first, and Chrome (or `CHROME_PATH`) |
+| `bun run --cwd apps/site build` | the site's build: `moveby build` on every sample, then `vite build` to `apps/site/build/` |
 | `bun run packages/moveby/scripts/smoke.mts` | the first program from the packed tarball: Vite and a plain page in Chrome, then `npm publish --dry-run`. It needs the npm registry and Chrome |
 
 A plan names the exact command and the exact test of each phase (§3.3). Three more rules hold for every
@@ -808,6 +812,7 @@ surfaces it writes. The files are as of commit `878ceca`. A plan that moves a fi
 | `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
 | `text` | the glyph model, its rules, its emit, and its pass | `layers/text.rs` + `layers/text/{schema,wire,layout}.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
 | `packaging` | the published package: its build, its manifest, its shipped docs, its tests | `packages/moveby/**` |
+| `site` | the documentation and playground site: its pages, its samples, its build and its tests | `apps/site/**`, `bunfig.toml` (`[test] root`). It reads `packages/moveby-build/*.schema.json` and writes nothing outside `apps/site/` |
 
 A path with no directory is in `packages/wasm-engine/src/`. A path that starts with `engine-binding/` is
 in `packages/`. `vec.rs` holds math primitives and is never a lock.

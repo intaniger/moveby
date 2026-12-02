@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [
+      { "length": 120 },
+      { "length": 60, "turn": 45 },
+      { "length": 150, "rise": 6 },
+      { "length": 80, "turn": -90, "rise": -2 },
+      { "length": 200 }
+    ]
+  },
+  "lanes": [
+    { "from": 0, "count": 2, "color": "#ffd400" },
+    { "from": 180, "count": 3, "divider": "solid" },
+    { "from": 400, "count": 2, "dash": [2, 6] }
+  ],
+  "fields": {
+    "tiles": { "grass": 0, "sand": 1, "rock": 3 },
+    "along": [
+      { "from": 0, "left": "grass", "right": "grass" },
+      { "from": 250, "right": "sand" },
+      { "from": 450, "right": "rock" }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+// A scene with one tree and nothing else: no sign, so the track needs no font.
+dynamic { position }
+using { moveby { asset { tree } } }
+
+out field camera_x = 0
+out field camera_y = 2
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 4, y = 0, z = 25, yaw = 0, pitch = 0, roll = 0,
+    scale = 1, origin_x = 0.5, origin_y = 0
+}

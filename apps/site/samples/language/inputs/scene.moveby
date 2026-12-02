@@ -1,0 +1,14 @@
+// Numbers the page gives every frame: position is required; hover is the page's own.
+dynamic { position, hover }
+
+// Numbers the page gives once, at load: an asset group, and one group of its own.
+using { moveby { asset { tree } }, lamp { start, stop } }
+
+// The camera stands 2 m up, hover metres to the side. The page's lamp.start lifts it.
+out field camera_x = hover
+out field camera_y = 2 + lamp.start
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 12, y = 0, z = lamp.stop, yaw = 0, pitch = 0, roll = 0,
+    scale = 1, origin_x = 0.5, origin_y = 0
+}

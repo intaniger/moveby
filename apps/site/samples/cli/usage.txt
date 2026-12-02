@@ -1,0 +1,2 @@
+moveby build: a scene file and a road file are required
+usage: moveby build <scene.moveby> <road.json> [atlas.json] [--out <dir>] [--watch]
