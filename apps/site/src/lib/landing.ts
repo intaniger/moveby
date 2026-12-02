@@ -15,8 +15,15 @@ export interface Step {
   needle: string;
 }
 
-/// How it works, in three steps. Each one shows lines of a real file, and `tests/landing.test.mts` reads them.
+/// How it works, in four steps. Each one shows lines of a real file, and `tests/landing.test.mts` reads them.
 export const STEPS: Step[] = [
+  {
+    title: 'Lay out the road',
+    blurb: 'The route in metres and degrees: straights, turns and hills. Lanes and ground tiles go in the same file.',
+    path: 'quick-start/road.json',
+    lines: [4, 10],
+    needle: '{ "length": 60, "turn": 45 }'
+  },
   {
     title: 'Describe the scene',
     blurb: 'Objects and their motion, in moveby-lang.',
@@ -26,7 +33,7 @@ export const STEPS: Step[] = [
   },
   {
     title: 'Build the track',
-    blurb: 'One command writes the track, the module and its types.',
+    blurb: 'One command reads the scene, the road and the atlas of images, and writes the track, the module and its types.',
     path: 'landing/build.txt',
     tab: 'terminal',
     language: 'sh',

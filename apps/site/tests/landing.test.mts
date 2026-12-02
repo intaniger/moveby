@@ -168,12 +168,12 @@ describe("landing: the facts and the steps", () => {
       const shown = (step.lines ? all.slice(step.lines[0] - 1, step.lines[1]) : all).join("\n");
       expect({ step: step.title, holds: shown.includes(step.needle) }).toEqual({ step: step.title, holds: true });
       expect(blocks).toContain(shown);
-      // A step is 4 to 8 lines, as the plan says; the one-line command of step 2 is the exception: it has two.
+      // A step is 4 to 8 lines, as the plan says; the one-line command of the build step is the exception: it has two.
       expect(shown.split("\n").length).toBeLessThanOrEqual(8);
     }
   });
 
-  test("landing > step 2 is the command that the site builds its samples with", () => {
+  test("landing > the build step is the command that the site builds its samples with", () => {
     // The command in the step names the same files that `buildSample` passes to `moveby build` in the Quick
     // Start's folder, and the files that it says it writes are the files that the build leaves there.
     const text = readFileSync(join(SAMPLES, "landing/build.txt"), "utf8");
@@ -181,6 +181,8 @@ describe("landing: the facts and the steps", () => {
     const folder = join(SAMPLES, "quick-start");
     expect(buildSample(folder, findNode()).exitCode).toBe(0);
     expect(args).toEqual(["scene.moveby", "road.json", ...(existsSync(join(folder, "atlas.json")) ? ["atlas.json"] : [])]);
+    // The steps show the scene and the road that this command reads, from the same folder.
+    expect(STEPS.map((step) => step.path)).toEqual(expect.arrayContaining(["quick-start/road.json", "quick-start/scene.moveby"]));
     const written = /# writes (.*)\n/.exec(text)![1]!.split(/, | and /);
     expect(written).toEqual(["track.bin", "scene.wasm", "track.d.ts"]);
     for (const name of written) expect(statSync(join(folder, name)).size).toBeGreaterThan(0);
@@ -294,8 +296,8 @@ describe("landing: the curve rows", () => {
   test("landing > the first three curve rows are log_1, chaos and tiger_teaching", () => {
     expect(Object.keys(blocks)).toEqual(HOME_CARDS);
     expect(ROWS.map((row) => row.id)).toEqual(HOME_CARDS);
-    // The rows come after the three steps, and each one holds a plot box, a code block and a canvas of its own.
-    expect(home.indexOf('<section class="curve row')).toBeGreaterThan(home.indexOf('class="steps'));
+    // The rows come before the three steps, and each one holds a plot box, a code block and a canvas of its own.
+    expect(home.lastIndexOf('<section class="curve row')).toBeLessThan(home.indexOf('class="steps'));
     for (const [id, block] of Object.entries(blocks)) {
       expect({ id, plots: [...block.matchAll(/class="plot[ "]/g)].length >= 1 }).toEqual({ id, plots: true });
       expect({ id, code: [...block.matchAll(/<pre><code>/g)].length }).toEqual({ id, code: 1 });
