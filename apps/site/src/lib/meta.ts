@@ -15,7 +15,7 @@ export const CARD = { width: 1200, height: 630 } as const;
 
 /// A card's picture. A frame is one frame of a track, drawn by the library: `scripts/og.mts` picks `variant` on the
 /// playground and drives the position to `at` in steps of 1 m, so a block that starts on `delta position` shows as it
-/// does for a reader. A cover is an image under `static/`, under the whole card, with the text over it.
+/// does for a reader. A cover is an image under `static/`, shown from its left edge at the right of the card.
 export interface Frame {
   variant: string;
   at: number;
@@ -54,7 +54,7 @@ export const META: Record<string, PageMeta> = {
       eyebrow: 'npm install @i7r.tech/moveby',
       headline: '3D animation system in Rust, WebAssembly and WebGL.',
       picture: { cover: 'moveby-lang.jpeg' },
-      alt: 'The moveby share card: "3D animation system in Rust, WebAssembly and WebGL", over a scene written in moveby-lang, in a code editor.'
+      alt: 'The moveby share card: "3D animation system in Rust, WebAssembly and WebGL", beside the first lines of a scene written in moveby-lang, in a code editor.'
     }
   },
   '/quick-start/': {
