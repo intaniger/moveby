@@ -13,7 +13,7 @@ import {
   type Asset, type LoadInputs, type Track, asset, checkScene, loadTrack, readHostTable,
 } from '@repo/engine-binding/scene-module'
 import {
-  FIXTURES, SCENE_TRACK, TREE, expectedStage, faultAsync, faultOf, file, load, moduleOf,
+  FIXTURES, SCENE_TRACK, TREE, cameraOf, expectedStage, faultAsync, faultOf, file, load, moduleOf,
 } from './scene-fixtures.mts'
 import { image, makeRecordingGl } from './recording-gl.mts'
 
@@ -103,14 +103,25 @@ async function loadCounting(name: string, inputs: LoadInputs = { assets: [TREE] 
 /// reaches the module through one object; this hands it a counting proxy, then the object back. The
 /// call takes the size and the alignment: both go on.
 function mallocsDuring(run: () => void): number {
+  return callsDuring('__wbindgen_malloc', run)
+}
+
+/// The engine's frees during a run: every call the glue makes of `__wbindgen_free`. A `Vec` that a method
+/// returns is copied out and then freed, so a frame that returns none frees nothing.
+function freesDuring(run: () => void): number {
+  return callsDuring('__wbindgen_free', run)
+}
+
+/// How many times the glue calls one export of the module during a run (the counting proxy of `mallocsDuring`).
+function callsDuring(name: string, run: () => void): number {
   let count = 0
   const real = engineWasm as unknown as Record<string, (...args: unknown[]) => number>
   const proxy = new Proxy(real, {
     get(target, key: string) {
-      if (key !== '__wbindgen_malloc') return target[key]
+      if (key !== name) return target[key]
       return (...args: unknown[]) => {
         count += 1
-        return real.__wbindgen_malloc(...args)
+        return real[name]!(...args)
       }
     },
   })
@@ -306,11 +317,11 @@ describe('the frame', () => {
     const track = await load('nan-camera')
     const frames = FIXTURES['nan-camera']!.frames!
     track.draw(frames[0]!.dynamic)
-    const seat = Array.from(track.engine.camera_basis())
+    const seat = cameraOf(track.engine)
     const error = faultOf(() => track.draw(frames[1]!.dynamic))
     expect(error.code).toBe('SCENE_VALUE')
     expect(error.message).toContain('(camera_x is NaN)')
-    expect(Array.from(track.engine.camera_basis())).toEqual(seat)
+    expect(cameraOf(track.engine)).toEqual(seat)
   })
 
   it('a scene with no camera field draws from the default seat', async () => {
@@ -318,7 +329,7 @@ describe('the frame', () => {
     track.draw({ position: 30 })
     const reference = Engine.from_config_bytes(SCENE_TRACK)
     reference.seek(30)
-    expect(Array.from(track.engine.camera_basis())).toEqual(Array.from(reference.camera_basis()))
+    expect(cameraOf(track.engine)).toEqual(cameraOf(reference))
   })
 
   it('scene.reset drops every delta snapshot: the next frame the block holds is a rising edge again', async () => {
@@ -379,5 +390,47 @@ describe('allocation', () => {
     // And the frames drew: the road went up in place and drew once per frame.
     expect(countOf(spy, 'bufferSubData')).toBeGreaterThanOrEqual(1000)
     expect(countOf(spy, 'drawElements')).toBeGreaterThanOrEqual(1000)
+  })
+
+  // frame-static-memory: a `Vec` that an export returns is copied into a new JS array and freed in WebAssembly
+  // memory. The camera and the three draw-range lists were such returns; now they are views over storage the
+  // engine keeps. So a frame frees nothing.
+  it('a thousand frames call __wbindgen_free zero times', async () => {
+    const { scene, track } = makeScene(await load('guide'))
+    // The control: the counter sees a free when there is one. `depth_bounds()` returns a `Vec`.
+    expect(freesDuring(() => track.engine.depth_bounds())).toBeGreaterThan(0)
+
+    scene.draw(FIXTURES.guide!.frames![0]!.dynamic)
+    const frees = freesDuring(() => {
+      for (let i = 0; i < 1000; i++) scene.draw({ position: i * 0.08, time: i / 60 })
+    })
+    expect(frees).toBe(0)
+  })
+})
+
+describe('the camera after WebAssembly memory grows', () => {
+  // Growth replaces memory.buffer and empties every view of the old one. A uniform3fv of an empty view sets
+  // nothing, so a pass that kept its views would draw the next frame from the camera of the frame before, and no
+  // error would say so. The scene checks the buffer before it uploads, and makes the views again.
+  it('after the engine memory grows, the next frame uploads the same camera as before', async () => {
+    const { scene, spy, track } = makeScene(await load('guide'))
+    const cameraLines = () =>
+      spy.render().filter((line) => line.includes('.u_camPos,') || line.includes('.u_camForward,'))
+
+    scene.draw({ position: 40, time: 1 })
+    const first = cameraLines()
+    expect(first.length).toBeGreaterThan(0)
+    expect(first.every((line) => /Float32Array\[-?[\d.e-]+,-?[\d.e-]+,-?[\d.e-]+\]/.test(line))).toBe(true)
+
+    // The precondition: the growth really empties a view that was taken before it.
+    const memory = track.engine.wasm_memory()
+    const stale = new Float32Array(memory.buffer, track.engine.camera_ptr(), 6)
+    expect(stale.length).toBe(6)
+    memory.grow(1)
+    expect(stale.length).toBe(0)
+
+    spy.calls.length = 0
+    scene.draw() // the same position: the engine was not moved
+    expect(cameraLines()).toEqual(first)
   })
 })

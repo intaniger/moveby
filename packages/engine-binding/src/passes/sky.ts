@@ -28,6 +28,9 @@ export class SkyPass {
   private vertexBuffer: WebGLBuffer;
   private indexBuffer: WebGLBuffer;
   private loc: { a_ndc: number };
+  /// The attribute locations of `loc`, as a list built once: `disableAttributes` takes a list, and a list
+  /// made in `draw` would be a new array each frame.
+  private locList: readonly number[];
   private uni: {
     u_aspect: WebGLUniformLocation | null;
     u_skyOffset: WebGLUniformLocation | null;
@@ -39,6 +42,7 @@ export class SkyPass {
     this.program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
 
     this.loc = { a_ndc: gl.getAttribLocation(this.program, "a_ndc") };
+    this.locList = Object.values(this.loc);
     this.uni = {
       u_aspect: gl.getUniformLocation(this.program, "u_aspect"),
       u_skyOffset: gl.getUniformLocation(this.program, "u_skyOffset"),
@@ -91,7 +95,7 @@ export class SkyPass {
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
     gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
-    disableAttributes(gl, this.loc);
+    disableAttributes(gl, this.locList);
 
     // Restore — depthMask(true) is load-bearing (gates the next frame's depth clear; see scenery.ts).
     gl.depthMask(true);

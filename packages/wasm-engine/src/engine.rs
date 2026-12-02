@@ -63,6 +63,11 @@ pub struct Engine {
     /// JS surface (the view is `value_view`), Rust-public so `tests/` can write it natively.
     #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub staging: Vec<f32>,
+    /// The camera of the frame, `[pos.x, pos.y, pos.z, forward.x, forward.y, forward.z]`, written by
+    /// `fill_camera` and read by JavaScript through two views over this array (`camera_ptr`). Engine-owned
+    /// scratch, so a frame makes no `Vec` for the camera (frame-static-memory). Private: off the JS
+    /// surface, and valid only after a `fill_camera` for the current position.
+    camera: [f32; 6],
 }
 
 zero_copy_pass!(
@@ -133,6 +138,7 @@ impl Engine {
             text: None,    // set by the caller, like the scenery
             values: Vec::new(), // sized below, then by `install_layers` when the layers are set
             staging: Vec::new(), // the same length as `values`, always
+            camera: [0.0; 6],    // written by `fill_camera`, never read before it
         };
         engine.install_layers(None, None);
         engine
@@ -273,7 +279,7 @@ impl Engine {
 
     /// The live viewport aspect (canvasW / canvasH), for the scenery vertex shader's `u_aspect` — the
     /// ONLY place project-in-shader lets aspect enter the scenery projection (never baked into
-    /// `camera_basis`, so a stray second divide can't creep in). JS already knows this value locally (it
+    /// the camera that `fill_camera` writes, so a stray second divide can't creep in). JS already knows this value locally (it
     /// computed it to call `set_aspect`); this getter exists so the scenery pass can read it back the
     /// same way every other per-frame uniform is read, off `&self`.
     pub fn aspect(&self) -> f32 {
@@ -288,8 +294,27 @@ impl Engine {
     /// independent basis means the GLSL `project()` must derive `right` the same way — which is exactly
     /// what keeps it an auditable line-for-line mirror of `Camera::project` (camera.rs) rather than a
     /// second copy that could silently drift out of orthogonality.
-    pub fn camera_basis(&self) -> Vec<f32> {
-        self.core.camera_basis()
+    ///
+    /// This writes the six floats into the engine's own scratch; it returns nothing. JavaScript reads
+    /// them through two views over that scratch (`camera_ptr`, `wasm_memory`), and calls this once per
+    /// frame, after the frame's position is set. The views stay valid until WebAssembly memory grows.
+    pub fn fill_camera(&mut self) {
+        self.core.fill_camera_basis(&mut self.camera);
+    }
+
+    /// The byte address of the camera scratch in WebAssembly memory: six `f32`, written by `fill_camera`.
+    /// A query (`&self`). The address does not move for the life of the engine, so JavaScript reads it
+    /// once.
+    pub fn camera_ptr(&self) -> u32 {
+        self.camera.as_ptr() as u32
+    }
+
+    /// The memory of the WebAssembly module that this engine lives in. JavaScript builds views over its
+    /// `buffer` (`camera_ptr`); the `buffer` is replaced when the memory grows, and the views of the old one
+    /// then have length 0. A method, not a free function, so a scene reads it from the engine it was
+    /// given and imports no module.
+    pub fn wasm_memory(&self) -> js_sys::WebAssembly::Memory {
+        wasm_bindgen::memory().unchecked_into()
     }
 
     /// The focal length (`CAMERA_DEPTH`, consts.rs) for the scenery vertex shader's `u_cameraDepth`
@@ -350,20 +375,34 @@ impl Engine {
     /// field-sized buffer every frame, the GC churn zero-copy kills): the CURRENT frame's buckets only
     /// after this frame's fill, **empty before the first fill**. Per-frame order:
     /// `seek → fill_field_and_view → bufferSubData → field_draw_ranges → bind+draw`.
-    pub fn field_draw_ranges(&self) -> Vec<u32> {
-        self.field
-            .as_ref()
-            .map_or_else(Vec::new, FieldLayer::draw_ranges)
+    ///
+    /// A VIEW of the cached list, not a copy (frame-static-memory): it aliases WebAssembly memory and is
+    /// valid until the next call into WebAssembly. Read it at once, and take no engine call while a loop
+    /// reads it. The Rust name has `_view` because the `cargo test` seam `EngineTestExt::field_draw_ranges`
+    /// keeps the plain name and returns a `Vec`.
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(js_name = field_draw_ranges))]
+    pub fn field_draw_ranges_view(&self) -> js_sys::Uint32Array {
+        // SAFETY (the three range views): the lists are cleared and refilled only by a `fill_*`, which is a
+        // call into WebAssembly, so a list does not move while JavaScript reads the view before its next
+        // call. An absent layer gives an empty view.
+        match &self.field {
+            Some(field) => unsafe { js_sys::Uint32Array::view(&field.ranges) },
+            None => unsafe { js_sys::Uint32Array::view(&[]) },
+        }
     }
 
     /// v1.1 (scenery-atlas-cells) — ATLAS-CELL field draw buckets from the last `fill_field_*`: a flat
     /// `[u0, v0, u1, v1, start_vertex, count]` per bucket (the sub-rect as a per-draw `u_cellRect` uniform +
     /// the vertex range). The renderer draws these with the fract-tile program on the SHARED atlas (NEAREST/
     /// no-mips). CACHED like `field_draw_ranges` — valid only after this frame's `fill_field_*`, empty before.
-    pub fn field_atlas_draw_ranges(&self) -> Vec<f32> {
-        self.field
-            .as_ref()
-            .map_or_else(Vec::new, FieldLayer::atlas_draw_ranges)
+    ///
+    /// A VIEW, like `field_draw_ranges`: valid until the next call into WebAssembly.
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(js_name = field_atlas_draw_ranges))]
+    pub fn field_atlas_draw_ranges_view(&self) -> js_sys::Float32Array {
+        match &self.field {
+            Some(field) => unsafe { js_sys::Float32Array::view(&field.atlas_ranges) },
+            None => unsafe { js_sys::Float32Array::view(&[]) },
+        }
     }
 
     /// Per-label text draw ranges from the LAST `fill_text_*`: a flat `[start_vertex, count, r, g, b, a]`
@@ -377,10 +416,14 @@ impl Engine {
     /// `field_draw_ranges` idiom — re-emitting would re-allocate a text-sized buffer every frame): valid only
     /// after THIS frame's `fill_text_*`, **empty before the first fill**. Per-frame order:
     /// `seek → fill_text_and_view → bufferSubData → text_draw_ranges → draw`.
-    pub fn text_draw_ranges(&self) -> Vec<f32> {
-        self.text
-            .as_ref()
-            .map_or_else(Vec::new, TextLayer::draw_ranges)
+    ///
+    /// A VIEW, like `field_draw_ranges`: valid until the next call into WebAssembly.
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(js_name = text_draw_ranges))]
+    pub fn text_draw_ranges_view(&self) -> js_sys::Float32Array {
+        match &self.text {
+            Some(text) => unsafe { js_sys::Float32Array::view(&text.ranges) },
+            None => unsafe { js_sys::Float32Array::view(&[]) },
+        }
     }
 
     /// A `Float32Array` view of the frame's STAGING block (lib-value-entry) — the JS entry's write

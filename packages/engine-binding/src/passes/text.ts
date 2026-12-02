@@ -25,12 +25,22 @@ import {
   buildQuadIndices,
   createProgram,
   disableAttributes,
-  quadRangeToIndexRange,
+  drawQuadRange,
   VERTS_PER_QUAD_INDEXED,
 } from "../utils";
 
 // Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches base/consts.rs TEXT_FLOATS_PER_VERTEX.
 const TEXT_FLOATS_PER_VERTEX = 5;
+const FLOAT = 4; // bytes per f32
+const STRIDE = TEXT_FLOATS_PER_VERTEX * FLOAT; // 20 bytes per vertex
+
+/// Point one attribute at its float of the interleaved vertex, and turn it on. A module function, not a
+/// closure of `draw`: a closure is a new object on every frame (frame-static-memory).
+function bindFloat(gl: WebGLRenderingContext, loc: number, fieldIndex: number): void {
+  if (loc < 0) return; // attribute optimised away — skip
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, STRIDE, fieldIndex * FLOAT);
+}
 
 /// The text layer's codes: its font, its labels and its image.
 export const TEXT_ERRORS = {
@@ -61,6 +71,8 @@ export class TextPass {
     a_uScaled: number;
     a_vScaled: number;
   } | null = null;
+  /// The attribute locations of `textLoc`, built once (see `disableAttributes`).
+  private textLocList: readonly number[] = [];
   // u_color is set PER LABEL in draw() (each label has one colour but the buffer is one contiguous emit).
   private uColor: WebGLUniformLocation | null = null;
   private textTexture: WebGLTexture | null = null;
@@ -85,6 +97,7 @@ export class TextPass {
         a_uScaled: gl.getAttribLocation(this.textProgram, "a_uScaled"),
         a_vScaled: gl.getAttribLocation(this.textProgram, "a_vScaled"),
       };
+      this.textLocList = Object.values(this.textLoc);
       gl.useProgram(this.textProgram); // the uniforms below bind to the active program
       // Same depth bounds as the road (text shares its depth space — road-anchored occlusion) + the atlas
       // sampler on unit 0 + the fade reference. u_color is per-label (set in draw), so only its loc is kept.
@@ -185,26 +198,13 @@ export class TextPass {
     if (view.length === 0) return; // nothing in view this frame ⇒ nothing to upload or draw
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
 
-    // Text's own stride: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes.
-    const FLOAT = 4;
-    const STRIDE = TEXT_FLOATS_PER_VERTEX * FLOAT;
-    const bind = (loc: number, fieldIndex: number) => {
-      if (loc < 0) return; // attribute optimised away — skip
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(
-        loc,
-        1,
-        gl.FLOAT,
-        false,
-        STRIDE,
-        fieldIndex * FLOAT,
-      );
-    };
-    bind(this.textLoc.a_ndcX, 0);
-    bind(this.textLoc.a_ndcY, 1);
-    bind(this.textLoc.a_scale, 2);
-    bind(this.textLoc.a_uScaled, 3);
-    bind(this.textLoc.a_vScaled, 4);
+    // Text's own stride: [ndc_x, ndc_y, scale, uScaled, vScaled] — 5 floats × 4 bytes (TEXT_FLOATS_PER_VERTEX,
+    // module-level above).
+    bindFloat(gl, this.textLoc.a_ndcX, 0);
+    bindFloat(gl, this.textLoc.a_ndcY, 1);
+    bindFloat(gl, this.textLoc.a_scale, 2);
+    bindFloat(gl, this.textLoc.a_uScaled, 3);
+    bindFloat(gl, this.textLoc.a_vScaled, 4);
 
     // Alpha-blend pass; depthMask OFF for the whole pass (text writes no depth — its transparent margins must
     // not punch holes). Road labels are depth-TESTED (occluded per-pixel), so the depth TEST stays enabled.
@@ -226,10 +226,9 @@ export class TextPass {
       const start = ranges[i]!;
       const count = ranges[i + 1]!;
       gl.uniform4f(this.uColor, ranges[i + 2]!, ranges[i + 3]!, ranges[i + 4]!, ranges[i + 5]!);
-      const { count: indexCount, offset } = quadRangeToIndexRange(start, count);
-      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+      drawQuadRange(gl, start, count);
     }
-    disableAttributes(gl, this.textLoc);
+    disableAttributes(gl, this.textLocList);
 
     // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask gates gl.clear(DEPTH_BUFFER_BIT), so leaving
     // it false would no-op the NEXT frame's depth clear → stale depth corrupts frame 2. Disable BLEND (the

@@ -5,7 +5,7 @@
 // through which bun loads it.
 import { existsSync, readFileSync } from 'node:fs'
 import { expect } from 'bun:test'
-import { encode_config_bytes } from '@repo/wasm-engine'
+import { type Engine, encode_config_bytes } from '@repo/wasm-engine'
 import { MovebyError } from '@repo/engine-binding/scene'
 import {
   type Asset, type GatherPlan, type LoadInputs, type Track, asset, loadTrack,
@@ -73,6 +73,13 @@ export const TREE: Asset = asset('tree', { cell: 0, width: 6, height: 3 })
 /// one asset named `tree` gets `TREE` by default.
 export const load = (name: string, inputs: LoadInputs = { assets: [TREE] }): Promise<Track> =>
   loadTrack(SCENE_TRACK, moduleOf(FIXTURES[name]!), inputs)
+
+/// The camera the engine draws from: `[pos.x, pos.y, pos.z, forward.x, forward.y, forward.z]`, read the way the
+/// scene reads it, through a view over the engine's scratch in WebAssembly memory after `fill_camera`.
+export function cameraOf(engine: Engine): number[] {
+  engine.fill_camera()
+  return Array.from(new Float32Array(engine.wasm_memory().buffer, engine.camera_ptr(), 6))
+}
 
 /// A language value as a fixture keeps it: a number, or the word `NaN` for one.
 export function number(value: unknown): number {

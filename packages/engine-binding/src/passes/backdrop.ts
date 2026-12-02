@@ -24,7 +24,9 @@ export class BackdropPass {
   /// Clear colour and depth in one call, the colour to the ground.
   clearToGround(): void {
     const gl = this.gl;
-    gl.clearColor(...this.ground, 1.0);
+    const ground = this.ground;
+    // Each part by index, not spread: `...ground` makes an array and boxes its numbers on every frame.
+    gl.clearColor(ground[0], ground[1], ground[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
@@ -34,9 +36,10 @@ export class BackdropPass {
   fillSky(horizonRow: number, width: number, height: number): void {
     const gl = this.gl;
     if (horizonRow >= height) return;
+    const sky = this.sky;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, horizonRow, width, height - horizonRow);
-    gl.clearColor(...this.sky, 1.0);
+    gl.clearColor(sky[0], sky[1], sky[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.SCISSOR_TEST);
   }

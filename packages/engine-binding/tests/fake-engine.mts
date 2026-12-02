@@ -52,6 +52,10 @@ export const BYTES_AT_CAP_STRIDE5 = 16383 * 80
 // `maxSceneryBytes` 0 ⇒ no scenery program is compiled (the gate); > 0 ⇒ the scenery program is built
 // and the pass runs once an atlas is registered (engine-scenery-objects.v1 ST3 / Appendix A).
 export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0, lanes = false) {
+  // The camera scratch lives in a WebAssembly memory of its own, as the real one does in the engine's: the scene
+  // reads it through two views (`CameraViews`), so the stand-in must be a real `WebAssembly.Memory`.
+  const memory = new WebAssembly.Memory({ initial: 1 })
+  const CAMERA_ADDRESS = 64
   return {
     // The track's section tags, from the same sizes as the stores below, so the two cannot disagree.
     layers: () =>
@@ -71,7 +75,9 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
     // The GL-spy pins only the UPLOAD + draw contract, so fixed stand-in values are fine (no projection
     // math actually runs against them here).
     aspect: () => 1,
-    camera_basis: () => new Float32Array([0, 2, 0, 0, 0, 1]), // [pos.xyz, forward.xyz]
+    wasm_memory: () => memory,
+    camera_ptr: () => CAMERA_ADDRESS,
+    fill_camera: () => new Float32Array(memory.buffer, CAMERA_ADDRESS, 6).set([0, 2, 0, 0, 0, 1]), // [pos.xyz, forward.xyz]
     camera_depth: () => 0.2679491924,
     near_plane: () => 0.25, // NEAR_PLANE — feeds the shader's per-vertex near-clip safety net uniform
     dash_anchor: () => 0, // road's u_dashAnchor — the shader forms sScaled = (s − anchor)·scale itself

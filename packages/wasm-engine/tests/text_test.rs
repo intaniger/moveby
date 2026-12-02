@@ -434,7 +434,7 @@ fn road_label_draw_range_carries_color_and_fill_is_byte_identical() {
     assert_eq!(ranges.len(), 6, "one emitted label ⇒ one 6-tuple range");
     assert_eq!(ranges[0], 0.0, "start vertex 0");
     // quad-index-buffer Phase 7: push_quad4! emits 4 unique corners per glyph quad, not 6 — and this
-    // count is exactly what Phase 8's JS `quadRangeToIndexRange` divides by VERTS_PER_QUAD_INDEXED.
+    // count is exactly what Phase 8's JS `drawQuadRange` divides by VERTS_PER_QUAD_INDEXED.
     assert_eq!(ranges[1], 4.0, "4 unique corners (one glyph quad)");
     assert!(
         (ranges[2] - 0.2).abs() < 1e-6

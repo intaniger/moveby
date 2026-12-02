@@ -189,7 +189,7 @@ flowchart TB
 | Load | page → engine | the track file bytes |
 | Fault | engine → page | an `Error` whose message is a code, for example `WIRE_SECTION` |
 | Compose | engine → binding | `layers()`: a `Uint8Array` of tags, and the store sizes in bytes |
-| Frame, uniforms | engine → pass | small arrays and numbers: `camera_basis()` (6 floats), `aspect()`, `dash_anchor()` |
+| Frame, uniforms | engine → pass | small arrays and numbers: the camera (6 floats, written by `fill_camera()`), `aspect()`, `dash_anchor()` |
 | Frame, vertices | engine → pass | one view for each layer: road records of 12 floats, others of 5 |
 | Frame, ranges | engine → pass | `field_draw_ranges()`, `field_atlas_draw_ranges()`, `text_draw_ranges()` |
 | Upload | pass → GPU | `bufferSubData(view)` into a GL store with a size fixed at compose |

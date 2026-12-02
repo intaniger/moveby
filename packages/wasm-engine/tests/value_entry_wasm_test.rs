@@ -125,3 +125,21 @@ fn a_bare_track_hands_js_the_two_camera_slots() {
     assert_eq!(engine.commit_value_block(), -1, "the untouched view is a legal frame");
     assert_eq!(engine.camera_basis(), seat, "at the seat it started from");
 }
+
+/// The camera scratch (frame-static-memory): `fill_camera` writes six floats, `camera_ptr` says where, and
+/// `wasm_memory().buffer` is the memory that address is in. A view built once from those three reads each
+/// later frame's camera, because the address does not move. The values are `camera_basis`'s, bit for bit.
+#[wasm_bindgen_test]
+fn the_camera_scratch_is_a_view_over_the_modules_memory() {
+    let mut engine = placed_engine();
+    let memory = engine.wasm_memory();
+    let view = js_sys::Float32Array::new_with_byte_offset_and_length(&memory.buffer(), engine.camera_ptr(), 6);
+    let mut seen = Vec::new();
+    for position in [0.0_f32, 10.0, 40.0] {
+        engine.seek(position);
+        engine.fill_camera();
+        assert_eq!(view.to_vec(), engine.camera_basis(), "the view reads the camera at s={position}");
+        seen.push(view.to_vec());
+    }
+    assert_ne!(seen[0], seen[2], "the camera moved, so the view is not a stale copy");
+}

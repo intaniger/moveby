@@ -8,8 +8,10 @@
 //
 // The file is as it was recorded. Each pass now also turns its attribute arrays off, which the copied
 // renderer did not, so those calls are taken out before the comparison: nothing else may differ.
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
+import { Engine, encode_config_bytes } from '@repo/wasm-engine'
 import {
   type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
 } from '@repo/engine-binding/scene'
@@ -248,5 +250,98 @@ describe('attribute arrays', () => {
       expect({ program, enabled }).toEqual({ program, enabled: read })
       expect(read.length).toBeGreaterThan(0)
     }
+  })
+})
+
+// ── The GL log of 60 frames (frame-static-memory) ───────────────────────────────────────────────────────
+// The golden above is one frame of a FAKE engine. This one is 60 frames of the REAL engine, with every layer
+// listed, moving along the route: the camera, the draw ranges and every upload change from frame to frame. It
+// was recorded from the code of the base commit (before the allocation work of `frame-static-memory`), so a
+// change that removes an allocation from the frame must leave the GL calls equal, byte for byte. Do not bless
+// it for such a change: GL_GOLDEN_BLESS=1 rewrites it, and a rewrite means the frames changed.
+//
+//   setup   every call before the first frame, SORTED
+//   first   every call of frame 0, in order: a failure can be read against it
+//   frames  the digest of the calls of each frame, in order
+const GOLDEN_60 = new URL('./fixtures/scene-gl-60-frames.golden.json', import.meta.url)
+const FRAMES_60 = 60
+
+/// A track with every layer: the deployed route, ground cells on both sides, three cards and two labels. Every
+/// `s` is inside the first 100 m, which the 60 frames cover.
+function trackWithEveryLayer(): Uint8Array {
+  const here = (path: string) => new URL(path, import.meta.url)
+  return encode_config_bytes({
+    polyline: readFileSync(here('../../wasm-engine/tests/fixtures/polyline.txt'), 'utf8').trim(),
+    scenery: {
+      atlas: { cols: 8, rows: 8, pxWidth: 128, pxHeight: 128 },
+      sprites: [{ sprite: 0, worldSize: [6, 3] }],
+      objects: [
+        { s: 20, lateral: 5, sprite: 0 },
+        { s: 45, lateral: -5, sprite: 0 },
+        { s: 80, lateral: 5, sprite: 0 },
+      ],
+    },
+    text: {
+      font: JSON.parse(readFileSync(here('../../wasm-engine/tests/fixtures/minecraft_glyph_table.json'), 'utf8')),
+      labels: [
+        { s: 30, lateral: 2, heightM: 2, color: [1, 1, 1], text: 'MOVE' },
+        { s: 70, lateral: -2, heightM: 2, color: [1, 0.5, 0], text: 'BY' },
+      ],
+    },
+    fields: [
+      { start: 0, end: 60, side: 2, sprite: 1, cellSpan: [1, 1] },
+      { start: 60, side: 2, sprite: 2, cellSpan: [2, 2] },
+    ],
+    fieldsAtlas: { cols: 8, rows: 8, pxWidth: 128, pxHeight: 128 },
+  })
+}
+
+const sha = (lines: string[]) => createHash('sha1').update(lines.join('\n')).digest('hex')
+
+function record60() {
+  const { canvas, spy } = makeCanvas()
+  const engine = Engine.from_config_bytes(trackWithEveryLayer())
+  const scene = createScene(canvas, engine, [
+    backdrop({ ground: [0.6, 0.584, 0.165], sky: [0.53, 0.81, 0.98] }),
+    road(),
+    field({ atlas: image('field-atlas') }),
+    sky(),
+    scenery({ atlas: image('scenery-atlas') }),
+    text({ atlas: image('text-atlas') }),
+  ])
+  const setupCalls = spy.calls.length
+  const ends: number[] = []
+  for (let i = 0; i < FRAMES_60; i++) {
+    engine.seek(i * 1.7)
+    scene.draw()
+    ends.push(spy.calls.length)
+  }
+  const lines = spy.render()
+  const frames = ends.map((end, i) => lines.slice(i === 0 ? setupCalls : ends[i - 1]!, end))
+  return { setup: lines.slice(0, setupCalls).sort(), frames, draws: spy.draws }
+}
+
+describe('the GL call log of 60 frames', () => {
+  const now = record60()
+  const logOf = () => ({ setup: now.setup, first: now.frames[0]!, frames: now.frames.map(sha) })
+  if (process.env.GL_GOLDEN_BLESS) writeFileSync(GOLDEN_60, JSON.stringify(logOf(), null, 1) + '\n')
+
+  it('draws every layer, and the camera moves', () => {
+    const programs = new Set(now.draws.map(({ program }) => program))
+    for (const layer of ['road', 'field-atlas', 'sky', 'scenery', 'text']) {
+      expect([...programs].some((program) => program.includes(layer))).toBe(true, layer)
+    }
+    const cameras = new Set(
+      now.frames.map((frame) => frame.find((line) => line.includes('u_camPos'))),
+    )
+    expect(cameras.size).toBeGreaterThan(30)
+  })
+
+  it('equals the log of the base commit', () => {
+    const golden = JSON.parse(readFileSync(GOLDEN_60, 'utf8')) as ReturnType<typeof logOf>
+    expect(now.setup).toEqual(golden.setup)
+    expect(now.frames[0]).toEqual(golden.first)
+    const changed = now.frames.map(sha).findIndex((digest, i) => digest !== golden.frames[i])
+    expect(changed).toBe(-1) // the first frame whose calls differ
   })
 })

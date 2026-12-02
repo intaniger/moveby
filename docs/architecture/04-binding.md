@@ -92,7 +92,7 @@ set…Atlas(image) / setFieldTexture(id, image)   ← called by LayeredScene, on
 draw()
   fill_*_and_view() → bufferSubData(view)        ← this frame's vertices
   enable + point the attribute arrays
-  set the per-frame uniforms: camera_basis(), aspect(), …
+  set the per-frame uniforms: the camera (written once by the scene: fill_camera()), aspect(), …
   drawElements(…) once, or once per draw range (the field checks each range against the index cap)
   disableAttributes(…)                            ← leave no array on for the next pass
 ```
@@ -144,10 +144,10 @@ draw()
 | `UINT16_INDEX_QUAD_CAP` | ⌊65,535 / 4⌋ = 16,383 quads: the most that one `Uint16` index buffer can address |
 | `assertQuadCapacity(pass, n, code, message)` | more than 16,383 quads → `MovebyError(code)`. The road, scenery and text constructors call it |
 | `assertMipmapable(code, message, what, image)` | an image whose sides are not powers of two (or not loaded: 0 × 0) → `MovebyError(code)`. The field tile and the text atlas call it |
-| `quadRangeToIndexRange(start, count)` | a vertex range → `{ count: quads × 6, offset: quads × 12 bytes }`. A range that is not whole quads throws |
+| `drawQuadRange(gl, start, count)` | a vertex range → one `drawElements` call of `quads × 6` indices from byte offset `quads × 12`. A range that is not whole quads throws |
 | `uploadGridAtlas(gl, image)` | an image → an RGBA texture with `NEAREST` and `CLAMP_TO_EDGE`, no mipmaps. Any size is legal |
 | `createProgram(gl, vs, fs)` | two GLSL strings → a linked program, or a plain `Error` with the GL log |
-| `disableAttributes(gl, slots)` | each slot ≥ 0 → `disableVertexAttribArray` |
+| `disableAttributes(gl, slots)` | each slot ≥ 0 of a list → `disableVertexAttribArray`. The pass builds the list once, in its constructor |
 
 ## `client.ts`
 

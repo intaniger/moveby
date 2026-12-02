@@ -132,17 +132,18 @@ impl Core {
         Some((w_lo, w_hi, start, end))
     }
 
-    /// The body of `Engine::camera_basis`, whose doc states the contract.
-    pub(crate) fn camera_basis(&self) -> Vec<f32> {
+    /// The body of `Engine::fill_camera`, whose doc states the contract: write the camera's eye and
+    /// forward into `out`. It makes no `Vec`, so a frame allocates nothing for the camera.
+    pub(crate) fn fill_camera_basis(&self, out: &mut [f32; 6]) {
         let cam = self.camera_at(&self.sample(self.position));
-        vec![
+        *out = [
             cam.pos.x,
             cam.pos.y,
             cam.pos.z,
             cam.forward.x,
             cam.forward.y,
             cam.forward.z,
-        ]
+        ];
     }
 
     /// The body of `Engine::camera_depth`, whose doc states the contract.

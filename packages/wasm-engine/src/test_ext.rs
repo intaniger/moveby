@@ -94,6 +94,14 @@ pub trait EngineTestExt {
     fn fill_field_buffer(&mut self) -> usize;
     fn fill_scenery_buffer(&mut self) -> usize;
     fn fill_text_buffer(&mut self) -> usize;
+    /// The camera `[pos.x, pos.y, pos.z, forward.x, forward.y, forward.z]` as a `Vec`: what `fill_camera`
+    /// writes, read natively. The same values, the same order.
+    fn camera_basis(&self) -> Vec<f32>;
+    /// The three cached draw-range lists, copied out as `Vec`s. The JS surface returns views of them
+    /// (`field_draw_ranges_view` and its two twins), which a native test cannot build.
+    fn field_draw_ranges(&self) -> Vec<u32>;
+    fn field_atlas_draw_ranges(&self) -> Vec<f32>;
+    fn text_draw_ranges(&self) -> Vec<f32>;
 }
 
 impl EngineTestExt for Engine {
@@ -261,6 +269,24 @@ impl EngineTestExt for Engine {
     fn fill_text_buffer(&mut self) -> usize {
         self.refill_text();
         self.text.as_ref().map_or(0, |text| text.vbuf.len())
+    }
+
+    fn camera_basis(&self) -> Vec<f32> {
+        let mut camera = [0.0; 6];
+        self.core.fill_camera_basis(&mut camera);
+        camera.to_vec()
+    }
+
+    fn field_draw_ranges(&self) -> Vec<u32> {
+        self.field.as_ref().map_or_else(Vec::new, |field| field.ranges.clone())
+    }
+
+    fn field_atlas_draw_ranges(&self) -> Vec<f32> {
+        self.field.as_ref().map_or_else(Vec::new, |field| field.atlas_ranges.clone())
+    }
+
+    fn text_draw_ranges(&self) -> Vec<f32> {
+        self.text.as_ref().map_or_else(Vec::new, |text| text.ranges.clone())
     }
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass

@@ -37,7 +37,9 @@ classDiagram
     +seek(meters)
     +set_camera_offset(x, y)
     +fill_and_view() Float32Array
-    +camera_basis() Vec~f32~
+    +fill_camera()
+    +camera_ptr() u32
+    +wasm_memory() Memory
     +set_value_block(values) Result
   }
   class Core {

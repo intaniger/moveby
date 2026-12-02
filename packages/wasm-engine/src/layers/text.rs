@@ -117,11 +117,6 @@ impl TextLayer {
         })
     }
 
-    /// The body of `Engine::text_draw_ranges`, whose doc states the contract.
-    pub(crate) fn draw_ranges(&self) -> Vec<f32> {
-        self.ranges.clone()
-    }
-
     /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7; the
     /// record grew to 9 in scene-wasm-handoff, decision 75): 9 per placed label
     /// (`x, y, z, yaw, height, alpha, color_r, color_g, color_b`).
