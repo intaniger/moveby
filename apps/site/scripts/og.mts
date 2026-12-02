@@ -149,6 +149,7 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;
 /// part, with only a short fade at its edge, so its content stays bright.
 function card(meta: PageMeta, picture: string, cover: boolean): string {
   const host = new URL(ORIGIN).host;
+  const eyebrow = `<div class="eyebrow">${escape(meta.card.eyebrow)}</div>`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   * { box-sizing: border-box; margin: 0; }
   html, body { width: ${CARD.width}px; height: ${CARD.height}px; overflow: hidden; background: #121715; }
@@ -159,15 +160,16 @@ function card(meta: PageMeta, picture: string, cover: boolean): string {
   .text { position: absolute; left: 64px; top: 56px; bottom: 56px; width: 540px; display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 600; letter-spacing: -0.005em; line-height: 1; }
   .brand svg { width: 12px; height: 28px; color: #e3ebe7; }
-  .eyebrow { margin-top: 44px; font: 500 24px ui-monospace, "SF Mono", Menlo, monospace; color: #6cc4a4; }
-  h1 { margin-top: 18px; font-size: ${meta.card.headline.length > 40 ? (cover ? 54 : 58) : 66}px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; }
+  .eyebrow { margin-top: ${meta.card.eyebrowBelow ? 28 : 44}px; font: 500 24px ui-monospace, "SF Mono", Menlo, monospace; color: #6cc4a4; }
+  h1 { margin-top: ${meta.card.eyebrowBelow ? 48 : 18}px; font-size: ${meta.card.headline.length > 40 ? (cover ? 54 : 58) : 66}px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; }
   .host { margin-top: auto; font-size: 22px; color: #9aa8a1; }
   </style></head><body>
   <div class="frame"><img src="/__frame/${picture}" alt=""></div>
   <div class="text">
     <div class="brand"><svg viewBox="8.2 1.5 9.6 23" aria-hidden="true"><path d="M9 24 L12 2 L14 2 L17 24 Z" fill="currentColor" opacity="0.9"/><path d="M13 5 L13 8 M13 11.5 L13 15 M13 18.5 L13 22.5" stroke="#e8b759" stroke-width="1.4" fill="none"/></svg>@i7r.tech/moveby</div>
-    <div class="eyebrow">${escape(meta.card.eyebrow)}</div>
+    ${meta.card.eyebrowBelow ? "" : eyebrow}
     <h1>${escape(meta.card.headline)}</h1>
+    ${meta.card.eyebrowBelow ? eyebrow : ""}
     <div class="host">${escape(host)}</div>
   </div>
   </body></html>`;

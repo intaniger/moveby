@@ -34,6 +34,8 @@ export interface PageMeta {
     file: string;
     /// The small line over the headline.
     eyebrow: string;
+    /// Put the small line under the headline, not over it.
+    eyebrowBelow?: boolean;
     headline: string;
     picture: Frame | Cover;
     /// The card, in words, for a reader who cannot see it (`og:image:alt`).
@@ -52,6 +54,7 @@ export const META: Record<string, PageMeta> = {
     card: {
       file: 'home.jpg',
       eyebrow: 'npm install @i7r.tech/moveby',
+      eyebrowBelow: true,
       headline: '3D animation system in Rust, WebAssembly and WebGL.',
       picture: { cover: 'moveby-lang.jpeg' },
       alt: 'The moveby share card: "3D animation system in Rust, WebAssembly and WebGL", beside the first lines of a scene written in moveby-lang, in a code editor.'
