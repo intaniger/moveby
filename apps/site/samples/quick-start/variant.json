@@ -1,0 +1,9 @@
+{
+  "title": "Quick Start",
+  "summary": "A winding road with lanes and fields, one tree and one sign: the first program of the Quick Start.",
+  "assets": [{ "name": "tree", "cell": 0, "width": 2, "height": 3 }],
+  "inputs": [
+    { "name": "position", "kind": "position" },
+    { "name": "time", "kind": "clock" }
+  ]
+}

@@ -1,0 +1,16 @@
+dynamic { position, time }
+using { moveby { asset { tree } } }
+
+out field camera_x = 0
+out field camera_y = 2
+
+object tree_1 = image(moveby.asset.tree) {
+    x = 8, y = 0, z = 30, yaw = 0, pitch = 0, roll = 0,
+    scale = 1, origin_x = 0.5, origin_y = 0
+}
+
+// While the condition holds, the assignment replaces the value above.
+WHEN position > 20 { tree_1.scale = 2 }
+
+// delta time is the time since the condition became true: here the tree turns 90° over 2 s.
+WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }

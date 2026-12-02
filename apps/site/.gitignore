@@ -1,0 +1,8 @@
+node_modules/
+.svelte-kit/
+build/
+# What `moveby build` writes beside each sample's scene, and the tracks the site copies for the playground.
+samples/**/track.bin
+samples/**/scene.wasm
+samples/**/track.d.ts
+static/tracks/

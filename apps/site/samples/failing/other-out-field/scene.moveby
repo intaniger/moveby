@@ -1,0 +1,4 @@
+dynamic { position }
+out field camera_x = 0
+out field camera_y = 2
+out field sun_height = 10

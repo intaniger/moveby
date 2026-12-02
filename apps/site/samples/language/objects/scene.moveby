@@ -1,0 +1,21 @@
+dynamic { position, time }
+using { moveby { asset { tree } } }
+
+out field camera_x = 0
+out field camera_y = 2
+
+// An image: a look from the page, placed in world space. Every property is required.
+object tree_1 = image(moveby.asset.tree) {
+    x = 8, y = 0, z = 30,           // metres: +x right, +y up, +z forward
+    yaw = 0, pitch = 0, roll = 0,   // degrees; yaw is positive clockwise, like turn
+    scale = 1,                      // 0 hides the object; below 0 is an error
+    origin_x = 0.5, origin_y = 0    // the point it turns about, in 0..1 of the card
+}
+
+// A sign: the text is the kind's argument. Every property is required too.
+object sign = text("MOVEBY") {
+    x = 0, y = 5, z = 40, yaw = 0,
+    alpha = 1,                      // 0 to 1
+    height = 2,                     // metres
+    color_r = 1, color_g = 0.8, color_b = 0   // each 0 to 1
+}

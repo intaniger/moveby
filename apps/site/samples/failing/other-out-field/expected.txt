@@ -1,0 +1,1 @@
+scene.moveby  SCENE_NAME  An out field of the scene is not camera_x or camera_y. (sun_height)

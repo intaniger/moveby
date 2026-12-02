@@ -1,0 +1,32 @@
+// scene.moveby — the camera, one tree and one sign.
+
+// numbers the page gives every frame
+dynamic { position, time }
+// numbers the page gives once, at load
+using { moveby { asset { tree } } }
+
+// 0 before a, 1 after b, and a straight line between them
+let ramp a b = clamp((position - a) / (b - a), 0, 1)
+
+// on the centreline, 2 m above the road
+out field camera_x = 0
+out field camera_y = 2
+
+// one tree, 12 m to the right and 20 m ahead
+object tree_1 = image(moveby.asset.tree) {
+    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,
+    scale = 1 + 0.2 sin(7.854 time),      // one pulse every 0.8 s
+    origin_x = 0.5, origin_y = 0          // turns about the middle of its foot
+}
+
+// a sign with the text HELLO
+object hello = text("HELLO") {
+    x = 0, y = 6, z = 50, yaw = 0, alpha = 0,
+    height = 3 ramp(20, 35),              // 0 m tall before 20, 3 m after 35
+    color_r = 1, color_g = 1, color_b = 1 // white
+}
+
+// once position passes 20, the sign is visible
+WHEN position > 20 { hello.alpha = 1 }
+// once position passes 40, the tree turns 90° over 2 s
+WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }

@@ -1,0 +1,13 @@
+{
+  "title": "Switchbacks",
+  "summary": "A mountain road that climbs in three bends. A third input, sway, moves the camera across the road.",
+  "assets": [
+    { "name": "bush", "cell": 1, "width": 2.5, "height": 2 },
+    { "name": "post", "cell": 2, "width": 0.5, "height": 2.5 }
+  ],
+  "inputs": [
+    { "name": "position", "kind": "position" },
+    { "name": "time", "kind": "clock" },
+    { "name": "sway", "kind": "slider", "min": -4, "max": 4, "step": 0.1, "initial": 0 }
+  ]
+}

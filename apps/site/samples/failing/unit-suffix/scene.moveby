@@ -1,0 +1,8 @@
+dynamic { position }
+out field camera_x = 0
+out field camera_y = 2
+
+object sign = text("HELLO") {
+    x = 0, y = 6, z = 20m, yaw = 0, alpha = 1, height = 3,
+    color_r = 1, color_g = 1, color_b = 1
+}
