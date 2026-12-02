@@ -1,5 +1,5 @@
-// One hop, a damped bounce, then the drop. The formulas are the production ride's (6.TA-duty.taDuty.moveby, lines 20-26, 28-55, 227-230).
-// Three names differ from the ride's: x is its `lateral`, y is its `elevationM`, z is its `s`.
+// One hop, a damped bounce, then the drop.
+// x is across the road, y is the height above it, z is the distance along it, all in metres.
 dynamic { position }
 using { moveby { asset { tiger } } }
 
@@ -22,7 +22,7 @@ object tiger_teaching = image(moveby.asset.tiger) {
         max(9, motion_linear(25, -4.06559586161 * (16 / 18.868), t)),
     y =
         if position - anchor < 5 then 0
-        else if position - anchor < 20 then motion_projectile(0, calc_projectile_v_to_peak_at(30), s_to_t(4.6408941376, 5, 15, position - anchor))
+        else if position - anchor < 20 then motion_projectile(0, calc_projectile_v_to_peak_at(30), s_to_t(4.9487165931, 5, 15, position - anchor))
         else jump_game_right(s_to_t(2.09439510239, 20, 45, position - anchor)),
     scale =
         let d = position - tiger_teaching_declared in
@@ -37,11 +37,6 @@ object tiger_teaching = image(moveby.asset.tiger) {
 }
 
 let jump_game_right _clock =
-    if _clock < 1.308996939 then 6 + 15exp(-1.2 * _clock) * abs(sin(6 * _clock))
-    else 9.1181936452 - 176.4((_clock - 1.308996939)^2)
+    if _clock < 1.308996939 then 15exp(-1.2 * (_clock - _clock % 0.5235987756 + 0.2617993878)) * abs(sin(6 * _clock))
+    else 3.1181936452 - 176.4((_clock - 1.308996939)^2)
 
-// A sign over the road. It is a text object, so the scene holds content for every layer.
-object sign = text("HOP") {
-    x = 0, y = 7, z = 20, yaw = 0, alpha = 1, height = 3,
-    color_r = 1, color_g = 0.85, color_b = 0
-}
