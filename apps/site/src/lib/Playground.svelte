@@ -3,6 +3,8 @@
   // changes the scene's dynamic inputs, and changes the layer list. It runs in the browser only: the
   // package loads in onMount, and the page prerenders as an empty frame.
   import { onMount, untrack } from 'svelte';
+  import { analytics } from './analytics';
+  import { faultEvent, playgroundLayersEvent, playgroundVariantEvent } from './analytics-core';
   import { LAYERS, VARIANTS, type LayerName, type Variant } from './variants';
 
   // `autoplay` runs the position input along the track by itself, and loops at the end. The reader can still
@@ -78,8 +80,14 @@
   };
 
   function report(error: unknown) {
-    if (error instanceof moveby.MovebyError) fault = { code: error.code, message: error.message };
-    else fault = { code: 'PLAYGROUND', message: String(error) };
+    const next =
+      error instanceof moveby.MovebyError
+        ? { code: error.code, message: error.message }
+        : { code: 'PLAYGROUND', message: String(error) };
+    // A fault that the frame loop meets again in every frame is one event: it is sent when the code changes, and from a
+    // timer, so no analytics call runs on the frame's own stack.
+    if (fault?.code !== next.code) setTimeout(() => analytics.capture(faultEvent(next)), 0);
+    fault = next;
   }
 
   const factories = (): Record<LayerName, () => ReturnType<Moveby['road']>> => ({
@@ -251,7 +259,14 @@
     <div class="pg-row">
       <label>
         Track
-        <select value={variantId} onchange={(event) => select(event.currentTarget.value)} disabled={status === 'loading' || busy}>
+        <select
+          value={variantId}
+          onchange={(event) => {
+            analytics.capture(playgroundVariantEvent(event.currentTarget.value));
+            select(event.currentTarget.value);
+          }}
+          disabled={status === 'loading' || busy}
+        >
           {#each VARIANTS as entry (entry.id)}
             <option value={entry.id}>{entry.title}</option>
           {/each}
@@ -335,7 +350,8 @@
             onchange={async (event) => {
               const box = event.currentTarget;
               await toggle(name, box.checked);
-              // A list the library refused: the box goes back to what the scene draws.
+              // A list the library refused: the box goes back to what the scene draws, and nothing is sent.
+              if (enabled[name] === box.checked) analytics.capture(playgroundLayersEvent(LAYERS.filter((layer) => enabled[layer])));
               box.checked = enabled[name];
             }}
             disabled={status !== 'ready' || busy}

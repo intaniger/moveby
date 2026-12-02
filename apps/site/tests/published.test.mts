@@ -31,6 +31,12 @@ describe("published", () => {
     expect(entry).toMatch(/"sha512-[A-Za-z0-9+/=]+"\],?$/);
   });
 
+  test("posthog-js is one exact version", () => {
+    const version = JSON.parse(read(join(SITE, "package.json"))).dependencies["posthog-js"] as string;
+    expect(version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+    expect(JSON.parse(read(join(SITE, "node_modules/posthog-js/package.json"))).version).toBe(version);
+  });
+
   test("the site is outside the root workspace", () => {
     expect(JSON.parse(read(join(REPO, "package.json"))).workspaces).toEqual(["packages/*"]);
   });

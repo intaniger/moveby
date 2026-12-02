@@ -39,7 +39,8 @@ export const NAV: NavSection[] = [
     heading: 'More',
     pages: [
       { title: 'Benchmark', href: '/benchmark/' },
-      { title: 'Planned', href: '/planned/' }
+      { title: 'Planned', href: '/planned/' },
+      { title: 'Privacy', href: '/privacy/' }
     ]
   }
 ];

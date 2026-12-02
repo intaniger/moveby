@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { analytics } from './analytics';
+  import { codeCopyEvent } from './analytics-core';
   import { highlight, type Language } from './highlight';
 
   let { name, code, language }: { name: string; code: string; language: Language } = $props();
@@ -13,6 +15,7 @@
     } catch {
       label = 'Select and copy';
     }
+    analytics.capture(codeCopyEvent(name, label === 'Copied' ? 'copied' : 'fallback'));
     setTimeout(() => (label = 'Copy'), 1400);
   }
 </script>
