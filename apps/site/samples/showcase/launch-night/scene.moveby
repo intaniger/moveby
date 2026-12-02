@@ -3,7 +3,7 @@ dynamic { position, time }
 using { moveby { asset { parcel, parcel_shadow, comet, shell, spark } } }
 
 move "./launch-night.moveby" as launch_night with {
-    anchor = 100,
+    anchor = 80,
     parcel_look = moveby.asset.parcel,
     shadow_look = moveby.asset.parcel_shadow,
     comet_look = moveby.asset.comet,
@@ -13,6 +13,11 @@ move "./launch-night.moveby" as launch_night with {
 
 // A sign over the start of the road. It is a text object, so the scene holds content for every layer.
 object title = text("LAUNCH NIGHT") {
-    x = 0, y = 7, z = 30, yaw = 0, alpha = 1, height = 3,
+    x = 0, y = 7, z = 30, yaw = 0, alpha = 0, height = 0,
     color_r = 1, color_g = 0.85, color_b = 0
+}
+
+WHEN position > 15 {
+  title.alpha = let w = (interpolate delta position: 0 .. 15 -> 0 .. 1 [wobbly]) in clamp(w, 0, 1),
+  title.height = interpolate delta position: 5 .. 15 -> 0 .. 4 [wobbly]
 }

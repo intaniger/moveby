@@ -12,7 +12,7 @@ let parcel_clock = interpolate position: anchor .. anchor + 70 -> 0 .. 7
 object parcel = image(parcel_look) {
     x = 6,
     y = bounce(14, 0.62, parcel_clock),
-    z = anchor + 40 + 3 * parcel_clock,
+    z = anchor + 45 + 3 * parcel_clock,
     yaw = 0, pitch = 0, roll = 0,
     scale = 3,
     origin_x = 0.5, origin_y = 0
@@ -42,6 +42,6 @@ object comet = image(comet_look) {
 }
 
 // ── 3. Three fireworks: one file, moved three times. Each copy has its own clock. ─────────
-move "./firework.moveby" as fw_a with { anchor = anchor + 90, side = -16, height = 22, seed = 1, shell_look = shell_look, spark_look = spark_look }
-move "./firework.moveby" as fw_b with { anchor = anchor + 105, side = 18, height = 28, seed = 7, shell_look = shell_look, spark_look = spark_look }
-move "./firework.moveby" as fw_c with { anchor = anchor + 120, side = 0, height = 34, seed = 13, shell_look = shell_look, spark_look = spark_look }
+move "./firework.moveby" as fw_a with { anchor = anchor , side = -16, height = 22, seed = 1, shell_look = shell_look, spark_look = spark_look }
+move "./firework.moveby" as fw_b with { anchor = anchor + 15, side = 18, height = 28, seed = 7, shell_look = shell_look, spark_look = spark_look }
+move "./firework.moveby" as fw_c with { anchor = anchor + 30, side = 0, height = 34, seed = 13, shell_look = shell_look, spark_look = spark_look }

@@ -50,7 +50,7 @@ object spark_7 = image(spark_look) {
 }
 
 // The rider crosses `anchor - 40` → the block turns on → `delta time` starts at 0 on that frame.
-WHEN position >= anchor - 40 {
+WHEN position >= anchor - 55 {
     shell.y = launch(height, min(delta time, apex(height))),
     shell.scale = select(apex(height), delta time, 1.2, 0),
     spark_0.x = spark_x(0, delta time), spark_0.y = spark_y(0, delta time), spark_0.scale = spark_size(delta time),
