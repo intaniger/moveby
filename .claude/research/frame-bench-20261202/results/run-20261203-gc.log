@@ -1,0 +1,176 @@
+frame bench: 6 scenes × 4 passes × 5 launches, 3000 frames (+300 warm) each; @i7r.tech/moveby 0.0.21-ywc
+ -InternalBattery-0 (id=23593059)	100%; charged; 0:00 remaining present: true
+launch 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version); timer 0.0050 ms; timer query true; idle rAF 8.33 ms
+                  gc    timed 14 (minor 14; in frame work 0, 11.329 ms)  warm 2  background 7.779 ms
+  quick-start     cpu   p50 0.300  p99 0.740  max 1.970 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 14.795 ms)  warm 1  background 10.078 ms
+  quick-start     gpu   p50 0.330  p99 0.630  max 2.615 ms  (n 3000)
+                  gc    timed 16 (minor 12, incremental-mark 1, major 2, blink 1; in frame work 0, 22.600 ms)  warm 2  background 16.284 ms
+  quick-start     sync  p50 2.910  p99 5.065  max 6.895 ms  (n 3000)
+                  gc    timed 1 (minor 1; in frame work 0, 0.302 ms)  warm 0  background 0.052 ms
+  quick-start     base  p50 2.345  p99 4.695  max 13.180 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.262 ms)  warm 1  background 4.120 ms
+  tiger_teaching  cpu   p50 0.140  p99 0.455  max 1.955 ms  (n 3000)
+                  gc    timed 13 (minor 12, major 1; in frame work 0, 9.671 ms)  warm 1  background 6.839 ms
+  tiger_teaching  gpu   p50 0.249  p99 0.846  max 1.525 ms  (n 3000)
+                  gc    timed 15 (minor 12, major 2, blink 1; in frame work 0, 17.598 ms)  warm 1  background 15.863 ms
+  tiger_teaching  sync  p50 2.100  p99 4.275  max 8.960 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 1.295 ms)  warm 0  background 0.114 ms
+  tiger_teaching  base  p50 1.275  p99 3.720  max 12.440 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 8.272 ms)  warm 1  background 5.473 ms
+  launch-night    cpu   p50 0.175  p99 0.640  max 1.095 ms  (n 3000)
+                  gc    timed 14 (minor 13, major 1; in frame work 0, 15.262 ms)  warm 1  background 10.959 ms
+  launch-night    gpu   p50 0.245  p99 0.858  max 1.295 ms  (n 3000)
+                  gc    timed 15 (minor 12, major 2, blink 1; in frame work 0, 11.986 ms)  warm 2  background 12.666 ms
+  launch-night    sync  p50 1.580  p99 3.785  max 11.775 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.811 ms)  warm 0  background 0.169 ms
+  launch-night    base  p50 1.480  p99 3.645  max 7.960 ms  (n 3000)
+                  gc    timed 11 (minor 11; in frame work 0, 7.673 ms)  warm 1  background 5.827 ms
+  log_1           cpu   p50 0.155  p99 0.550  max 0.890 ms  (n 3000)
+                  gc    timed 12 (minor 11, major 1; in frame work 0, 12.934 ms)  warm 2  background 8.174 ms
+  log_1           gpu   p50 0.249  p99 0.762  max 1.522 ms  (n 3000)
+                  gc    timed 15 (minor 12, major 2, incremental-mark 1; in frame work 0, 13.821 ms)  warm 1  background 14.591 ms
+  log_1           sync  p50 2.005  p99 4.180  max 9.410 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.542 ms)  warm 0  background 0.096 ms
+  log_1           base  p50 1.993  p99 3.940  max 8.500 ms  (n 3000)
+                  gc    timed 13 (minor 11, major 2; in frame work 0, 22.645 ms)  warm 1  background 10.561 ms
+  switchbacks     cpu   p50 0.295  p99 0.895  max 2.155 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 10.776 ms)  warm 1  background 7.115 ms
+  switchbacks     gpu   p50 0.349  p99 0.787  max 1.502 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 8.868 ms)  warm 1  background 6.296 ms
+  switchbacks     sync  p50 2.795  p99 4.790  max 10.820 ms  (n 3000)
+                  gc    timed 1 (minor 1; in frame work 0, 0.346 ms)  warm 1  background 0.165 ms
+  switchbacks     base  p50 1.440  p99 4.085  max 10.515 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 7.985 ms)  warm 1  background 6.883 ms
+  chaos           cpu   p50 0.170  p99 0.535  max 1.265 ms  (n 3000)
+                  gc    timed 14 (minor 13, major 1; in frame work 0, 8.572 ms)  warm 1  background 8.479 ms
+  chaos           gpu   p50 0.205  p99 0.922  max 2.741 ms  (n 3000)
+                  gc    timed 15 (minor 12, incremental-mark 1, major 2; in frame work 0, 9.837 ms)  warm 1  background 10.541 ms
+  chaos           sync  p50 1.615  p99 4.130  max 8.455 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.771 ms)  warm 0  background 0.149 ms
+  chaos           base  p50 1.660  p99 3.110  max 6.895 ms  (n 3000)
+launch 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version); timer 0.0050 ms; timer query true; idle rAF 8.33 ms
+                  gc    timed 15 (minor 15; in frame work 0, 6.270 ms)  warm 2  background 4.295 ms
+  chaos           gpu   p50 0.205  p99 0.940  max 2.411 ms  (n 3000)
+                  gc    timed 15 (minor 12, major 2, blink 1; in frame work 0, 7.680 ms)  warm 1  background 6.973 ms
+  chaos           sync  p50 1.230  p99 2.035  max 3.940 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.492 ms)  warm 0  background 0.088 ms
+  chaos           base  p50 1.105  p99 1.680  max 3.740 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.186 ms)  warm 1  background 2.524 ms
+  chaos           cpu   p50 0.075  p99 0.380  max 2.235 ms  (n 3000)
+                  gc    timed 14 (minor 11, major 3; in frame work 0, 15.190 ms)  warm 1  background 8.486 ms
+  log_1           gpu   p50 0.206  p99 1.081  max 1.482 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 9.014 ms)  warm 1  background 6.473 ms
+  log_1           sync  p50 2.485  p99 5.190  max 8.495 ms  (n 3000)
+                  gc    timed 1 (minor 1; in frame work 0, 0.366 ms)  warm 0  background 0.095 ms
+  log_1           base  p50 2.203  p99 4.520  max 6.205 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 11.343 ms)  warm 1  background 5.413 ms
+  log_1           cpu   p50 0.210  p99 0.695  max 6.075 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 9.617 ms)  warm 1  background 6.964 ms
+  switchbacks     gpu   p50 0.344  p99 0.885  max 2.169 ms  (n 3000)
+                  gc    timed 16 (minor 12, incremental-mark 1, major 2, blink 1; in frame work 0, 18.128 ms)  warm 1  background 19.229 ms
+  switchbacks     sync  p50 1.820  p99 4.026  max 11.940 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 2.088 ms)  warm 0  background 0.412 ms
+  switchbacks     base  p50 2.290  p99 3.610  max 7.100 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 11.840 ms)  warm 2  background 11.738 ms
+  switchbacks     cpu   p50 0.410  p99 0.820  max 2.815 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 8.534 ms)  warm 1  background 8.153 ms
+  quick-start     gpu   p50 0.319  p99 0.758  max 3.393 ms  (n 3000)
+                  gc    timed 12 (minor 11, major 1; in frame work 0, 11.021 ms)  warm 2  background 7.210 ms
+  quick-start     sync  p50 2.375  p99 4.880  max 8.480 ms  (n 3000)
+                  gc    timed 4 (major 2, incremental-mark 1, minor 1; in frame work 0, 7.871 ms)  warm 0  background 7.794 ms
+  quick-start     base  p50 1.927  p99 5.036  max 12.870 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 6.405 ms)  warm 2  background 5.089 ms
+  quick-start     cpu   p50 0.208  p99 0.810  max 2.585 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 8.889 ms)  warm 0  background 6.488 ms
+  launch-night    gpu   p50 0.250  p99 0.761  max 1.375 ms  (n 3000)
+                  gc    timed 16 (minor 13, incremental-mark 1, major 2; in frame work 0, 16.844 ms)  warm 2  background 14.871 ms
+  launch-night    sync  p50 1.565  p99 3.960  max 8.325 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.466 ms)  warm 0  background 0.120 ms
+  launch-night    base  p50 1.240  p99 4.100  max 7.875 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 4.287 ms)  warm 1  background 3.704 ms
+  launch-night    cpu   p50 0.105  p99 0.560  max 1.570 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.781 ms)  warm 1  background 4.863 ms
+  tiger_teaching  gpu   p50 0.209  p99 0.849  max 1.223 ms  (n 3000)
+                  gc    timed 13 (minor 12, major 1; in frame work 0, 7.645 ms)  warm 1  background 8.150 ms
+  tiger_teaching  sync  p50 1.565  p99 4.380  max 7.405 ms  (n 3000)
+                  gc    timed 3 (major 2, minor 1; in frame work 0, 3.522 ms)  warm 0  background 4.183 ms
+  tiger_teaching  base  p50 1.125  p99 3.140  max 8.060 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 3.934 ms)  warm 2  background 3.354 ms
+  tiger_teaching  cpu   p50 0.095  p99 0.405  max 1.250 ms  (n 3000)
+launch 3: ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version); timer 0.0050 ms; timer query true; idle rAF 8.33 ms
+                  gc    timed 13 (minor 13; in frame work 0, 5.450 ms)  warm 2  background 3.955 ms
+  log_1           sync  p50 1.308  p99 3.125  max 7.250 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.683 ms)  warm 0  background 0.110 ms
+  log_1           base  p50 1.140  p99 3.000  max 7.920 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 5.122 ms)  warm 2  background 4.997 ms
+  log_1           cpu   p50 0.115  p99 0.480  max 1.440 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.513 ms)  warm 2  background 3.483 ms
+  log_1           gpu   p50 0.207  p99 0.936  max 2.622 ms  (n 3000)
+                  gc    timed 14 (minor 12, major 2; in frame work 0, 15.986 ms)  warm 1  background 17.186 ms
+  quick-start     sync  p50 2.400  p99 4.860  max 9.005 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.549 ms)  warm 0  background 0.134 ms
+  quick-start     base  p50 1.090  p99 3.540  max 8.245 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 3.921 ms)  warm 2  background 3.198 ms
+  quick-start     cpu   p50 0.130  p99 0.600  max 1.180 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.298 ms)  warm 2  background 4.691 ms
+  quick-start     gpu   p50 0.326  p99 0.670  max 1.107 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 4.587 ms)  warm 1  background 4.370 ms
+  launch-night    sync  p50 1.270  p99 3.481  max 11.905 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 0.741 ms)  warm 0  background 0.166 ms
+  launch-night    base  p50 1.065  p99 2.305  max 5.810 ms  (n 3000)
+                  gc    timed 15 (minor 13, major 2; in frame work 0, 7.367 ms)  warm 1  background 10.656 ms
+  launch-night    cpu   p50 0.100  p99 0.485  max 1.470 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 5.123 ms)  warm 1  background 2.830 ms
+  launch-night    gpu   p50 0.205  p99 1.818  max 2.962 ms  (n 3000)
+                  gc    timed 15 (minor 12, major 2, blink 1; in frame work 0, 10.997 ms)  warm 1  background 10.643 ms
+  chaos           sync  p50 1.270  p99 3.475  max 6.405 ms  (n 3000)
+                  gc    timed 2 (minor 2; in frame work 0, 1.366 ms)  warm 0  background 0.180 ms
+  chaos           base  p50 1.150  p99 3.450  max 5.875 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 7.357 ms)  warm 1  background 6.563 ms
+  chaos           cpu   p50 0.125  p99 0.435  max 0.910 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 12.074 ms)  warm 1  background 6.836 ms
+  chaos           gpu   p50 0.249  p99 0.936  max 1.236 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.485 ms)  warm 1  background 4.614 ms
+  tiger_teaching  sync  p50 1.625  p99 4.240  max 7.895 ms  (n 3000)
+                  gc    timed 4 (major 2, blink 1, minor 1; in frame work 0, 6.773 ms)  warm 0  background 4.960 ms
+  tiger_teaching  base  p50 1.400  p99 3.715  max 7.230 ms  (n 3000)
+                  gc    timed 14 (minor 13, other: V8.GC_HEAP_DUMP_STATISTICS 1; in frame work 0, 6.878 ms)  warm 1  background 5.902 ms
+  tiger_teaching  cpu   p50 0.145  p99 0.500  max 1.175 ms  (n 3000)
+                  gc    timed 14 (minor 14; in frame work 0, 13.115 ms)  warm 1  background 6.426 ms
+  tiger_teaching  gpu   p50 0.240  p99 0.908  max 1.016 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 4.238 ms)  warm 1  background 3.251 ms
+  switchbacks     sync  p50 1.530  p99 6.895  max 9.010 ms  (n 3000)
+                  gc    timed 3 (major 2, minor 1; in frame work 0, 4.348 ms)  warm 0  background 5.048 ms
+  switchbacks     base  p50 1.340  p99 4.455  max 7.565 ms  (n 3000)
+                  gc    timed 12 (minor 12; in frame work 0, 3.783 ms)  warm 1  background 2.824 ms
+  switchbacks     cpu   p50 0.115  p99 0.420  max 1.050 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 12.088 ms)  warm 2  background 6.805 ms
+  switchbacks     gpu   p50 0.341  p99 0.810  max 1.217 ms  (n 3000)
+launch 4: ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version); timer 0.0050 ms; timer query true; idle rAF 8.32 ms
+                  gc    timed 2 (minor 2; in frame work 0, 1.499 ms)  warm 0  background 0.926 ms
+  log_1           base  p50 1.295  p99 3.920  max 9.520 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 5.169 ms)  warm 2  background 3.329 ms
+  log_1           cpu   p50 0.085  p99 0.335  max 0.585 ms  (n 3000)
+                  gc    timed 14 (minor 12, major 2; in frame work 0, 10.082 ms)  warm 2  background 10.019 ms
+  log_1           gpu   p50 0.204  p99 0.746  max 1.331 ms  (n 3000)
+                  gc    timed 13 (minor 13; in frame work 0, 4.153 ms)  warm 0  background 2.553 ms
+  log_1           sync  p50 1.335  p99 3.795  max 5.850 ms  (n 3000)
+                  gc    timed 2 (major 1, minor 1; in frame work 0, 1.975 ms)  warm 0  background 1.987 ms
+  tiger_teaching  base  p50 1.000  p99 1.780  max 5.425 ms  (n 3000)
+                  gc    timed 14 (minor 12, major 2; in frame work 0, 12.822 ms)  warm 1  background 9.721 ms
+  tiger_teaching  cpu   p50 0.080  p99 0.365  max 0.650 ms  (n 3000)
+                  gc    timed 14 (minor 13, other: V8.GC_HEAP_DUMP_STATISTICS 1; in frame work 0, 11.182 ms)  warm 1  background 7.446 ms
+  tiger_teaching  gpu   p50 0.240  p99 0.836  max 3.454 ms  (n 3000)
+140 |     } else if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+141 |       problems.push(`console.error: ${message.params.args.map((a: any) => a.value ?? a.description).join(" ")}`);
+142 |     }
+143 |   });
+144 |   const send = (method: string, params: object = {}) =>
+145 |     new Promise<any>((resolve, reject) => {
+                                                                 ^
+error: Runtime.evaluate: Inspected target navigated or closed
+      at <anonymous> (/Users/intaniger/works/moveby/.claude/research/frame-bench-20261202/bench.mts:145:60)
+      at <anonymous> (/Users/intaniger/works/moveby/.claude/research/frame-bench-20261202/bench.mts:134:29)
+
+Bun v1.3.10 (macOS arm64)

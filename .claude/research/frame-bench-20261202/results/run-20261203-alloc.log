@@ -1,0 +1,287 @@
+frame bench: 6 scenes × 4 passes × 5 launches, 3000 frames (+300 warm) each; @i7r.tech/moveby 0.0.21-ywc
+ -InternalBattery-0 (id=23593059)	100%; charged; 0:00 remaining present: true
+  20:30:06 chaos cpu: sampling…
+  chaos           cpu   3761 B/frame sampled
+         347 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         298 B  disableAttributes dist/index.js:204:27 → (self)
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         297 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         293 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         291 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         274 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         266 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         190 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         124 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         123 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         109 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         103 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          84 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          58 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          57 B  draw dist/index.js:871:7 → camera_basis
+               index.js:895  packages/engine-binding/src/passes/scenery.ts:210  const cam = this.engine.camera_basis();
+          51 B  draw dist/index.js:681:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+  20:30:34 chaos clear: sampling…
+  chaos           clear 238 B/frame sampled
+         104 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          66 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          37 B  (no library or harness frame)
+          30 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Float64Array
+  20:31:01 launch-night cpu: sampling…
+  launch-night    cpu   3756 B/frame sampled
+         409 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         306 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         297 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         291 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         290 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         240 B  draw dist/index.js:871:7 → camera_basis
+               index.js:895  packages/engine-binding/src/passes/scenery.ts:210  const cam = this.engine.camera_basis();
+         233 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         216 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         145 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         119 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         119 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         116 B  draw dist/index.js:871:7 → subarray
+               index.js:896  packages/engine-binding/src/passes/scenery.ts:211  gl.uniform3fv(this.sceneryUni.u_camPos, cam.subarray(0, 3));
+               index.js:897  packages/engine-binding/src/passes/scenery.ts:212  gl.uniform3fv(this.sceneryUni.u_camForward, cam.subarray(3, 6));
+         105 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          91 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          84 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          71 B  draw dist/index.js:871:7 → (self)
+               index.js:883  packages/engine-binding/src/passes/scenery.ts:188  const bind = (loc, fieldIndex) => {
+  20:31:29 launch-night clear: sampling…
+  launch-night    clear 244 B/frame sampled
+         103 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          83 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          32 B  (no library or harness frame)
+          26 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Promise
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Float64Array
+  20:31:56 log_1 cpu: sampling…
+  log_1           cpu   3261 B/frame sampled
+         410 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         328 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         308 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         296 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         290 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         237 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         181 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         144 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         124 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         118 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         107 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          92 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          61 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          61 B  draw dist/index.js:681:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:681:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:1579:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+  20:32:24 log_1 clear: sampling…
+  log_1           clear 229 B/frame sampled
+         105 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          65 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          34 B  (no library or harness frame)
+          25 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Promise
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Uint8Array
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Float64Array
+  20:32:51 quick-start cpu: sampling…
+  quick-start     cpu   3445 B/frame sampled
+         406 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         363 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         322 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         309 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         304 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         240 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         180 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         143 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         121 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         115 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         110 B  drawRange dist/index.js:391:23 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         104 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          93 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          66 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          64 B  draw dist/index.js:363:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          61 B  draw dist/index.js:681:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+  20:33:19 quick-start clear: sampling…
+  quick-start     clear 184 B/frame sampled
+         103 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          33 B  (no library or harness frame)
+          24 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          24 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Uint8Array
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → (self)
+  20:33:47 switchbacks cpu: sampling…
+  switchbacks     cpu   3475 B/frame sampled
+         396 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         336 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         324 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         306 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         299 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         237 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         179 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         146 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         124 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         118 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         102 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+         101 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          91 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          84 B  drawRange dist/index.js:391:23 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          61 B  draw dist/index.js:871:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          61 B  draw dist/index.js:681:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+  20:34:14 switchbacks clear: sampling…
+  switchbacks     clear 268 B/frame sampled
+         104 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+         103 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          34 B  (no library or harness frame)
+          26 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Float64Array
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → Uint8Array
+  20:34:42 tiger_teaching cpu: sampling…
+  tiger_teaching  cpu   3426 B/frame sampled
+         405 B  draw dist/index.js:363:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         332 B  draw dist/index.js:1844:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         302 B  fillSky dist/index.js:46:10 → (self)
+               index.js:52  packages/engine-binding/src/passes/backdrop.ts:39  gl.clearColor(...this.sky, 1);
+         300 B  draw dist/index.js:363:7 → subarray
+               index.js:386  packages/engine-binding/src/passes/field.ts:288  gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
+               index.js:387  packages/engine-binding/src/passes/field.ts:289  gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
+               index.js:429  packages/engine-binding/src/passes/field.ts:345  gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
+               index.js:430  packages/engine-binding/src/passes/field.ts:346  gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
+         283 B  draw dist/index.js:363:7 → (self)
+               index.js:373  packages/engine-binding/src/passes/field.ts:265  const bind = (loc, fieldIndex) => {
+               index.js:391  packages/engine-binding/src/passes/field.ts:300  const drawRange = (startVertex, countVertex) => {
+               index.js:416  packages/engine-binding/src/passes/field.ts:331  const bindAtlas = (loc, fieldIndex) => {
+         242 B  draw dist/index.js:363:7 → camera_basis
+               index.js:385  packages/engine-binding/src/passes/field.ts:287  const cam = this.engine.camera_basis();
+               index.js:428  packages/engine-binding/src/passes/field.ts:344  const cam = this.engine.camera_basis();
+         193 B  disableAttributes dist/index.js:204:27 → values
+               index.js:205  packages/engine-binding/src/utils.ts:90  for (const location of Object.values(locations)) {
+         146 B  draw dist/index.js:681:7 → slice
+               (no direct call in this function: an inlined callee made it)
+         127 B  draw dist/index.js:871:7 → camera_basis
+               index.js:895  packages/engine-binding/src/passes/scenery.ts:210  const cam = this.engine.camera_basis();
+         119 B  draw dist/index.js:681:7 → subarray
+               index.js:704  packages/engine-binding/src/passes/road.ts:202  gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
+               index.js:705  packages/engine-binding/src/passes/road.ts:203  gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
+         115 B  draw dist/index.js:363:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+         107 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          96 B  draw dist/index.js:681:7 → (self)
+               index.js:689  packages/engine-binding/src/passes/road.ts:175  const bindAttr = (loc, fieldIndex, size) => {
+          63 B  draw dist/index.js:871:7 → subarray
+               index.js:896  packages/engine-binding/src/passes/scenery.ts:211  gl.uniform3fv(this.sceneryUni.u_camPos, cam.subarray(0, 3));
+               index.js:897  packages/engine-binding/src/passes/scenery.ts:212  gl.uniform3fv(this.sceneryUni.u_camForward, cam.subarray(3, 6));
+          62 B  draw dist/index.js:681:7 → getArrayF32FromWasm0
+               (no direct call in this function: an inlined callee made it)
+          62 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+  20:35:09 tiger_teaching clear: sampling…
+  tiger_teaching  clear 235 B/frame sampled
+         108 B  frame 127.0.0.1:55667/bench.js:142:19 → from
+          68 B  inputsAt 127.0.0.1:55667/bench.js:60:18 → (self)
+          35 B  (no library or harness frame)
+          24 B  frame 127.0.0.1:55667/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:55667/bench.js:108:14 → (self)
+allocations: /Users/intaniger/works/moveby/.claude/research/frame-bench-20261202/results/run-20261203-gc/alloc.json

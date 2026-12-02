@@ -1,0 +1,1565 @@
+{
+ "pkgVersion": "0.0.21-ywc",
+ "frames": 600,
+ "warm": 100,
+ "passes": [
+  {
+   "scene": "quick-start",
+   "kind": "cpu",
+   "interval": 256,
+   "frames": 700,
+   "totalBytes": 3062220,
+   "bytesPerFrame": 4374.6,
+   "bySite": [
+    {
+     "key": "disableAttributes dist/index.js:204:27 → (self)",
+     "bytesPerFrame": 528.4628571428572,
+     "lines": [
+      {
+       "dist": 205,
+       "text": "for (const location of Object.values(locations)) {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/utils.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "disableAttributes dist/index.js:204:27",
+       "bytesPerFrame": 528.4628571428572
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → camera_basis",
+     "bytesPerFrame": 372.63428571428574,
+     "lines": [
+      {
+       "dist": 385,
+       "text": "const cam = this.engine.camera_basis();",
+       "source": "packages/engine-binding/src/passes/field.ts:301"
+      },
+      {
+       "dist": 428,
+       "text": "const cam = this.engine.camera_basis();",
+       "source": "packages/engine-binding/src/passes/field.ts:343"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 230.09142857142857
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 93.08571428571429
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:125279",
+       "bytesPerFrame": 28.571428571428573
+      },
+      {
+       "via": "camera_basis engine/wasm_engine.js:57:17",
+       "bytesPerFrame": 19.04
+      },
+      {
+       "via": "js-to-wasm:iii: engine/wasm_engine_bg.wasm:1:127715",
+       "bytesPerFrame": 1.0857142857142856
+      },
+      {
+       "via": "getFloat32ArrayMemory0 engine/wasm_engine.js:534:32",
+       "bytesPerFrame": 0.38857142857142857
+      },
+      {
+       "via": "getArrayF32FromWasm0 engine/wasm_engine.js:518:30",
+       "bytesPerFrame": 0.37142857142857144
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → (self)",
+     "bytesPerFrame": 355.5885714285714,
+     "lines": [
+      {
+       "dist": 373,
+       "text": "const bind = (loc, fieldIndex) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/field.ts)"
+      },
+      {
+       "dist": 391,
+       "text": "const drawRange = (startVertex, countVertex) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/field.ts)"
+      },
+      {
+       "dist": 416,
+       "text": "const bindAtlas = (loc, fieldIndex) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/field.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "draw dist/index.js:363:7",
+       "bytesPerFrame": 355.5885714285714
+      }
+     ]
+    },
+    {
+     "key": "fillSky dist/index.js:46:10 → (self)",
+     "bytesPerFrame": 312.74857142857144,
+     "lines": [
+      {
+       "dist": 52,
+       "text": "gl.clearColor(...this.sky, 1);",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/backdrop.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "fillSky dist/index.js:46:10",
+       "bytesPerFrame": 312.74857142857144
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → subarray",
+     "bytesPerFrame": 269.14285714285717,
+     "lines": [
+      {
+       "dist": 386,
+       "text": "gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));",
+       "source": "packages/engine-binding/src/passes/field.ts:302"
+      },
+      {
+       "dist": 387,
+       "text": "gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));",
+       "source": "packages/engine-binding/src/passes/field.ts:303"
+      },
+      {
+       "dist": 429,
+       "text": "gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));",
+       "source": "packages/engine-binding/src/passes/field.ts:344"
+      },
+      {
+       "dist": 430,
+       "text": "gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));",
+       "source": "packages/engine-binding/src/passes/field.ts:345"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 269.14285714285717
+      }
+     ]
+    },
+    {
+     "key": "clearToGround dist/index.js:41:16 → (self)",
+     "bytesPerFrame": 233.93142857142857,
+     "lines": [
+      {
+       "dist": 43,
+       "text": "gl.clearColor(...this.ground, 1);",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/backdrop.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "clearToGround dist/index.js:41:16",
+       "bytesPerFrame": 233.93142857142857
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → slice",
+     "bytesPerFrame": 202.52,
+     "lines": [],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 202.52
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → camera_basis",
+     "bytesPerFrame": 182.58285714285714,
+     "lines": [
+      {
+       "dist": 703,
+       "text": "const cam = engine.camera_basis();",
+       "source": "packages/engine-binding/src/passes/road.ts:208"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 109.99428571428571
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 44.74285714285714
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:125279",
+       "bytesPerFrame": 15.245714285714286
+      },
+      {
+       "via": "camera_basis engine/wasm_engine.js:57:17",
+       "bytesPerFrame": 12.6
+      }
+     ]
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27 → values",
+     "bytesPerFrame": 180.58857142857144,
+     "lines": [
+      {
+       "dist": 205,
+       "text": "for (const location of Object.values(locations)) {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/utils.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "values (native)",
+       "bytesPerFrame": 180.58857142857144
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1844:7 → (self)",
+     "bytesPerFrame": 150.85142857142858,
+     "lines": [],
+     "via": [
+      {
+       "via": "draw dist/index.js:1844:7",
+       "bytesPerFrame": 150.85142857142858
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → field_atlas_draw_ranges",
+     "bytesPerFrame": 115.05714285714286,
+     "lines": [
+      {
+       "dist": 411,
+       "text": "const atlasRanges = this.engine.field_atlas_draw_ranges();",
+       "source": "packages/engine-binding/src/passes/field.ts:331"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 72.40571428571428
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 28.285714285714285
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:126532",
+       "bytesPerFrame": 12.811428571428571
+      },
+      {
+       "via": "field_atlas_draw_ranges engine/wasm_engine.js:119:28",
+       "bytesPerFrame": 1.5542857142857143
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → field_draw_ranges",
+     "bytesPerFrame": 112.88571428571429,
+     "lines": [
+      {
+       "dist": 397,
+       "text": "const ranges = this.engine.field_draw_ranges();",
+       "source": "packages/engine-binding/src/passes/field.ts:314"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 60.12
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 34.885714285714286
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:126213",
+       "bytesPerFrame": 16.32
+      },
+      {
+       "via": "field_draw_ranges engine/wasm_engine.js:135:22",
+       "bytesPerFrame": 0.7771428571428571
+      },
+      {
+       "via": "getArrayU32FromWasm0 engine/wasm_engine.js:523:30",
+       "bytesPerFrame": 0.3942857142857143
+      },
+      {
+       "via": "getUint32ArrayMemory0 engine/wasm_engine.js:546:31",
+       "bytesPerFrame": 0.38857142857142857
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → subarray",
+     "bytesPerFrame": 102.6,
+     "lines": [
+      {
+       "dist": 704,
+       "text": "gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));",
+       "source": "packages/engine-binding/src/passes/road.ts:209"
+      },
+      {
+       "dist": 705,
+       "text": "gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));",
+       "source": "packages/engine-binding/src/passes/road.ts:210"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 102.6
+      }
+     ]
+    },
+    {
+     "key": "quadRangeToIndexRange dist/index.js:196:31 → (self)",
+     "bytesPerFrame": 97.90857142857143,
+     "lines": [
+      {
+       "dist": 202,
+       "text": "return { count: quadCount * 6, offset: quadStart * 6 * 2 };",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/utils.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "quadRangeToIndexRange dist/index.js:196:31",
+       "bytesPerFrame": 97.90857142857143
+      }
+     ]
+    },
+    {
+     "key": "drawRange dist/index.js:391:23 → (self)",
+     "bytesPerFrame": 94.73714285714286,
+     "lines": [],
+     "via": [
+      {
+       "via": "drawRange dist/index.js:391:23",
+       "bytesPerFrame": 94.73714285714286
+      }
+     ]
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → from",
+     "bytesPerFrame": 83.86857142857143,
+     "lines": null,
+     "via": [
+      {
+       "via": "next (native)",
+       "bytesPerFrame": 46.862857142857145
+      },
+      {
+       "via": "from (native)",
+       "bytesPerFrame": 37.005714285714284
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → (self)",
+     "bytesPerFrame": 83.47428571428571,
+     "lines": [],
+     "via": [
+      {
+       "via": "draw dist/index.js:1579:7",
+       "bytesPerFrame": 83.47428571428571
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:871:7 → fill_scenery_and_view",
+     "bytesPerFrame": 69.47428571428571,
+     "lines": [
+      {
+       "dist": 877,
+       "text": "const view = this.engine.fill_scenery_and_view();",
+       "source": "packages/engine-binding/src/passes/scenery.ts:193"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 61.114285714285714
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:132082",
+       "bytesPerFrame": 7.948571428571428
+      },
+      {
+       "via": "__wbindgen_cast_0000000000000001 engine/wasm_engine.js:484:51",
+       "bytesPerFrame": 0.4114285714285714
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → (self)",
+     "bytesPerFrame": 68.23428571428572,
+     "lines": [
+      {
+       "dist": 689,
+       "text": "const bindAttr = (loc, fieldIndex, size) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/road.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "draw dist/index.js:681:7",
+       "bytesPerFrame": 68.23428571428572
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → fill_text_and_view",
+     "bytesPerFrame": 64.08571428571429,
+     "lines": [
+      {
+       "dist": 1193,
+       "text": "const view = this.engine.fill_text_and_view();",
+       "source": "packages/engine-binding/src/passes/text.ts:197"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 59.91428571428571
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:136639",
+       "bytesPerFrame": 4.171428571428572
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → getArrayF32FromWasm0",
+     "bytesPerFrame": 63.17142857142857,
+     "lines": [],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 63.17142857142857
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → fill_and_view",
+     "bytesPerFrame": 55.40571428571429,
+     "lines": [
+      {
+       "dist": 686,
+       "text": "const view = engine.fill_and_view();",
+       "source": "packages/engine-binding/src/passes/road.ts:188"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 49.2
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:127730",
+       "bytesPerFrame": 6.2057142857142855
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 48.65714285714286,
+     "lines": [],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 46.371428571428574
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:140579",
+       "bytesPerFrame": 2.2857142857142856
+      }
+     ]
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → (self)",
+     "bytesPerFrame": 48.49142857142857,
+     "lines": null,
+     "via": [
+      {
+       "via": "frame 127.0.0.1:58565/bench.js:142:19",
+       "bytesPerFrame": 48.49142857142857
+      }
+     ]
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → (self)",
+     "bytesPerFrame": 47.777142857142856,
+     "lines": null,
+     "via": [
+      {
+       "via": "inputsAt 127.0.0.1:58565/bench.js:60:18",
+       "bytesPerFrame": 47.777142857142856
+      }
+     ]
+    },
+    {
+     "key": "(no library or harness frame)",
+     "bytesPerFrame": 41.285714285714285,
+     "lines": null,
+     "via": [
+      {
+       "via": "(V8 API) (native)",
+       "bytesPerFrame": 24.674285714285713
+      },
+      {
+       "via": "(IDLE_EXTERNAL) (native)",
+       "bytesPerFrame": 11.977142857142857
+      },
+      {
+       "via": "(BYTECODE_COMPILER) (native)",
+       "bytesPerFrame": 3.5542857142857143
+      },
+      {
+       "via": "(anonymous) (native)",
+       "bytesPerFrame": 1.08
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → (self)",
+     "bytesPerFrame": 41.205714285714286,
+     "lines": [
+      {
+       "dist": 1199,
+       "text": "const bind = (loc, fieldIndex) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/text.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "draw dist/index.js:1187:7",
+       "bytesPerFrame": 41.205714285714286
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → slice",
+     "bytesPerFrame": 40.42285714285714,
+     "lines": [],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 40.42285714285714
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → fill_field_and_view",
+     "bytesPerFrame": 39.84,
+     "lines": [
+      {
+       "dist": 369,
+       "text": "const view = this.engine.fill_field_and_view();",
+       "source": "packages/engine-binding/src/passes/field.ts:286"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 34.02857142857143
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:129968",
+       "bytesPerFrame": 5.811428571428571
+      }
+     ]
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27 → next",
+     "bytesPerFrame": 28.514285714285716,
+     "lines": [],
+     "via": [
+      {
+       "via": "next (native)",
+       "bytesPerFrame": 28.514285714285716
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:871:7 → (self)",
+     "bytesPerFrame": 27.97142857142857,
+     "lines": [
+      {
+       "dist": 883,
+       "text": "const bind = (loc, fieldIndex) => {",
+       "source": "(no source line with this text; the bundle section is packages/engine-binding/src/passes/scenery.ts)"
+      }
+     ],
+     "via": [
+      {
+       "via": "draw dist/index.js:871:7",
+       "bytesPerFrame": 27.97142857142857
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 27.514285714285716,
+     "lines": [],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 27.514285714285716
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → text_draw_ranges",
+     "bytesPerFrame": 19.228571428571428,
+     "lines": [
+      {
+       "dist": 1217,
+       "text": "const ranges = this.engine.text_draw_ranges();",
+       "source": "packages/engine-binding/src/passes/text.ts:224"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 12.251428571428571
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 4.114285714285714
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:125887",
+       "bytesPerFrame": 2.3314285714285714
+      },
+      {
+       "via": "text_draw_ranges engine/wasm_engine.js:372:21",
+       "bytesPerFrame": 0.5314285714285715
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → getArrayF32FromWasm0",
+     "bytesPerFrame": 18.428571428571427,
+     "lines": [],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 18.428571428571427
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → value_view",
+     "bytesPerFrame": 16.02857142857143,
+     "lines": [
+      {
+       "dist": 1588,
+       "text": "const stage = this.engine.value_view();",
+       "source": "packages/engine-binding/src/scene-module.ts:636"
+      }
+     ],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 11.485714285714286
+      },
+      {
+       "via": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:140579",
+       "bytesPerFrame": 4.542857142857143
+      }
+     ]
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → next",
+     "bytesPerFrame": 15.971428571428572,
+     "lines": null,
+     "via": [
+      {
+       "via": "next (native)",
+       "bytesPerFrame": 15.971428571428572
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:681:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 15.17142857142857,
+     "lines": [],
+     "via": [
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 15.17142857142857
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:363:7 → aspect",
+     "bytesPerFrame": 12.72,
+     "lines": [
+      {
+       "dist": 388,
+       "text": "gl.uniform1f(this.fieldUni.u_aspect, this.engine.aspect());",
+       "source": "packages/engine-binding/src/passes/field.ts:304"
+      },
+      {
+       "dist": 431,
+       "text": "gl.uniform1f(this.fieldAtlasUni.u_aspect, this.engine.aspect());",
+       "source": "packages/engine-binding/src/passes/field.ts:346"
+      }
+     ],
+     "via": [
+      {
+       "via": "aspect engine/wasm_engine.js:42:11",
+       "bytesPerFrame": 6.36
+      },
+      {
+       "via": "js-to-wasm:i:f engine/wasm_engine_bg.wasm:1:121831",
+       "bytesPerFrame": 6.36
+      }
+     ]
+    },
+    {
+     "key": "draw dist/index.js:871:7 → camera_basis",
+     "bytesPerFrame": 11.44,
+     "lines": [
+      {
+       "dist": 895,
+       "text": "const cam = this.engine.camera_basis();",
+       "source": "packages/engine-binding/src/passes/scenery.ts:209"
+      }
+     ],
+     "via": [
+      {
+       "via": "slice (native)",
+       "bytesPerFrame": 8.194285714285714
+      },
+      {
+       "via": "subarray (native)",
+       "bytesPerFrame": 2.057142857142857
+      },
+      {
+       "via": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:125279",
+       "bytesPerFrame": 1.1885714285714286
+      }
+     ]
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → values",
+     "bytesPerFrame": 11.108571428571429,
+     "lines": null,
+     "via": [
+      {
+       "via": "values (native)",
+       "bytesPerFrame": 11.108571428571429
+      }
+     ]
+    }
+   ],
+   "bySelf": [
+    {
+     "key": "subarray (native)",
+     "bytesPerFrame": 972.6857142857143
+    },
+    {
+     "key": "slice (native)",
+     "bytesPerFrame": 736
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27",
+     "bytesPerFrame": 528.4628571428572
+    },
+    {
+     "key": "draw dist/index.js:363:7",
+     "bytesPerFrame": 355.5885714285714
+    },
+    {
+     "key": "fillSky dist/index.js:46:10",
+     "bytesPerFrame": 312.74857142857144
+    },
+    {
+     "key": "clearToGround dist/index.js:41:16",
+     "bytesPerFrame": 233.93142857142857
+    },
+    {
+     "key": "values (native)",
+     "bytesPerFrame": 191.69714285714286
+    },
+    {
+     "key": "draw dist/index.js:1844:7",
+     "bytesPerFrame": 150.85142857142858
+    },
+    {
+     "key": "quadRangeToIndexRange dist/index.js:196:31",
+     "bytesPerFrame": 97.90857142857143
+    },
+    {
+     "key": "drawRange dist/index.js:391:23",
+     "bytesPerFrame": 94.73714285714286
+    },
+    {
+     "key": "next (native)",
+     "bytesPerFrame": 91.34857142857143
+    },
+    {
+     "key": "draw dist/index.js:1579:7",
+     "bytesPerFrame": 83.47428571428571
+    },
+    {
+     "key": "draw dist/index.js:681:7",
+     "bytesPerFrame": 68.23428571428572
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19",
+     "bytesPerFrame": 48.49142857142857
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18",
+     "bytesPerFrame": 47.777142857142856
+    },
+    {
+     "key": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:125279",
+     "bytesPerFrame": 45.005714285714284
+    },
+    {
+     "key": "draw dist/index.js:1187:7",
+     "bytesPerFrame": 41.205714285714286
+    },
+    {
+     "key": "from (native)",
+     "bytesPerFrame": 37.005714285714284
+    },
+    {
+     "key": "camera_basis engine/wasm_engine.js:57:17",
+     "bytesPerFrame": 31.64
+    },
+    {
+     "key": "draw dist/index.js:871:7",
+     "bytesPerFrame": 27.97142857142857
+    },
+    {
+     "key": "(V8 API) (native)",
+     "bytesPerFrame": 24.674285714285713
+    },
+    {
+     "key": "aspect engine/wasm_engine.js:42:11",
+     "bytesPerFrame": 17.21142857142857
+    },
+    {
+     "key": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:126213",
+     "bytesPerFrame": 16.32
+    },
+    {
+     "key": "js-to-wasm:i:f engine/wasm_engine_bg.wasm:1:121831",
+     "bytesPerFrame": 15.485714285714286
+    },
+    {
+     "key": "js-to-wasm:i:ii engine/wasm_engine_bg.wasm:1:126532",
+     "bytesPerFrame": 12.811428571428571
+    },
+    {
+     "key": "(IDLE_EXTERNAL) (native)",
+     "bytesPerFrame": 11.977142857142857
+    },
+    {
+     "key": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:132082",
+     "bytesPerFrame": 7.948571428571428
+    },
+    {
+     "key": "draw dist/index.js:1031:7",
+     "bytesPerFrame": 7.948571428571428
+    },
+    {
+     "key": "js-to-wasm:i:n engine/wasm_engine_bg.wasm:1:140579",
+     "bytesPerFrame": 6.828571428571428
+    },
+    {
+     "key": "js-to-wasm:i:f engine/wasm_engine_bg.wasm:1:117754",
+     "bytesPerFrame": 6.525714285714286
+    }
+   ],
+   "allSites": [
+    {
+     "key": "(no library or harness frame)",
+     "bytesPerFrame": 41.285714285714285,
+     "callee": "(self)",
+     "functionName": "(anonymous)",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → (self)",
+     "bytesPerFrame": 48.49142857142857,
+     "callee": "(self)",
+     "functionName": "frame",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → (self)",
+     "bytesPerFrame": 47.777142857142856,
+     "callee": "(self)",
+     "functionName": "inputsAt",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → values",
+     "bytesPerFrame": 11.108571428571429,
+     "callee": "values",
+     "functionName": "inputsAt",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → next",
+     "bytesPerFrame": 15.971428571428572,
+     "callee": "next",
+     "functionName": "inputsAt",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1844:7 → (self)",
+     "bytesPerFrame": 150.85142857142858,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "scene.ts",
+     "constructs": 0
+    },
+    {
+     "key": "clearToGround dist/index.js:41:16 → (self)",
+     "bytesPerFrame": 233.93142857142857,
+     "callee": "(self)",
+     "functionName": "clearToGround",
+     "file": "passes/backdrop.ts",
+     "constructs": 1
+    },
+    {
+     "key": "fillSky dist/index.js:46:10 → (self)",
+     "bytesPerFrame": 312.74857142857144,
+     "callee": "(self)",
+     "functionName": "fillSky",
+     "file": "passes/backdrop.ts",
+     "constructs": 1
+    },
+    {
+     "key": "draw dist/index.js:363:7 → (self)",
+     "bytesPerFrame": 355.5885714285714,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 3
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27 → (self)",
+     "bytesPerFrame": 528.4628571428572,
+     "callee": "(self)",
+     "functionName": "disableAttributes",
+     "file": "utils.ts",
+     "constructs": 1
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27 → values",
+     "bytesPerFrame": 180.58857142857144,
+     "callee": "values",
+     "functionName": "disableAttributes",
+     "file": "utils.ts",
+     "constructs": 0
+    },
+    {
+     "key": "disableAttributes dist/index.js:204:27 → next",
+     "bytesPerFrame": 28.514285714285716,
+     "callee": "next",
+     "functionName": "disableAttributes",
+     "file": "utils.ts",
+     "constructs": 0
+    },
+    {
+     "key": "drawRange dist/index.js:391:23 → (self)",
+     "bytesPerFrame": 94.73714285714286,
+     "callee": "(self)",
+     "functionName": "drawRange",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "quadRangeToIndexRange dist/index.js:196:31 → (self)",
+     "bytesPerFrame": 97.90857142857143,
+     "callee": "(self)",
+     "functionName": "quadRangeToIndexRange",
+     "file": "utils.ts",
+     "constructs": 1
+    },
+    {
+     "key": "draw dist/index.js:363:7 → aspect",
+     "bytesPerFrame": 12.72,
+     "callee": "aspect",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → camera_basis",
+     "bytesPerFrame": 372.63428571428574,
+     "callee": "camera_basis",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → field_atlas_draw_ranges",
+     "bytesPerFrame": 115.05714285714286,
+     "callee": "field_atlas_draw_ranges",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → field_draw_ranges",
+     "bytesPerFrame": 112.88571428571429,
+     "callee": "field_draw_ranges",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → fill_field_and_view",
+     "bytesPerFrame": 39.84,
+     "callee": "fill_field_and_view",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → getArrayF32FromWasm0",
+     "bytesPerFrame": 63.17142857142857,
+     "callee": "getArrayF32FromWasm0",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 27.514285714285716,
+     "callee": "js-to-wasm:i:n",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → slice",
+     "bytesPerFrame": 202.52,
+     "callee": "slice",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:363:7 → subarray",
+     "bytesPerFrame": 269.14285714285717,
+     "callee": "subarray",
+     "functionName": "draw",
+     "file": "passes/field.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → (self)",
+     "bytesPerFrame": 68.23428571428572,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 1
+    },
+    {
+     "key": "bindAttr dist/index.js:689:22 → (self)",
+     "bytesPerFrame": 0.38857142857142857,
+     "callee": "(self)",
+     "functionName": "bindAttr",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → aspect",
+     "bytesPerFrame": 9.862857142857143,
+     "callee": "aspect",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → camera_basis",
+     "bytesPerFrame": 182.58285714285714,
+     "callee": "camera_basis",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → dash_anchor",
+     "bytesPerFrame": 0.37142857142857144,
+     "callee": "dash_anchor",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → fill_and_view",
+     "bytesPerFrame": 55.40571428571429,
+     "callee": "fill_and_view",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → getArrayF32FromWasm0",
+     "bytesPerFrame": 18.428571428571427,
+     "callee": "getArrayF32FromWasm0",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 15.17142857142857,
+     "callee": "js-to-wasm:i:n",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → slice",
+     "bytesPerFrame": 40.42285714285714,
+     "callee": "slice",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:681:7 → subarray",
+     "bytesPerFrame": 102.6,
+     "callee": "subarray",
+     "functionName": "draw",
+     "file": "passes/road.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:871:7 → (self)",
+     "bytesPerFrame": 27.97142857142857,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "passes/scenery.ts",
+     "constructs": 1
+    },
+    {
+     "key": "draw dist/index.js:871:7 → aspect",
+     "bytesPerFrame": 0.7542857142857143,
+     "callee": "aspect",
+     "functionName": "draw",
+     "file": "passes/scenery.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:871:7 → camera_basis",
+     "bytesPerFrame": 11.44,
+     "callee": "camera_basis",
+     "functionName": "draw",
+     "file": "passes/scenery.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:871:7 → fill_scenery_and_view",
+     "bytesPerFrame": 69.47428571428571,
+     "callee": "fill_scenery_and_view",
+     "functionName": "draw",
+     "file": "passes/scenery.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:871:7 → subarray",
+     "bytesPerFrame": 7.371428571428571,
+     "callee": "subarray",
+     "functionName": "draw",
+     "file": "passes/scenery.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1031:7 → (self)",
+     "bytesPerFrame": 7.948571428571428,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "passes/sky.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1031:7 → aspect",
+     "bytesPerFrame": 9.36,
+     "callee": "aspect",
+     "functionName": "draw",
+     "file": "passes/sky.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1031:7 → sky_parallax",
+     "bytesPerFrame": 7.868571428571428,
+     "callee": "sky_parallax",
+     "functionName": "draw",
+     "file": "passes/sky.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → (self)",
+     "bytesPerFrame": 41.205714285714286,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "passes/text.ts",
+     "constructs": 1
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → fill_text_and_view",
+     "bytesPerFrame": 64.08571428571429,
+     "callee": "fill_text_and_view",
+     "functionName": "draw",
+     "file": "passes/text.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1187:7 → text_draw_ranges",
+     "bytesPerFrame": 19.228571428571428,
+     "callee": "text_draw_ranges",
+     "functionName": "draw",
+     "file": "passes/text.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → (self)",
+     "bytesPerFrame": 83.47428571428571,
+     "callee": "(self)",
+     "functionName": "draw",
+     "file": "scene-module.ts",
+     "constructs": 0
+    },
+    {
+     "key": "(anonymous) dist/index.js:1494:3 → (self)",
+     "bytesPerFrame": 1.8685714285714285,
+     "callee": "(self)",
+     "functionName": "(anonymous)",
+     "file": "scene-module.ts",
+     "constructs": 8
+    },
+    {
+     "key": "(anonymous) dist/index.js:1494:3 → js-to-wasm:f:",
+     "bytesPerFrame": 1.2457142857142858,
+     "callee": "js-to-wasm:f:",
+     "functionName": "(anonymous)",
+     "file": "scene-module.ts",
+     "constructs": 0
+    },
+    {
+     "key": "readPath dist/index.js:1504:18 → (self)",
+     "bytesPerFrame": 3.3771428571428572,
+     "callee": "(self)",
+     "functionName": "readPath",
+     "file": "scene-module.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → value_view",
+     "bytesPerFrame": 16.02857142857143,
+     "callee": "value_view",
+     "functionName": "draw",
+     "file": "scene-module.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1579:7 → js-to-wasm:i:n",
+     "bytesPerFrame": 48.65714285714286,
+     "callee": "js-to-wasm:i:n",
+     "functionName": "draw",
+     "file": "scene-module.ts",
+     "constructs": 0
+    },
+    {
+     "key": "draw dist/index.js:1844:7 → horizon_ndc_y",
+     "bytesPerFrame": 9.525714285714285,
+     "callee": "horizon_ndc_y",
+     "functionName": "draw",
+     "file": "scene.ts",
+     "constructs": 0
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → from",
+     "bytesPerFrame": 83.86857142857143,
+     "callee": "from",
+     "functionName": "frame",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → (self)",
+     "bytesPerFrame": 0.4,
+     "callee": "(self)",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Promise",
+     "bytesPerFrame": 1.2114285714285715,
+     "callee": "Promise",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Uint8Array",
+     "bytesPerFrame": 0.8857142857142857,
+     "callee": "Uint8Array",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Float64Array",
+     "bytesPerFrame": 0.42857142857142855,
+     "callee": "Float64Array",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    }
+   ]
+  },
+  {
+   "scene": "quick-start",
+   "kind": "clear",
+   "interval": 256,
+   "frames": 700,
+   "totalBytes": 167836,
+   "bytesPerFrame": 239.7657142857143,
+   "bySite": [
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → from",
+     "bytesPerFrame": 89.18857142857142,
+     "lines": null,
+     "via": [
+      {
+       "via": "next (native)",
+       "bytesPerFrame": 52.182857142857145
+      },
+      {
+       "via": "from (native)",
+       "bytesPerFrame": 37.005714285714284
+      }
+     ]
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → (self)",
+     "bytesPerFrame": 67.09142857142857,
+     "lines": null,
+     "via": [
+      {
+       "via": "inputsAt 127.0.0.1:58565/bench.js:60:18",
+       "bytesPerFrame": 67.09142857142857
+      }
+     ]
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → (self)",
+     "bytesPerFrame": 46.05714285714286,
+     "lines": null,
+     "via": [
+      {
+       "via": "frame 127.0.0.1:58565/bench.js:142:19",
+       "bytesPerFrame": 46.05714285714286
+      }
+     ]
+    },
+    {
+     "key": "(no library or harness frame)",
+     "bytesPerFrame": 35.30285714285714,
+     "lines": null,
+     "via": [
+      {
+       "via": "(V8 API) (native)",
+       "bytesPerFrame": 23.325714285714287
+      },
+      {
+       "via": "(IDLE_EXTERNAL) (native)",
+       "bytesPerFrame": 11.605714285714285
+      },
+      {
+       "via": "(BYTECODE_COMPILER) (native)",
+       "bytesPerFrame": 0.37142857142857144
+      }
+     ]
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Float64Array",
+     "bytesPerFrame": 0.8,
+     "lines": null,
+     "via": [
+      {
+       "via": "Float64Array (native)",
+       "bytesPerFrame": 0.8
+      }
+     ]
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Promise",
+     "bytesPerFrame": 0.45714285714285713,
+     "lines": null,
+     "via": [
+      {
+       "via": "Promise (native)",
+       "bytesPerFrame": 0.45714285714285713
+      }
+     ]
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Uint8Array",
+     "bytesPerFrame": 0.45714285714285713,
+     "lines": null,
+     "via": [
+      {
+       "via": "Uint8Array (native)",
+       "bytesPerFrame": 0.45714285714285713
+      }
+     ]
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → (self)",
+     "bytesPerFrame": 0.4114285714285714,
+     "lines": null,
+     "via": [
+      {
+       "via": "pass 127.0.0.1:58565/bench.js:108:14",
+       "bytesPerFrame": 0.4114285714285714
+      }
+     ]
+    }
+   ],
+   "bySelf": [
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18",
+     "bytesPerFrame": 67.09142857142857
+    },
+    {
+     "key": "next (native)",
+     "bytesPerFrame": 52.182857142857145
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19",
+     "bytesPerFrame": 46.05714285714286
+    },
+    {
+     "key": "from (native)",
+     "bytesPerFrame": 37.005714285714284
+    },
+    {
+     "key": "(V8 API) (native)",
+     "bytesPerFrame": 23.325714285714287
+    },
+    {
+     "key": "(IDLE_EXTERNAL) (native)",
+     "bytesPerFrame": 11.605714285714285
+    },
+    {
+     "key": "Float64Array (native)",
+     "bytesPerFrame": 0.8
+    },
+    {
+     "key": "Promise (native)",
+     "bytesPerFrame": 0.45714285714285713
+    },
+    {
+     "key": "Uint8Array (native)",
+     "bytesPerFrame": 0.45714285714285713
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14",
+     "bytesPerFrame": 0.4114285714285714
+    },
+    {
+     "key": "(BYTECODE_COMPILER) (native)",
+     "bytesPerFrame": 0.37142857142857144
+    }
+   ],
+   "allSites": [
+    {
+     "key": "(no library or harness frame)",
+     "bytesPerFrame": 35.30285714285714,
+     "callee": "(self)",
+     "functionName": "(anonymous)",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → (self)",
+     "bytesPerFrame": 46.05714285714286,
+     "callee": "(self)",
+     "functionName": "frame",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "inputsAt 127.0.0.1:58565/bench.js:60:18 → (self)",
+     "bytesPerFrame": 67.09142857142857,
+     "callee": "(self)",
+     "functionName": "inputsAt",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "frame 127.0.0.1:58565/bench.js:142:19 → from",
+     "bytesPerFrame": 89.18857142857142,
+     "callee": "from",
+     "functionName": "frame",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → (self)",
+     "bytesPerFrame": 0.4114285714285714,
+     "callee": "(self)",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Promise",
+     "bytesPerFrame": 0.45714285714285713,
+     "callee": "Promise",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Float64Array",
+     "bytesPerFrame": 0.8,
+     "callee": "Float64Array",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    },
+    {
+     "key": "pass 127.0.0.1:58565/bench.js:108:14 → Uint8Array",
+     "bytesPerFrame": 0.45714285714285713,
+     "callee": "Uint8Array",
+     "functionName": "pass",
+     "file": null,
+     "constructs": 0
+    }
+   ]
+  }
+ ]
+}
