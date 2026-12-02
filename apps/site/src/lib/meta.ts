@@ -168,6 +168,18 @@ export const META: Record<string, PageMeta> = {
       alt: 'The benchmark share card: "Most of every frame stays yours.", beside a road with white lanes into the distance.'
     }
   },
+  '/privacy/': {
+    title: 'Privacy: what this site collects',
+    description:
+      'What moveby.i7r.tech counts, what it never collects, and what Accept and Reject change. Every event that the site sends is listed.',
+    card: {
+      file: 'privacy.jpg',
+      eyebrow: 'Privacy',
+      headline: 'What this site collects.',
+      picture: quickStart(120),
+      alt: 'The privacy share card: "What this site collects.", beside a grey road with a yellow centre line through grass.'
+    }
+  },
   '/planned/': {
     title: 'Planned: what moveby does next',
     description:

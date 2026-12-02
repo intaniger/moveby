@@ -15,7 +15,8 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@i7r.tech/moveby": "0.0.21-ywc"
+    "@i7r.tech/moveby": "0.0.21-ywc",
+    "posthog-js": "1.417.1"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "3.0.10",

@@ -9,6 +9,9 @@
 // fault. And a Chrome with WebGL off shows the library's WEBGL_UNSUPPORTED message in the playground.
 // The home page draws Launch Night at three positions and its three curve rows, each with a canvas of its own, and
 // /showcase/ draws five plots (`showcase: ok`).
+// site-analytics: it counts the requests that a 127.0.0.1 page makes to PostHog (0), and it fails if the analytics gate is open
+// there. Then a Chrome that serves the production origin from build/ runs the three states of a visitor (before a choice,
+// Reject, Accept) against the real client, with every PostHog request answered in the check, and never sent.
 // It prints `playground: ok` and exits 0, or names the fault and exits 1.
 //
 //   bun run --cwd apps/site build && bun run apps/site/scripts/check.mts
@@ -16,8 +19,10 @@
 // Chrome is the one this machine has; set CHROME_PATH to use another.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
 import { ROWS, curveOf } from "../src/lib/curves.ts";
+import { ORIGIN } from "../src/lib/meta.ts";
 import { routes } from "../tests/built.mts";
 import { SAMPLES, SITE, buildSample, variantFolders, variantId } from "./samples.mts";
 
@@ -59,11 +64,27 @@ interface Page {
   problems: string[];
   /// What the page wrote with console.log.
   logs: string[];
+  /// The URL of every request that the page started, in order (site-analytics: a request to PostHog is a fault).
+  requests: string[];
+  /// The events that the page sent to PostHog: each ingest request is gzip JSON, read here for the consent proof.
+  posted: { event: string; properties: Record<string, any> }[];
+  /// Answer the requests that match `Fetch.enable`'s patterns yourself. A handler that returns nothing leaves the
+  /// default: an empty 200. The default is what keeps a request to PostHog from leaving this machine.
+  intercept(handler: (url: string) => Promise<Reply | undefined>): void;
   /// Run a script in every page, before the page's own scripts.
   beforeLoad(source: string): Promise<void>;
   /// One DevTools command, for what the page cannot do itself: a viewport size, a media feature.
   send(method: string, params?: object): Promise<any>;
   close(): Promise<void>;
+}
+
+const isPostHog = (url: string) => /(^|\.)posthog\.com$/.test(new URL(url).hostname);
+
+/// A reply that `Fetch.fulfillRequest` sends, with the body as bytes.
+interface Reply {
+  status: number;
+  type: string;
+  body: Uint8Array;
 }
 
 async function openChrome(port = PORT): Promise<Page> {
@@ -91,6 +112,9 @@ async function openChrome(port = PORT): Promise<Page> {
   });
   const problems: string[] = [];
   const logs: string[] = [];
+  const requests: string[] = [];
+  const posted: { event: string; properties: Record<string, any> }[] = [];
+  let intercepting: ((url: string) => Promise<Reply | undefined>) | undefined;
   let next = 0;
   const waiting = new Map<number, (reply: { result?: any; error?: { message: string } }) => void>();
   socket.addEventListener("message", (event) => {
@@ -104,6 +128,31 @@ async function openChrome(port = PORT): Promise<Page> {
       logs.push(message.params.args.map((arg: any) => arg.value ?? arg.description).join(" "));
     } else if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
       problems.push(`console.error: ${message.params.args.map((arg: any) => arg.value ?? arg.description).join(" ")}`);
+    } else if (message.method === "Network.requestWillBeSent") {
+      requests.push(message.params.request.url);
+      const bytes = message.params.request.postDataEntries?.[0]?.bytes;
+      if (isPostHog(message.params.request.url) && bytes) {
+        try {
+          const body = JSON.parse(gunzipSync(Buffer.from(bytes, "base64")).toString());
+          posted.push(...(Array.isArray(body) ? body : (body.batch ?? [body])));
+        } catch {
+          // A body that is not gzip JSON is counted as a request, and not read.
+        }
+      }
+    } else if (message.method === "Fetch.requestPaused") {
+      // A request to PostHog never leaves this machine, with the gate open or closed: it is counted above, and answered here.
+      (async () => {
+        const reply = await intercepting?.(message.params.request.url);
+        await send("Fetch.fulfillRequest", {
+          requestId: message.params.requestId,
+          responseCode: reply?.status ?? 200,
+          responseHeaders: [
+            { name: "Content-Type", value: reply?.type ?? "text/plain" },
+            { name: "Access-Control-Allow-Origin", value: "*" },
+          ],
+          body: Buffer.from(reply?.body ?? new Uint8Array()).toString("base64"),
+        });
+      })().catch(() => {});
     } else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
       problems.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ""}`);
     }
@@ -117,10 +166,17 @@ async function openChrome(port = PORT): Promise<Page> {
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
+  await send("Network.enable");
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*posthog.com*" }] });
 
   return {
     problems,
     logs,
+    requests,
+    posted,
+    intercept(handler) {
+      intercepting = handler;
+    },
     async beforeLoad(source) {
       await send("Page.addScriptToEvaluateOnNewDocument", { source });
     },
@@ -384,10 +440,18 @@ async function checkNoWebgl(): Promise<void> {
       return box.width > 0 && box.height > 0;
     })()`);
     if (!visible) throw new Error("the WEBGL_UNSUPPORTED message is on the page and not visible");
+    noAnalyticsRequests(noGl, "the page with no WebGL");
   } finally {
     await noGl.close();
     server.stop(true);
   }
+}
+
+/// site-analytics: every page of this check is on 127.0.0.1, and the analytics gate is closed there. Not one request
+/// goes to a PostHog host. A request that was started and then answered by the stub in `openChrome` is still a fault.
+function noAnalyticsRequests(page: Page, where: string): void {
+  const sent = page.requests.filter(isPostHog);
+  if (sent.length > 0) throw new Error(`${where} sent ${sent.length} request(s) to PostHog: ${sent.slice(0, 3)}`);
 }
 
 /// Open a page in a way that cannot be mistaken for the page that was open before: the old document is
@@ -562,6 +626,195 @@ async function checkFirstScreen(page: Page, port: number): Promise<void> {
   }
 }
 
+// ── site-analytics: the gate and the three states, against the real PostHog client ─────────────────────────────
+
+/// Every page above is on 127.0.0.1, and the gate of `analytics-core.ts` is closed there: after the idle init (it has a
+/// 4 s timeout), the page has no banner and no "Privacy choices" button.
+async function checkGateClosed(page: Page, port: number): Promise<void> {
+  await load(page, `http://127.0.0.1:${port}/`);
+  await Bun.sleep(5000);
+  const shown = await page.evaluate<string[]>(`[...document.querySelectorAll('.consent, .privacy-open')].map((el) => el.className)`);
+  if (shown.length > 0) throw new Error(`the analytics gate is open off the production origin: the page shows ${shown}`);
+}
+
+/// A Chrome that serves the production origin from `build/` (a `Fetch` answer, so the gate opens for real, with no edit
+/// of the source), and answers every request to PostHog itself, so nothing reaches the live project.
+async function openProduction(local: number, devtools: number): Promise<Page> {
+  const page = await openChrome(devtools);
+  await page.send("Fetch.enable", { patterns: [{ urlPattern: "*posthog.com*" }, { urlPattern: `${ORIGIN}/*` }] });
+  page.intercept(async (url) => {
+    if (!url.startsWith(`${ORIGIN}/`)) return undefined;
+    const response = await fetch(`http://127.0.0.1:${local}${url.slice(ORIGIN.length)}`);
+    return { status: response.status, type: response.headers.get("content-type") ?? "text/plain", body: new Uint8Array(await response.arrayBuffer()) };
+  });
+  return page;
+}
+
+/// What PostHog keeps in the browser: the cookie, and the keys of both storages that are its own (`ph_…`, `__ph_…`, or
+/// `posthog` in the name). Its window and session ids go to `sessionStorage`, so that one counts as well. The router keeps
+/// keys of its own there (`sveltekit:scroll`), and those are not analytics.
+const STORED = `({
+  cookie: document.cookie,
+  keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage).map((key) => 'session:' + key)].filter((key) => /(^|:)_*ph_|posthog/i.test(key)),
+})`;
+/// A `sendBeacon` that records its URL and sends nothing: a page that is leaving cannot be watched by a request counter.
+const BEACONS = `window.__sent = []; navigator.sendBeacon = (url) => { window.__sent.push(url); return true; };`;
+const LEAVE = `window.dispatchEvent(new Event('beforeunload')); window.dispatchEvent(new Event('pagehide'))`;
+const choose = (name: "Accept" | "Reject") =>
+  `[...document.querySelectorAll('.consent-choice')].find((button) => button.textContent === '${name}').click()`;
+
+/// The banner, at desktop and phone width: the two buttons are the same size, the banner covers no playground, and the
+/// page does not scroll sideways.
+async function checkBanner(page: Page): Promise<void> {
+  for (const width of [1100, 390]) {
+    await page.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await Bun.sleep(250);
+    const shape = await page.evaluate<{ accept: number[]; reject: number[]; covers: boolean; overflow: number; labels: string[] }>(`(() => {
+      const [accept, reject] = [...document.querySelectorAll('.consent-choice')];
+      const size = (el) => { const box = el.getBoundingClientRect(); return [box.width, box.height]; };
+      const banner = document.querySelector('.consent').getBoundingClientRect();
+      const covers = [...document.querySelectorAll('.pg-stage')].some((stage) => {
+        const box = stage.getBoundingClientRect();
+        return box.top < banner.bottom && box.bottom > banner.top;
+      });
+      return {
+        accept: size(accept), reject: size(reject), covers,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        labels: [accept.textContent, reject.textContent],
+      };
+    })()`);
+    if (shape.labels.join() !== "Accept,Reject") throw new Error(`the banner buttons read ${shape.labels}`);
+    if (shape.accept.join() !== shape.reject.join()) throw new Error(`at ${width} px, Accept is ${shape.accept} and Reject is ${shape.reject}`);
+    if (shape.covers) throw new Error(`at ${width} px, the banner covers a playground`);
+    if (shape.overflow > 0) throw new Error(`at ${width} px, the banner makes the page scroll sideways by ${shape.overflow} px`);
+  }
+  await page.send("Emulation.clearDeviceMetricsOverride");
+}
+
+/// One visitor: before a choice nothing is sent and nothing is stored, then a client-side navigation, then the choice.
+/// The two `$pageview` events (the first page and the second) wait for the choice, and each keeps its own URL.
+async function visit(page: Page, choice: "Accept" | "Reject"): Promise<{ posted: Page["posted"]; stored: { cookie: string; keys: string[] } }> {
+  await page.beforeLoad(BEACONS);
+  await page.navigate(`${ORIGIN}/`);
+  await until(page, "the banner", `document.querySelector('.consent')`, 20);
+  await checkBanner(page);
+  await page.evaluate(`document.querySelector('.toplinks a[href="/quick-start/"]').click()`);
+  await until(page, "the second page", `location.pathname === '/quick-start/'`);
+  // The idle init has run (the banner is its answer). The client holds two events and sends nothing: not a request, not
+  // a beacon from a page that is leaving, and nothing stored.
+  await page.evaluate(LEAVE);
+  await Bun.sleep(2500);
+  const before = await page.evaluate<{ cookie: string; keys: string[] }>(STORED);
+  const beaconed = await page.evaluate<string[]>(`window.__sent`);
+  if (page.requests.some(isPostHog) || beaconed.length > 0 || before.cookie !== "" || before.keys.length > 0) {
+    throw new Error(`before a choice: ${page.requests.filter(isPostHog).length} request(s), ${beaconed.length} beacon(s), cookie "${before.cookie}", keys ${before.keys}`);
+  }
+  await page.evaluate(choose(choice));
+  const deadline = Date.now() + 20_000;
+  while (page.posted.filter((event) => event.event === "$pageview").length < 2 && Date.now() < deadline) await Bun.sleep(200);
+  const stored = await page.evaluate<{ cookie: string; keys: string[] }>(STORED);
+  // After the choice, a page that leaves sends its `$pageleave` by beacon.
+  await page.evaluate(LEAVE);
+  await Bun.sleep(300);
+  if ((await page.evaluate<string[]>(`window.__sent`)).length === 0) throw new Error("after a choice, the leaving page sent no beacon ($pageleave)");
+  return { posted: page.posted, stored };
+}
+
+/// E2–E6 leave the page: an accepted visitor presses the hero's Copy, a code block's Copy, a layer box, and the track pick.
+/// Each event arrives with its own properties, and with no text that the reader or the library wrote.
+async function checkSiteEvents(page: Page): Promise<void> {
+  const arrived = async (name: string) => {
+    const deadline = Date.now() + 20_000;
+    while (!page.posted.some((event) => event.event === name) && Date.now() < deadline) await Bun.sleep(200);
+    const found = page.posted.find((event) => event.event === name);
+    if (!found) throw new Error(`${name} never arrived`);
+    return found.properties;
+  };
+  const outcomes = ["copied", "fallback"];
+  // The page is on /quick-start/, and holds code blocks.
+  await page.evaluate(`document.querySelector('.codeblock .copy').click()`);
+  const block = await page.evaluate<string>(`document.querySelector('.codeblock .tab span').textContent`);
+  const code = await arrived("code_copy");
+  if (code.block !== block || !outcomes.includes(code.outcome)) throw new Error(`code_copy carries ${JSON.stringify([code.block, code.outcome])}`);
+  await page.evaluate(`document.querySelector('.brand').click()`);
+  await until(page, "the home page", `location.pathname === '/' && document.querySelector('.install .copy')`);
+  await page.evaluate(`document.querySelector('.install .copy').click()`);
+  const install = await arrived("install_copy");
+  if (!outcomes.includes(install.outcome)) throw new Error(`install_copy carries ${install.outcome}`);
+  await page.evaluate(`document.querySelector('.toplinks a[href="/playground/"]').click()`);
+  // The home page's hero is a playground that is ready too: wait for the page that holds the layer boxes. The sky is
+  // the layer that every track lets go (`checkVariant` removes it too): a layer that a track needs is refused, and a refused list sends nothing.
+  await until(page, "the playground page", `location.pathname === '/playground/' && ${READY} && document.querySelector('.pg-layers input[name="sky"]:not([disabled])')`);
+  await page.evaluate(`document.querySelector('.pg-layers input[name="sky"]').click()`);
+  const layers = await arrived("playground_layers");
+  if (layers.layers.join() !== "backdrop,road,field,scenery,text") throw new Error(`playground_layers carries ${layers.layers}`);
+  await page.evaluate(`(() => {
+    const select = document.querySelector('.pg-row select');
+    select.value = [...select.options].find((option) => option.value !== select.value).value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  const variant = await arrived("playground_variant");
+  if (typeof variant.variant !== "string" || variant.variant === "") throw new Error(`playground_variant carries ${variant.variant}`);
+  const sent = page.posted.filter((event) => ["code_copy", "install_copy", "playground_layers", "playground_variant"].includes(event.event));
+  if (JSON.stringify(sent).includes("message")) throw new Error("an event carries a message");
+  console.log("consent: code_copy, install_copy, playground_layers and playground_variant arrive with their own properties");
+}
+
+async function checkConsent(local: number): Promise<void> {
+  const views = (posted: Page["posted"]) => posted.filter((event) => event.event === "$pageview").map((event) => event.properties.$current_url);
+  const both = [`${ORIGIN}/`, `${ORIGIN}/quick-start/`];
+
+  const rejecting = await openProduction(local, 9337);
+  try {
+    const { posted, stored } = await visit(rejecting, "Reject");
+    if (views(posted).join() !== both.join()) throw new Error(`after Reject the page views are ${views(posted)}`);
+    for (const event of posted) {
+      if (event.properties.distinct_id !== "$posthog_cookieless" || event.properties.$cookieless_mode !== true) {
+        throw new Error(`after Reject, ${event.event} is not cookieless: ${event.properties.distinct_id}`);
+      }
+    }
+    // The consent record is the one thing that the browser keeps. It holds no id.
+    if (stored.cookie !== "" || stored.keys.some((key) => !key.startsWith("__ph_opt_in_out_"))) {
+      throw new Error(`after Reject the browser keeps a cookie "${stored.cookie}" or the keys ${stored.keys}`);
+    }
+    console.log(`consent: before a choice 0 requests; after Reject ${posted.length} events, no cookie, keys ${stored.keys.length}`);
+  } finally {
+    await rejecting.close();
+  }
+
+  const accepting = await openProduction(local, 9337);
+  try {
+    const { posted, stored } = await visit(accepting, "Accept");
+    if (views(posted).join() !== both.join()) throw new Error(`after Accept the page views are ${views(posted)}`);
+    if (posted.some((event) => event.event === "$opt_in")) throw new Error("Accept sent the $opt_in event (OQ11 = a skips it)");
+    for (const event of posted) {
+      if (event.properties.distinct_id === "$posthog_cookieless" || !event.properties.$device_id) throw new Error(`after Accept, ${event.event} has no device id`);
+    }
+    if (!/(^|; )ph_phc_[^=]*_posthog=/.test(stored.cookie)) throw new Error(`after Accept there is no PostHog cookie: "${stored.cookie}"`);
+    console.log(`consent: after Accept ${posted.length} events, with a cookie and a device id`);
+    await checkSiteEvents(accepting);
+
+    // The choice is kept: a new load shows no banner, and the "Privacy choices" button shows it again.
+    await load(accepting, `${ORIGIN}/`);
+    await until(accepting, "the Privacy choices button", `document.querySelector('.privacy-open')`, 20);
+    if (await accepting.evaluate<boolean>(`Boolean(document.querySelector('.consent'))`)) throw new Error("the banner shows again after a choice");
+    await accepting.evaluate(`document.querySelector('.privacy-open').click()`);
+    await until(accepting, "the banner, opened again", `document.querySelector('.consent')`);
+    await accepting.evaluate(choose("Reject"));
+    await until(accepting, "the banner to close", `!document.querySelector('.consent')`);
+    // Reject after Accept: the cookie and the stored id go. The two window-id keys of `sessionStorage` stay until the tab
+    // closes (the privacy page says so): they hold no person id, and the events after Reject do not carry them.
+    const switched = await accepting.evaluate<{ cookie: string; keys: string[] }>(STORED);
+    const stays = /^(__ph_opt_in_out_|session:ph_phc_[^_]*_(window_id|primary_window_exists)$)/;
+    if (switched.cookie !== "" || switched.keys.some((key) => !stays.test(key))) {
+      throw new Error(`after Accept then Reject the browser keeps a cookie "${switched.cookie}" or the keys ${switched.keys}`);
+    }
+    console.log("consent: the choice is kept, and it can change");
+  } finally {
+    await accepting.close();
+  }
+}
+
 const server = serve();
 const page = await openChrome();
 try {
@@ -644,6 +897,11 @@ try {
   console.log("showcase: ok");
 
   if (page.problems.length > 0) throw new Error(`the console holds:\n${page.problems.join("\n")}`);
+  await checkGateClosed(page, server.port);
+  noAnalyticsRequests(page, "the check");
+  console.log("analytics: 0 requests ok");
+  await checkConsent(server.port);
+  console.log("consent: ok");
   console.log("playground: ok");
   await checkNoWebgl();
   console.log("no WebGL: ok");

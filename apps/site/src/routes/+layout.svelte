@@ -1,6 +1,11 @@
 <script lang="ts">
   import '$lib/site.css';
+  import { onMount } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
+  import ConsentBanner from '$lib/ConsentBanner.svelte';
+  import { analytics } from '$lib/analytics';
+  import type { Status } from '$lib/analytics-core';
   import { NAV, TOP } from '$lib/nav';
   import { CARD, META, ORIGIN, SITE_NAME, documentTitle } from '$lib/meta';
 
@@ -13,6 +18,28 @@
   const home = $derived(page.url.pathname === '/');
   /// A top-bar link marks its whole section: `Reference` stays marked on each page under `/reference/`.
   const inSection = (href: string) => page.url.pathname.startsWith(`/${href.split('/')[1]}/`);
+
+  /// The analytics state (`$lib/analytics-core.ts`): `off` until the idle init says otherwise, and for good off the
+  /// production origin. `choosing` is true while the banner shows: a visitor who has not chosen, or who asked to choose again.
+  let consent = $state<Status>('off');
+  let reopened = $state(false);
+  const choosing = $derived(consent === 'pending' || reopened);
+  const choose = (choice: 'accept' | 'reject') => {
+    consent = analytics[choice]();
+    reopened = false;
+  };
+
+  // The router, not a page load, changes the page: the first call is the first page, and each later one is a client-side
+  // navigation. A call before the init is buffered by the core.
+  afterNavigate(() => analytics.pageview());
+
+  // Idle init: the client stays off the first paint and off the playground's WebGL start (site-analytics, Architecture).
+  onMount(() => {
+    const start = () => void analytics.init().then((status) => (consent = status));
+    // At most 4 s after the page loads (`check.mts` waits 5 s for it). Safari has no `requestIdleCallback`: a timer stands in.
+    if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 4000 });
+    else setTimeout(start, 1500);
+  });
 </script>
 
 <svelte:head>
@@ -54,8 +81,15 @@
       {/each}
     </nav>
     <span class="topbar-note">@i7r.tech/moveby</span>
+    {#if consent === 'pending' || consent === 'granted' || consent === 'denied'}
+      <button class="privacy-open" type="button" onclick={() => (reopened = true)}>Privacy choices</button>
+    {/if}
   </div>
 </header>
+
+{#if choosing}
+  <ConsentBanner onaccept={() => choose('accept')} onreject={() => choose('reject')} />
+{/if}
 
 <div class="shell" class:home>
   {#if !home}
