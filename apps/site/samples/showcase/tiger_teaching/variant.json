@@ -1,0 +1,6 @@
+{
+  "title": "One hop, a damped bounce, then the drop",
+  "summary": "A ball hops to a chosen height, bounces with a decaying envelope, then drops. Drag the position from 0 to 56.",
+  "assets": [{ "name": "tiger", "cell": 5, "width": 6, "height": 6 }],
+  "inputs": [{ "name": "position", "kind": "position" }]
+}

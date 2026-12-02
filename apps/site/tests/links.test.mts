@@ -1,9 +1,19 @@
 // No internal link of the built site is dead: every `href` to a route finds its page, and every `#fragment`
 // finds an id on its target page.
 import { describe, expect, test } from "bun:test";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SITE } from "../scripts/samples.mts";
+import { bundlephobia } from "../src/lib/landing.ts";
 import { BUILD, page, routes } from "./built.mts";
+
+/// The links out of the site that a decision allows. Today: the home page's size fact links to bundlephobia, at
+/// the version that the site installs (landing-page, Tiger 2026-12-02). A new entry needs a decision of its own.
+const installed = JSON.parse(readFileSync(join(SITE, "node_modules/@i7r.tech/moveby/package.json"), "utf8")) as {
+  name: string;
+  version: string;
+};
+const ALLOWED_EXTERNAL = [bundlephobia(installed.name, installed.version)];
 
 /// Does a built file or page answer this path? A route is a folder with an index.html.
 function answers(path: string): boolean {
@@ -43,7 +53,9 @@ describe("links", () => {
     // A link out of the site is a link no test here can follow: none is allowed without a decision.
     const external: string[] = [];
     for (const route of routes()) {
-      for (const match of page(route).matchAll(/\bhref="(https?:[^"]*)"/g)) external.push(`${route}: ${match[1]}`);
+      for (const match of page(route).matchAll(/\bhref="(https?:[^"]*)"/g)) {
+        if (!ALLOWED_EXTERNAL.includes(match[1]!)) external.push(`${route}: ${match[1]}`);
+      }
     }
     expect(external).toEqual([]);
   });

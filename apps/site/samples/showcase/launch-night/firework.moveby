@@ -1,0 +1,64 @@
+// firework.moveby — one shell, eight sparks. ARMED by the road, PACED by the clock.
+// The host only ever writes `position` and `time`. Everything below is derived.
+dynamic { position, time }
+using { anchor, side, height, seed, shell_look, spark_look }
+
+import { launch, apex, hash } from "./physics.moveby"
+
+// Spark k flies out at angle k·45°, at a seeded speed, then gravity takes it. It lives 1.6 s.
+let speed k = 6 + 5 * hash(seed + k)
+let burst_t t = clamp(t - apex(height), 0, 1.6)
+let spark_x k t = side + speed(k) * cos(k * tau / 8) * burst_t(t)
+let spark_y k t = height + speed(k) * sin(k * tau / 8) * burst_t(t) - 4.9 * burst_t(t)^2
+let spark_size t = select(apex(height), t, 0, clamp(1.6 - burst_t(t), 0, 1.6))
+
+object shell = image(shell_look) {
+    x = side, y = -5, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0
+}
+object spark_0 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_1 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_2 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_3 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_4 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_5 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_6 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+object spark_7 = image(spark_look) {
+    x = side, y = height, z = anchor,
+    yaw = 0, pitch = 0, roll = 0, scale = 0, origin_x = 0.5, origin_y = 0.5
+}
+
+// The rider crosses `anchor - 40` → the block turns on → `delta time` starts at 0 on that frame.
+WHEN position >= anchor - 40 {
+    shell.y = launch(height, min(delta time, apex(height))),
+    shell.scale = select(apex(height), delta time, 1.2, 0),
+    spark_0.x = spark_x(0, delta time), spark_0.y = spark_y(0, delta time), spark_0.scale = spark_size(delta time),
+    spark_1.x = spark_x(1, delta time), spark_1.y = spark_y(1, delta time), spark_1.scale = spark_size(delta time),
+    spark_2.x = spark_x(2, delta time), spark_2.y = spark_y(2, delta time), spark_2.scale = spark_size(delta time),
+    spark_3.x = spark_x(3, delta time), spark_3.y = spark_y(3, delta time), spark_3.scale = spark_size(delta time),
+    spark_4.x = spark_x(4, delta time), spark_4.y = spark_y(4, delta time), spark_4.scale = spark_size(delta time),
+    spark_5.x = spark_x(5, delta time), spark_5.y = spark_y(5, delta time), spark_5.scale = spark_size(delta time),
+    spark_6.x = spark_x(6, delta time), spark_6.y = spark_y(6, delta time), spark_6.scale = spark_size(delta time),
+    spark_7.x = spark_x(7, delta time), spark_7.y = spark_y(7, delta time), spark_7.scale = spark_size(delta time)
+}

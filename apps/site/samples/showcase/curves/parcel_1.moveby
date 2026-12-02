@@ -1,0 +1,42 @@
+// Excerpt of the production ride (the beats-corpus scenes): 19.impact.moveby lines 51-57, 59-84. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { motion_linear, motion_projectile, calc_projectile_v_to_peak_at } from "./lib/fn.moveby"
+import { stiff, spring_settle, spring_carry_b, spring_carry_v } from "./lib/engine.moveby"
+
+// AT 17m: scale BY SPRING(via 3 -> @-3.1696311978m=0) OVER 5m PRESET stiff
+// AT 18m: elevationM BY EXPR(…) OVER 20m RANGE 0 .. 4.57581134910
+// AT 18m: s BY EXPR(…) OVER 20m RANGE 0 .. 4.57581134910
+// AT 18m: lateral BY EXPR(…) OVER 20m RANGE 0 .. 4.57581134910
+// `parcel_1.s` is animated, so the declared place (30 m) has its own name: every trigger is
+// measured from it, as the engine measures from the declared `s`.
+let parcel_1_declared = anchor + 30
+
+object parcel_1 = cell(29) {
+    s =
+        let t = interpolate position: parcel_1_declared - 12 .. parcel_1_declared - 12 + 20 -> 0 .. 4.5758113491 in
+        motion_linear(anchor + 30, 30 / 4.57581134910, t),
+    lateral =
+        let t = interpolate position: parcel_1_declared - 12 .. parcel_1_declared - 12 + 20 -> 0 .. 4.5758113491 in
+        motion_linear(-21, 42 / 4.57581134910, t),
+    elevationM =
+        let t = interpolate position: parcel_1_declared - 12 .. parcel_1_declared - 12 + 20 -> 0 .. 4.5758113491 in
+        motion_projectile(12, calc_projectile_v_to_peak_at(20), t),
+    scale =
+        let d = position - parcel_1_declared in
+        if d <= -13 then 0
+        else if d <= -3.1696311978 then spring_settle(0, 0, 3, stiff, (d + 13) / 5)
+        else
+            let b1 = spring_carry_b(0, 0, 3, stiff, (-3.1696311978 + 13) / 5) in
+            let v1 = spring_carry_v(0, 0, 3, stiff, (-3.1696311978 + 13) / 5) in
+            spring_settle(b1, v1, 0, stiff, (d + 3.1696311978) / 5),
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 3,
+    worldH = 3,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0.5
+}

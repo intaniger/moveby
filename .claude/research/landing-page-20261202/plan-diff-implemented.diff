@@ -1,0 +1,201 @@
+--- /private/tmp/claude-501/-Users-intaniger-works-moveby/b713e94d-34e7-4e2f-8d59-1afe48be3493/scratchpad/landing-page.before.md	2026-12-02 16:11:05
++++ .claude/tasks/landing-page.md	2026-12-02 16:16:04
+@@ -4,29 +4,63 @@
+ 
+ ## Status — latest (2026-12-02)
+ 
+-`in-progress:1`, with no open question (OQ = ∅). Tiger answered every Open Question on 2026-12-02. The Decision holds
+-the answers. The mockup shows the answers. OQ numbers keep their old values, so the answered ones do not appear any more.
++`implemented`, with no open question (OQ = ∅). Tiger's executive order of 2026-12-02 was T3 `approve` and T4 `begin` in
++one event, with a standing T5 deferral over all five phases (R8, `CLAUDE.md` §4.3). The order overrode the Constraint
++that waited for row 17. Row 17 is `implemented`, and nothing of rows 16 to 18 is committed. Each phase advanced on its
++test gate alone. The five comprehension questions are booked as D55 to D59 on the board, and nobody has answered them.
++T8 (`open` review) waits for Tiger.
+ 
+-Tiger's executive order of 2026-12-02 is T3 `approve` and T4 `begin` in one event, with a standing T5 deferral over
+-all five phases (R8, `CLAUDE.md` §4.3). The order overrides the Constraint "Do not build before row 17 is `approved`".
+-Row 17 is `implemented` and nothing of it is committed. The rows 3 to 13 precedent applies. Each phase advances on its
+-test gate alone. Claude poses the comprehension question of each phase and books it into D (D55 to D59, board §5). The row
+-stops at `implemented`.
++**Measured result.** `bun run --cwd apps/site test`: 64 tests, all green (44 at the base, 20 new in
++`tests/landing.test.mts`). `bun run --cwd apps/site check` prints `showcase: ok`, `playground: ok` and `no WebGL: ok`.
++`svelte-check` finds 0 errors and 0 warnings. The root `bun test` finds 199 tests in 18 files, as at the base. The hash
++of `packages/moveby/dist/index.d.ts` is `852036ed…`, as at the base. The size fact is 78 kB gzipped
++(23 814 B of JS and 54 473 B of engine, 78 287 B in all, for `0.0.21-ywc`).
+ 
+-**Base, recorded before the first edit (2026-12-02, tree of row 17, uncommitted):** `bun run --cwd apps/site test`
+-44 tests in 8 files, all green. `bun run --cwd apps/site check` prints `showcase: ok`, `playground: ok` and
+-`no WebGL: ok`. `packages/moveby/dist/index.d.ts` hash `852036ed…`. The root `bun test` count follows at the end of
+-the build.
++**Where the build differs from the plan.**
+ 
++- **Size method.** The build gzips with `Bun.gzipSync` at level 9, not with the system `gzip`. Level 9 gives different
++  bytes in different deflate implementations: 77 824 B (system `gzip -9 -n`), 78 315 B (Node 24) and 78 287 B (Bun).
++  All three round to 24 + 54 = 78 kB. The build uses Bun, which this repository pins. The plan's 77 853 B came from
++  `gzip -9` with a file name in each header. A test measures again by the system `gzip` and accepts 1 % of difference.
++- **One allowed link.** `tests/links.test.mts` (row 16's file) gains an allow-list of one external link: the
++  bundlephobia page of the size fact.
++- **No `npm ↗` link in the top bar.** The first diagram showed one. No Decision asks for it. The bar shows the package
++  name as text.
++- **Two props that drive a scene.** `Playground.svelte` already had `autoplay` from another session (the Quick Start
++  uses it). The hero and the rows use the new `drive` prop. The two props overlap. `drive` sweeps a range in a loop,
++  stops at the first touch, and waits while the canvas is off the screen. `autoplay` runs the clock forward and does
++  none of that. A later plan can merge them. `Playground.svelte` also gains `data-variant`.
++- **Hero range and speed.** The hero sweeps 0 to 300 m in 16 s. The rows sweep the range of their curve in 6 s
++  (`log_1`), 10 s (`chaos`) and 9 s (`tiger_teaching`). These numbers are choices, not measurements.
++- **The three variants.** Each variant is the production excerpt with three names changed: `x` for `lateral`, `y` for
++  `elevationM`, `z` for `s`. A test compares the two modules over the whole sweep. The largest difference is 0. Four
++  non-formula choices differ from the ride:
++  1. The asset size is 1 × 1 for `log_1` (the ride has 0.5 × 0.5) and 6 × 6 for `tiger_teaching` (the ride has 3 × 3).
++     At the engine's focal, the ride's size draws a speck.
++  2. The sprites are reused cells: a post, a parcel and a ball. The ride's own art is not in the repository.
++  3. Each scene has `dynamic { position }`. The ride's excerpts also declare `time`. No formula reads it.
++  4. Each scene has a `text` sign, so that the scene holds content for every layer.
++- **The libraries ship whole.** The variants import `../curves/lib/fn.moveby` and `../curves/lib/engine.moveby`.
++  Each `scene.wasm` is 28 to 31 kB (10.7 to 13.1 kB gzipped). The home page loads three of them, 36.5 kB gzipped,
++  on top of Launch Night. This is the cost that row 17's OQ6 named. OQ6 stays open, and this build widens it. Before,
++  the libraries were public as source text in the site's bundle. Now they are also public as compiled code in
++  three published `scene.wasm` files. No commit and no deploy happen before Tiger answers OQ6.
++- **The dialect note.** The home page does not carry it any more, because the three rows build and run.
++  `/showcase/` carries it. A test shows that `moveby build` refuses a production-dialect object with `SCENE_KIND`.
++- **Row 17's tests on the three cards stay as they were.** The three excerpts, their `CURVES` entries and their
++  sampled numbers still exist. They are the reference that the variants are compared with. The home page no longer
++  shows those three cards. It shows the three rows.
++
++---
++
+ ## Summary
+ 
+ The home page (`apps/site/src/routes/+page.svelte`) is a documentation article. It does not tell a first
+ visitor what moveby is, why to use it, and where to start. This plan makes `/` a landing page. The page
+-keeps the live Launch Night scene and three of the eight curve cards from row 17. The other five cards and
++keeps the live Launch Night scene and three of the eight curves from row 17, each as a row with a canvas of its own. The other five cards and
+ the scrubbing text move to a new route, `/showcase/`. The page adds a hero with a tagline, one primary call to action, an install line, three facts, and a three-step "how it works" built from
+ real sample files. The cost: the build touches the shared shell (`+layout.svelte`, `site.css`), so every page of
+-the site changes a little. The build is parked until row 17 (`showcase-page`) is `approved`, because row 17
+-holds `+page.svelte`.
++the site changes a little.
+ 
+ ---
+ 
+@@ -112,13 +146,13 @@
+   to bundlephobia (https://bundlephobia.com/package/%40i7r.tech%2Fmoveby). (3) "Raw WebGL. No 3D library in the
+   bundle." The cost of fact 2: the bundlephobia headline counts the main JS file only (66 434 B, 21 046 B gzip for
+   `0.0.21-ywc`, read 2026-12-02). The engine `.wasm` is a separate asset (142 835 B, 54 597 B gzip). The fact
+-  shows both parts, so a visitor who opens the link sees the same files. The page shows the gzip of the minified JS and the gzip of the engine, and their sum (see Size method).
++  shows both parts, so a visitor who opens the link sees the same files. The page shows the gzip of the minified JS, the gzip of the engine, and their sum (see Size method).
+ - **Curves:** three, in today's order: `log_1`, `chaos` and `tiger_teaching`. Each row is the plot, one code
+   block and its own canvas. The canvas runs the code of the row. Tiger's words: "each canvas render each
+   curve's code. Not one." The library does not take the production dialect (`SCENE_KIND`, row 17 Status), so the
+   three excerpts are adapted, as row 17 adapted Launch Night: `lateral` becomes `x`, `elevationM` becomes `y`,
+-  `s` becomes `z`. The formulas do not change. Each row gets its own variant under `samples/showcase/`. The plot
+-  of a row is sampled from that variant, so the plot, the code and the canvas come from one file. The costs:
++  `s` becomes `z`. The formulas do not change. Each row gets its own variant under `samples/showcase/<id>/`. The plot
++  of a row is sampled from the built module of that variant, so the plot, the code and the canvas come from one file. The costs:
+   the shown text differs from the production text in the object lines. For example, `log_1` shows `y =` where the
+   ride has `elevationM =`. The source line says "adapted from". The three variants also show in the playground
+   list, and `check.mts` draws them. Row 17 chose the production text (its OQ5 = b). That choice no longer holds
+@@ -137,12 +171,14 @@
+   problem that people were seen to have (ref 3). Nobody has watched a visitor use today's `/`. The design rests on
+   Krug's four questions and on a reading of the page. Tiger chose this scope and chose no test (2026-12-02). The
+   cost: the design may fix problems that visitors do not have, and it may miss problems that they do.
+-- **Size method:** the build minifies the JS with `bun build --minify`, gzips it, and adds the gzip of the engine
+-  `.wasm`. For `0.0.21-ywc` the result is 77 853 B (23 647 + 54 206; measured 2026-12-02). Bundlephobia sums to
+-  78 125 B (21 046 + 2 482 + 54 597), which is 272 B (0.35 %) more. The cost: one more build step, and a small
+-  gap to bundlephobia, because the minifier and the gzip level differ. Brotli is not measured. Most hosts send
+-  brotli, and bundlephobia shows gzip.
++- **Size method:** the build minifies the JS with `Bun.build` (`minify`, target `browser`), gzips it at level 9 with
++  `Bun.gzipSync`, and adds the gzip of the engine `.wasm`. For `0.0.21-ywc` the result is 78 287 B (23 814 + 54 473;
++  measured 2026-12-02). Bundlephobia sums to 78 125 B (21 046 + 2 482 + 54 597), which is 162 B (0.21 %) less. The cost: one
++  more build step, and a small gap to bundlephobia, because the minifier and the deflate implementation differ. Level 9
++  gives different bytes in different implementations, so the build uses the one that this repository pins (bun
++  1.3.10). Brotli is not measured. Most hosts send brotli, and bundlephobia shows gzip.
+ 
++
+ The cost of the whole change is a change to the shared shell, the new prop in `Playground.svelte`, a new
+ route, and three more canvases on the page. The page then holds four WebGL contexts.
+ 
+@@ -156,7 +192,7 @@
+ 
+ ```
+  ┌ top bar ─────────────────────────────────────────────────────────────────┐
+- │ [logo] moveby   Quick Start  Playground  Language  Reference    [npm ↗]  │
++ │ [logo] moveby   Quick Start  Playground  Language  Reference  @i7r.tech/… │
+  ├──────────────────────────────────────────────────────────────────────────┤
+  │ HERO  (full width, no side nav on "/")                                   │
+  │ ┌──────────────────────────────┐  ┌──────────────────────────────────┐   │
+@@ -260,7 +296,7 @@
+ ### Phase 3 — the facts and the three steps
+ 
+ 1. The size script. `apps/site/scripts/size.mts` reads the installed package. It minifies the JS with
+-   `bun build --minify --target=browser` and gzips the result. It gzips `dist/engine/wasm_engine_bg.wasm`. It
++   `Bun.build` and gzips the result with `Bun.gzipSync` at level 9. It gzips `dist/engine/wasm_engine_bg.wasm`. It
+    writes the JS part, the engine part and the total to `src/lib/generated/size.json`. `build-samples.mts` runs it, like it runs `curves.mts`. Git ignores the
+    file (`apps/site/.gitignore`, `src/lib/generated/`).
+ 2. Three facts under the hero. Each fact is one short line with one link. Fact 2 shows the JS part, the engine
+@@ -315,29 +351,29 @@
+ 
+ ### Functional
+ 
+-- [ ] At 1280 × 800, the first screen shows the tagline, the blurb, the primary button, the install line and
++- [x] At 1280 × 800, the first screen shows the tagline, the blurb, the primary button, the install line and
+       the canvas, with no scroll.
+-- [ ] At 390 × 844, the first screen shows the tagline, the blurb and the primary button.
+-- [ ] The page has exactly one primary button. It links to `/quick-start/`.
+-- [ ] The top bar shows four section links on every page of the site.
+-- [ ] Every code block on `/` is read from a file under `apps/site/samples/`.
+-- [ ] Three facts show under the hero: one package, the size, and raw WebGL.
+-- [ ] The size fact shows the JS part, the engine part and the total. A test pins them to the installed files.
+-- [ ] Three curve rows show on `/`. Each has a plot, one code block and its own canvas.
+-- [ ] The canvas of a row runs the code that the row shows. The plot comes from the same file.
+-- [ ] `/showcase/` holds the five other cards and the scrubbing text. The `delta` limit stands next to the
++- [x] At 390 × 844, the first screen shows the tagline, the blurb and the primary button.
++- [x] The page has exactly one primary button. It links to `/quick-start/`.
++- [x] The top bar shows four section links on every page of the site.
++- [x] Every code block on `/` is read from a file under `apps/site/samples/`.
++- [x] Three facts show under the hero: one package, the size, and raw WebGL.
++- [x] The size fact shows the JS part, the engine part and the total. A test pins them to the installed files.
++- [x] Three curve rows show on `/`. Each has a plot, one code block and its own canvas.
++- [x] The canvas of a row runs the code that the row shows. The plot comes from the same file.
++- [x] `/showcase/` holds the five other cards and the scrubbing text. The `delta` limit stands next to the
+       scrubbing claim. The text above the cards says that they do not build with `moveby build`.
+-- [ ] No curve card shows on both pages.
++- [x] No curve card shows on both pages.
+ 
+ ### Non-functional
+ 
+-- [ ] No sideways scroll at 500 px (`check.mts`, phone step).
+-- [ ] The hero never moves when `prefers-reduced-motion: reduce` is set.
+-- [ ] The first touch of the hero slider stops the self-driving motion for good.
+-- [ ] A canvas that is not on the screen does not draw. The page holds four canvases and four frame loops.
+-- [ ] Each row canvas stays still under `prefers-reduced-motion: reduce`.
+-- [ ] The page uses the tokens of `site.css`. It adds no font, no image library and no animation library.
+-- [ ] Each fact on the page has a source in the repository or at a named URL, or the fact is not on the page.
++- [x] No sideways scroll at 500 px (`check.mts`, phone step).
++- [x] The hero never moves when `prefers-reduced-motion: reduce` is set.
++- [x] The first touch of the hero slider stops the self-driving motion for good.
++- [x] A canvas that is not on the screen does not draw. The page holds four canvases and four frame loops.
++- [x] Each row canvas stays still under `prefers-reduced-motion: reduce`.
++- [x] The page uses the tokens of `site.css`. It adds no font, no image library and no animation library.
++- [x] Each fact on the page has a source in the repository or at a named URL, or the fact is not on the page.
+ 
+ ---
+ 
+@@ -363,12 +399,12 @@
+ 
+ ## Constraints
+ 
+-- **Do not build before row 17 is `approved`.** Row 17 holds `+page.svelte`, `check.mts` and the `site` surface
+-  (`CLAUDE.md` §10, scheduling rule).
++- **Row 17 held `+page.svelte`, `check.mts` and the `site` surface** (`CLAUDE.md` §10, scheduling rule). The build
++  ran while row 17 was `implemented`, under Tiger's executive order. Row 17 is not `approved`.
+ - **A change to `nav.ts` runs row 16's gate again** (`links.test.mts`; board row 17 notes). Phase 1 and Phase 4 both change it.
+-- **`check.mts` reads the home render.** It pauses the clock, reads a 41 × 23 grid, finds eight curve cards and
+-  loads `/` at 500 px (`apps/site/scripts/check.mts`). Any new motion must stop before the read. After Phase 4
+-  it finds three cards on `/` and five on `/showcase/`.
++- **`check.mts` reads the home render.** It pauses the clock, reads a 41 × 23 grid, finds three curve rows on `/` and
++  five cards on `/showcase/`, and loads every page at 500 px (`apps/site/scripts/check.mts`). Any new motion must
++  stop before the read. The hero is the first playground of `/`, and the unscoped reads of the hero rely on that.
+ - **No graphics library** (`CLAUDE.md` §10, commitment 1). The landing page may not add one for decoration.
+ - **No unverified number on the page.** A size or a frame time needs a measurement in the same build
+   (`feedback_derived_number_inherits_its_premise.md`). The size fact comes from `size.mts` and a test pins it.

@@ -1,0 +1,48 @@
+// Excerpt of the production ride (the beats-corpus scenes): 3.beat-iii.moveby lines 33-47, 98-112, 114-117, 119-122. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { sine } from "./lib/engine.moveby"
+
+// AT men_crossing_the_road - 15m: lateral BY SPRING(to 10m) OVER 3 sec PRESET noWobble
+// AT men_crossing_the_road: elevationM BY OSCILLATE(sine, amp = 0.5m, period = 1 sec)
+object men_crossing_the_road = cell(1) {
+    s = anchor + 14.5,
+    lateral = -8,
+    elevationM = 0 + sine(time, 0.5, 1, 0),
+    scale = 5,
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 1.5,
+    worldH = 1.5,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
+
+// AT men_crossing_the_road - 15m: lateral BY SPRING(to 10m) OVER 2 sec PRESET noWobble
+// AT art_crossing_the_road: elevationM BY OSCILLATE(sine, amp = 0.5m, period = 1 sec)
+object art_crossing_the_road = cell(2) {
+    s = anchor + 15,
+    lateral = -8,
+    elevationM = 0 + sine(time, 0.5, 1, 0),
+    scale = 5,
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 1.5,
+    worldH = 1.5,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
+
+// men_crossing_the_road — AT men_crossing_the_road - 15m: armed when the camera reaches the trigger, then paced by the wall clock.
+WHEN position >= men_crossing_the_road.s - 15 {
+    men_crossing_the_road.lateral = interpolate delta time: 0 .. 3 * 2.897 -> -8 .. 10 [noWobble]
+}
+
+// art_crossing_the_road — AT men_crossing_the_road - 15m: armed when the camera reaches the trigger, then paced by the wall clock.
+WHEN position >= men_crossing_the_road.s - 15 {
+    art_crossing_the_road.lateral = interpolate delta time: 0 .. 2 * 2.897 -> -8 .. 10 [noWobble]
+}

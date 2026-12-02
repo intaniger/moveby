@@ -1,0 +1,18 @@
+// Launch Night. The page gives two numbers every frame, position and time. Everything else is derived.
+dynamic { position, time }
+using { moveby { asset { parcel, parcel_shadow, comet, shell, spark } } }
+
+move "./launch-night.moveby" as launch_night with {
+    anchor = 100,
+    parcel_look = moveby.asset.parcel,
+    shadow_look = moveby.asset.parcel_shadow,
+    comet_look = moveby.asset.comet,
+    shell_look = moveby.asset.shell,
+    spark_look = moveby.asset.spark
+}
+
+// A sign over the start of the road. It is a text object, so the scene holds content for every layer.
+object title = text("LAUNCH NIGHT") {
+    x = 0, y = 7, z = 30, yaw = 0, alpha = 1, height = 3,
+    color_r = 1, color_g = 0.85, color_b = 0
+}

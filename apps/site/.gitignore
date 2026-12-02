@@ -6,3 +6,5 @@ samples/**/track.bin
 samples/**/scene.wasm
 samples/**/track.d.ts
 static/tracks/
+# The home page's sampled curves, written by `scripts/build-samples.mts`.
+src/lib/generated/

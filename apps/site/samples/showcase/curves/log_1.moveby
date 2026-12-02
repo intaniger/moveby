@@ -1,0 +1,28 @@
+// Excerpt of the production ride (the beats-corpus scenes): 18.architecture.moveby lines 581-600. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { spring, motion_linear, motion_projectile } from "./lib/fn.moveby"
+import { gentle } from "./lib/engine.moveby"
+
+// AT database - 45m: scale BY SPRING(to 30) OVER 5m
+// AT database - 40m: lateral BY EXPR(…) OVER 10m RANGE 0 .. 3
+// AT database - 40m: elevationM BY EXPR(…) OVER 10m RANGE 0 .. 3
+object log_1 = cell(48) {
+    s = anchor + 250.01,
+    lateral =
+        let t = interpolate position: s - 40.01 .. s - 40.01 + 10 -> 0 .. 3 in
+        motion_linear(30, -60, spring(1, 4, t)),
+    elevationM =
+        let t = interpolate position: s - 40.01 .. s - 40.01 + 10 -> 0 .. 3 in
+        motion_projectile(10, 0, spring(1.4285714286, 4, t)),
+    scale = interpolate position: s - 45.01 .. s - 45.01 + 5 * 2.273 -> 0 .. 30 [gentle],
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 0.5,
+    worldH = 0.5,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0.5
+}

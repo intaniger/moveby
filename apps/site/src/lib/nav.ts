@@ -8,9 +8,23 @@ export interface NavSection {
   pages: NavPage[];
 }
 
+/// The four section links of the top bar. They show on every page. Each `href` is a page that `NAV` holds.
+export const TOP: NavPage[] = [
+  { title: 'Quick Start', href: '/quick-start/' },
+  { title: 'Playground', href: '/playground/' },
+  { title: 'Language', href: '/language/' },
+  { title: 'Reference', href: '/reference/cli/' }
+];
+
 export const NAV: NavSection[] = [
   { heading: 'Get started', pages: [{ title: 'Quick Start', href: '/quick-start/' }] },
-  { heading: 'Try it', pages: [{ title: 'Playground', href: '/playground/' }] },
+  {
+    heading: 'Try it',
+    pages: [
+      { title: 'Playground', href: '/playground/' },
+      { title: 'Showcase', href: '/showcase/' }
+    ]
+  },
   { heading: 'Learn moveby', pages: [{ title: 'Scenes in moveby-lang', href: '/language/' }] },
   {
     heading: 'Reference',

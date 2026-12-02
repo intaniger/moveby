@@ -10,7 +10,8 @@
 
 `implemented` (all three phases verified; T8 is Tiger's). Tiger ordered the build the same day: T3 and T4 by
 executive order (R8), with a standing T5 deferral over every phase. Each phase's comprehension question is in
-the debt: D49, D50 and D51 (board §5). Nothing is committed, pushed or deployed.
+the debt: D49, D50 and D51 (board §5). Tiger ordered a commit at `implemented`: `2f04982` on branch
+`rfc/docs-site`, pushed. Nothing is merged into `main` or deployed.
 
 The order overrode two clearances, as the board row says: row 13 is `implemented`, not `approved`, and
 `bunfig.toml` is row 13's file. The npm half of decision 107 was already met: `@i7r.tech/moveby@0.0.21-ywc` is
@@ -43,6 +44,18 @@ package, and asserts no console error and a drawn canvas. It went red on the old
 tracks that fit their lists. The page text that said a pixel no layer draws keeps the last frame was wrong:
 the library makes its context with `alpha: false` and the browser clears the buffer, so that pixel is black
 (`packages/engine-binding/src/scene.ts:289`). The page now says so.
+
+**Tiger's page review, 2026-12-02.** Tiger marked four changes on the Quick Start page, and they are made.
+The "You will learn" box is gone. Three paragraphs under the build diagram now describe the workflow in plain
+words. The "Which way turn goes" diagram moved to the road file reference (`/reference/road-file/#turn`).
+The first scene is smaller: one input (`position`), one tree, and a sign that appears after 20 m. It has no
+`time`, no function and no `delta`. The language page keeps those. The live canvas sits under the scene code
+in the article column, and does not stay pinned when the page scrolls. It plays by itself (`autoplay` on the
+`Playground`, 12 m/s, loops at the end of the track), shows `position` in large type, and the slider scrubs it.
+The second canvas under "Showing a track" is gone. The tree asset is
+now 6 × 9 m, because the engine's view is wide (focal length `1/tan(75°)`, `base/consts.rs:100`), and a
+3 m tree 10 m ahead covered about 18 px. After the change: site tests 44 green (the count includes the
+uncommitted showcase-page tests), `check-types` 0 errors, `check` green.
 
 **One flaky test, recorded.** In the first final run, `packages/moveby-build/tests/watch.test.mts:263`
 (a watch test, timing-based) failed once (expected 3 builds, got 4). It passed 3 of 3 alone and in the

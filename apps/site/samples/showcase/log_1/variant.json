@@ -1,0 +1,6 @@
+{
+  "title": "Gravity on a spring-driven clock",
+  "summary": "A log grows ahead of you, falls on a spring-driven clock, and reaches the road with no speed left. Drag the position from 205 to 225.",
+  "assets": [{ "name": "log", "cell": 2, "width": 1, "height": 1 }],
+  "inputs": [{ "name": "position", "kind": "position" }]
+}

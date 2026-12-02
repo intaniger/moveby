@@ -1,0 +1,64 @@
+// Excerpt of the production ride (the beats-corpus scenes): 12.chaos.moveby lines 15-31, 33-49, 95-111, 295-297. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { gentle } from "./lib/engine.moveby"
+
+// AT deploy_1-25m: elevationM BY SPRING(to 0m)
+// AT deploy_1-25m: lateral BY EXPR(…) OVER 50m RANGE 0 .. 3
+object deploy_1 = cell(31) {
+    s = anchor + 30,
+    lateral =
+        let t = interpolate position: s - 25 .. s - 25 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0.25, 0.8, 0.6, 5, t),
+    elevationM = interpolate position: s - 25 .. s - 25 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 3,
+    worldH = 3,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
+
+// AT deploy_1-25m: elevationM BY SPRING(to 0m)
+// AT deploy_1-25m: lateral BY EXPR(…) OVER 50m RANGE 0 .. 3
+object deploy_2 = cell(31) {
+    s = anchor + 50,
+    lateral =
+        let t = interpolate position: s - 45 .. s - 45 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0.25, 0.8, 1, 10, t),
+    elevationM = interpolate position: s - 45 .. s - 45 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 3,
+    worldH = 3,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
+
+// AT deploy_1-25m: elevationM BY SPRING(to 0m)
+// AT deploy_3-40m: lateral BY EXPR(…) OVER 50m RANGE 0 .. 3
+object deploy_3 = cell(31) {
+    s = anchor + 70,
+    lateral =
+        let t = interpolate position: s - 40 .. s - 40 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0, 0.8, 1, 8, t),
+    elevationM = interpolate position: s - 65 .. s - 65 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 3,
+    worldH = 3,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
+
+// 12.chaos.beat:13-18 — this file
+let swerve_at_random k k2 first last width seed _t =
+    mix(k, k2, clamp((_t - clamp(0.5 * (first + last) + 0.2 * (last - first) * (sin(1.7 * seed) + sin(4.3 * seed) + sin(2.5 * seed)), first, last)) / width, 0, 1))

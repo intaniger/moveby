@@ -1,0 +1,32 @@
+// Excerpt of the production ride (the beats-corpus scenes): 10.languages-selection.moveby lines 213-219, 221-237. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { gentle } from "./lib/engine.moveby"
+
+// ALWAYS: s BY EXPR(…)
+// AT clock - 30m: scale BY SPRING(to 10) OVER 5m
+// AT clock - 30m: rollDeg BY SPRING(to -4320 deg) OVER 80m PRESET noWobble
+// AT calendar: elevationM BY EXPR(…) OVER 120m RANGE 0 .. 125.6637061436
+// `minutes_hand.s` is animated, so the declared place (100 m) has its own name: every trigger is
+// measured from it, as the engine measures from the declared `s`.
+let minutes_hand_declared = anchor + 100
+
+object minutes_hand = cell(54) {
+    s = anchor + min(170, max(0 + 100, position - anchor + 15)),
+    lateral = -20,
+    elevationM =
+        let t = interpolate position: minutes_hand_declared + 0 .. minutes_hand_declared + 0 + 120 -> 0 .. 125.6637061436 in
+        20.5 + 0.4 * abs(sin(t)),
+    scale =
+        interpolate position: minutes_hand_declared - 30 .. minutes_hand_declared - 30 + 5 * 2.273 -> 0 .. 10 [gentle],
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg =
+        interpolate position: minutes_hand_declared - 30 .. minutes_hand_declared - 30 + 80 * 2.897 -> 0 .. -4320 [noWobble],
+    worldW = 1.5,
+    worldH = 1.5,
+    rotationOriginX = 0.51,
+    rotationOriginY = 0.49
+}

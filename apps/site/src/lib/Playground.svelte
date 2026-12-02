@@ -5,7 +5,27 @@
   import { onMount, untrack } from 'svelte';
   import { LAYERS, VARIANTS, type LayerName, type Variant } from './variants';
 
-  let { variant: first = VARIANTS[0]!.id, compact = false }: { variant?: string; compact?: boolean } = $props();
+  // `autoplay` runs the position input along the track by itself, and loops at the end. The reader can still
+  // drag the slider: the drawing follows the thumb while the pointer is down, then runs on from there.
+  //
+  // `drive` is the landing page's self-driving mode (landing-page Phases 2 and 5), apart from `autoplay`. The
+  // `position` input sweeps from `from` to `to` metres in `seconds`, then starts again at `from`. The first touch of
+  // the slider stops it for good. It moves and draws only while the canvas is on the screen. It stays off under
+  // `prefers-reduced-motion`, where the clock starts paused too. Without the prop the playground does not change.
+  interface Drive {
+    from: number;
+    to: number;
+    seconds: number;
+  }
+  let {
+    variant: first = VARIANTS[0]!.id,
+    compact = false,
+    autoplay = false,
+    drive
+  }: { variant?: string; compact?: boolean; autoplay?: boolean; drive?: Drive } = $props();
+
+  /// Metres per second of the autoplay: a walking pace for a rider, slow enough to read the number.
+  const AUTOPLAY_SPEED = 12;
 
   type Moveby = typeof import('@i7r.tech/moveby');
   type Scene = import('@i7r.tech/moveby').Scene<Record<string, number>>;
@@ -42,6 +62,14 @@
   let clock = 0;
   let last = 0;
   let frameRequest = 0;
+  /// True while the reader holds the slider.
+  let scrubbing = false;
+  /// `drive`: true until the first touch (and for good off under reduced motion). `driveClock` counts the
+  /// seconds that the sweep has run. `visible` is whether the canvas is on the screen.
+  let driving = $state(false);
+  let driveClock = 0;
+  let visible = true;
+  let reducedMotion = false;
 
   const bytes = async (url: string) => {
     const response = await fetch(url);
@@ -130,6 +158,13 @@
     names = chosen.inputs.map((input) => input.name);
     const next: Record<string, number> = {};
     for (const input of chosen.inputs) next[input.name] = input.kind === 'slider' ? (input.initial ?? 0) : 0;
+    if (drive) {
+      // The sweep starts where its range starts. Under reduced motion it stays there, with the clock paused.
+      for (const input of chosen.inputs) if (input.kind === 'position') next[input.name] = drive.from;
+      driving = !reducedMotion;
+      driveClock = 0;
+      if (reducedMotion) playing = false;
+    }
     values = next;
     frameInput = {};
     for (const name of names) frameInput[name] = next[name]!;
@@ -147,7 +182,29 @@
   function frame(now: number) {
     frameRequest = requestAnimationFrame(frame);
     if (!scene) return;
+    // A driven canvas that is off the screen neither moves nor draws. Its time stands still too.
+    if (drive && !visible) {
+      last = now;
+      return;
+    }
     if (playing) clock += (now - last) / 1000;
+    if (autoplay && playing && !scrubbing) {
+      const driven = variant.inputs.find((input) => input.kind === 'position');
+      // A long pause (a hidden tab) must not throw the position far ahead: one frame moves at most 0.1 s.
+      if (driven) {
+        const next = (values[driven.name] ?? 0) + (Math.min(now - last, 100) / 1000) * AUTOPLAY_SPEED;
+        values[driven.name] = next >= trackLength ? 0 : next;
+      }
+    }
+    if (drive && driving) {
+      const driven = variant.inputs.find((input) => input.kind === 'position');
+      if (driven) {
+        // The same cap as above. The fraction of the pass is the clock over the period, and it starts again at 0.
+        driveClock += Math.min(now - last, 100) / 1000;
+        const to = Math.min(drive.to, trackLength);
+        values[driven.name] = drive.from + (to - drive.from) * ((driveClock / drive.seconds) % 1);
+      }
+    }
     last = now;
     for (let at = 0; at < names.length; at++) {
       const name = names[at]!;
@@ -166,6 +223,12 @@
 
   onMount(() => {
     let alive = true;
+    reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Which part of the screen the canvas is on: the callback arrives with the first layout, and after each scroll.
+    const watcher = drive
+      ? new IntersectionObserver((entries) => (visible = entries[entries.length - 1]!.isIntersecting))
+      : undefined;
+    watcher?.observe(host);
     (async () => {
       moveby = await import('@i7r.tech/moveby');
       if (!alive) return;
@@ -176,13 +239,14 @@
     })();
     return () => {
       alive = false;
+      watcher?.disconnect();
       cancelAnimationFrame(frameRequest);
       release(canvas);
     };
   });
 </script>
 
-<div class="playground" data-status={status}>
+<div class="playground" data-status={status} data-variant={variantId} data-driving={drive ? String(driving) : undefined}>
   {#if !compact}
     <div class="pg-row">
       <label>
@@ -215,16 +279,44 @@
           <span><code>{input.name}</code> {seconds.toFixed(1)} s</span>
           <button type="button" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Run'}</button>
         </div>
+      {:else if autoplay && input.kind === 'position'}
+        <div class="pg-live">
+          <div class="pg-big" aria-live="off">
+            <code>{input.name}</code>
+            <strong>{Math.round(values[input.name] ?? 0)}</strong>
+            <span>m</span>
+          </div>
+          <div class="pg-scrub">
+            <button type="button" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Play'}</button>
+            <input
+              type="range"
+              name={input.name}
+              aria-label={input.name}
+              min={0}
+              max={trackLength}
+              step={1}
+              bind:value={values[input.name]}
+              onpointerdown={() => {
+                scrubbing = true;
+                window.addEventListener('pointerup', () => (scrubbing = false), { once: true });
+                window.addEventListener('pointercancel', () => (scrubbing = false), { once: true });
+              }}
+              onkeydown={() => (playing = false)}
+            />
+          </div>
+        </div>
       {:else}
         <label class="pg-input">
-          <span><code>{input.name}</code> {(values[input.name] ?? 0).toFixed(input.kind === 'position' ? 0 : 1)}</span>
+          <span><code>{input.name}</code> {(values[input.name] ?? 0).toFixed(input.kind === 'position' && !drive ? 0 : 1)}</span>
           <input
             type="range"
             name={input.name}
-            min={input.kind === 'position' ? 0 : input.min}
-            max={input.kind === 'position' ? trackLength : input.max}
-            step={input.kind === 'position' ? 1 : input.step}
+            min={input.kind === 'position' ? (drive?.from ?? 0) : input.min}
+            max={input.kind === 'position' ? (drive ? Math.min(drive.to, trackLength) : trackLength) : input.max}
+            step={input.kind === 'position' ? (drive ? 0.1 : 1) : input.step}
             bind:value={values[input.name]}
+            onpointerdown={input.kind === 'position' ? () => (driving = false) : undefined}
+            oninput={input.kind === 'position' ? () => (driving = false) : undefined}
           />
         </label>
       {/if}
@@ -265,6 +357,12 @@
   .pg-controls { display: grid; gap: 8px; }
   .pg-input { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14px; }
   .pg-input input[type='range'] { width: 100%; }
+  .pg-live { display: grid; gap: 8px; }
+  .pg-big { display: flex; align-items: baseline; gap: 10px; }
+  .pg-big code { background: none; padding: 0; color: var(--muted); font-size: 16px; }
+  .pg-big strong { font-family: var(--font-mono); font-size: 56px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+  .pg-big span { font-size: 22px; color: var(--muted); }
+  .pg-scrub { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
   .pg-layers { border: 1px solid var(--rule); border-radius: 10px; display: flex; gap: 8px 18px; flex-wrap: wrap; padding: 8px 14px 12px; }
   .pg-layers legend { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0 6px; }
   .pg-layers label { display: inline-flex; gap: 6px; align-items: center; }

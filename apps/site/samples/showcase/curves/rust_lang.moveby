@@ -1,0 +1,54 @@
+// Excerpt of the production ride (the beats-corpus scenes): 10.languages-selection.moveby lines 113-119, 121-158. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { s_to_t, motion_linear, motion_projectile, spiral_radius, motion_circling_s, motion_circling_lateral } from "./lib/fn.moveby"
+import { no_wobble, spring_settle, spring_carry_b, spring_carry_v } from "./lib/engine.moveby"
+
+// AT -20m: scale BY SPRING(via 7 -> @28.6461098501m=4 -> @145m=0) OVER 5m PRESET noWobble
+// AT 26.4238122782m: elevationM BY EXPR(…) OVER 32.2222975719m RANGE 0 .. 1.5649215929
+// ALWAYS: lateral BY EXPR(…)
+// ALWAYS: s BY EXPR(…)
+// `rust_lang.s` is animated, so the declared place (25 m) has its own name: every trigger is
+// measured from it, as the engine measures from the declared `s`.
+let rust_lang_declared = anchor + 25
+
+object rust_lang = cell(38) {
+    s =
+        anchor + (if position - anchor < 12.2962896827 then
+                if position < anchor then 25
+                else motion_circling_s(20, spiral_radius(5, 0.1896, s_to_t(5.79449, 0, 12.2962896827, position - anchor)), pi / 2, -s_to_t(5.79449, 0, 12.2962896827, position - anchor))
+            else if position - anchor < 26.4238122782 then motion_linear(33.2444967683, 4.3657789147, s_to_t(6.6574381799, 0 + 12.2962896827, 14.1275225955, position - anchor))
+            else if position - anchor < 58.6461098501 then motion_circling_s(69.2376, spiral_radius(8, -0.1369, s_to_t(15.1844, 0 + 26.4238122782, 32.2222975719, position - anchor)), -pi / 3, s_to_t(15.1844, 0 + 26.4238122782, 32.2222975719, position - anchor))
+            else motion_circling_s(position - anchor + 10.5914901499, 1, pi / 2, (position - anchor - 58.6461098501) / 2.1220659079)),
+    lateral =
+        if position - anchor < 12.2962896827 then
+            if position < anchor then -40
+            else motion_circling_lateral(-40, spiral_radius(5, 0.1896, s_to_t(5.79449, 0, 12.2962896827, position - anchor)), pi / 2, -s_to_t(5.79449, 0, 12.2962896827, position - anchor))
+        else if position - anchor < 26.4238122782 then motion_linear(-47.04227679742, 7.4040912838, s_to_t(6.6574381799, 0 + 12.2962896827, 14.1275225955, position - anchor))
+        else if position - anchor < 58.6461098501 then motion_circling_lateral(-1.75, spiral_radius(8, -0.1369, s_to_t(15.1844, 0 + 26.4238122782, 32.2222975719, position - anchor)), -pi / 3, s_to_t(15.1844, 0 + 26.4238122782, 32.2222975719, position - anchor))
+        else motion_circling_lateral(-1.75, 1, pi / 2, (position - anchor - 58.6461098501) / 2.1220659079),
+    elevationM =
+        let t = interpolate position: rust_lang_declared + 1.4238122782 .. rust_lang_declared + 1.4238122782 + 32.2222975719 -> 0 .. 1.5649215929 in
+        motion_projectile(16, 0, t),
+    scale =
+        let d = position - rust_lang_declared in
+        if d <= -45 then 0
+        else if d <= 28.6461098501 then spring_settle(0, 0, 7, no_wobble, (d + 45) / 5)
+        else
+            let b1 = spring_carry_b(0, 0, 7, no_wobble, (28.6461098501 + 45) / 5) in
+            let v1 = spring_carry_v(0, 0, 7, no_wobble, (28.6461098501 + 45) / 5) in
+            if d <= 145 then spring_settle(b1, v1, 4, no_wobble, (d - 28.6461098501) / 5)
+            else
+                let b2 = spring_carry_b(b1, v1, 4, no_wobble, (145 - 28.6461098501) / 5) in
+                let v2 = spring_carry_v(b1, v1, 4, no_wobble, (145 - 28.6461098501) / 5) in
+                spring_settle(b2, v2, 0, no_wobble, (d - 145) / 5),
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 1,
+    worldH = 1,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}

@@ -1,0 +1,49 @@
+// The engine's own motion, written once. Generated 2026-12-01 by experiments/beats-corpus/translate.mjs.
+//
+// `interpolate … [curve]` is a spring released from rest. A keyframe CHAIN carries momentum across each
+// boundary, which `interpolate` has no form for, so the chain is the engine's closed form
+// (`wasm-engine/src/anim/spring.rs`), operation for operation, as functions. The oscillator is the
+// engine's fold-then-read. Scenes import what they use; `interpolate … [curve]` itself reads nothing
+// here — the compiler emits its own helper per curve. `zeta * zeta` is not `zeta^2`: `powf` and a
+// multiply can differ in the last bit.
+
+// Damping ratio from (stiffness, damping). spring.rs `Preset::zeta`.
+let spring_zeta k c = c / (2 * sqrt(k))
+
+let gentle = spring_zeta(120, 14)
+
+let wobbly = spring_zeta(180, 12)
+
+let stiff = spring_zeta(210, 20)
+
+let no_wobble = spring_zeta(170, 26)
+
+// All four presets are under-damped (ζ < 1), so only that branch of `eval_segment` is here.
+let spring_omega zeta = (4 / zeta) * sqrt(1 - zeta * zeta)
+
+// Displacement from the target, `u` response-lengths into a segment launched from (y0, v0).
+let spring_y y0 v0 zeta u =
+    let w = spring_omega(zeta) in
+    exp(-4 * u) * (y0 * cos(w * u) + ((v0 + 4 * y0) / w) * sin(w * u))
+
+// Its velocity, in the same units. Needed only to carry momentum across a keyframe.
+let spring_dy y0 v0 zeta u =
+    let w = spring_omega(zeta) in
+    let b = (v0 + 4 * y0) / w in
+    exp(-4 * u) * ((-4 * y0 + w * b) * cos(w * u) - (w * y0 + 4 * b) * sin(w * u))
+
+// One segment: hold `b` at the release itself, then snap onto `target` once within 1e-4.
+let spring_settle b v target zeta u =
+    if u <= 0 then b
+    else
+        let y = spring_y(b - target, v, zeta, u) in
+        if abs(y) < 0.0001 then target else target + y
+
+// The value and velocity a segment hands to the next one, `du` response-lengths in.
+let spring_carry_b b v target zeta du = target + spring_y(b - target, v, zeta, du)
+
+let spring_carry_v b v target zeta du = spring_dy(b - target, v, zeta, du)
+
+// OSCILLATE(sine, …): the engine folds `time` into one cycle with `rem_euclid`, then reads the sine off
+// the fold. `%` is that fold, so an oscillator is an ordinary function. There is no `oscillate` form.
+let sine t amp period phase = amp * sin(tau * ((t + phase) % period / period))

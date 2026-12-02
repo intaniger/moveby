@@ -1,0 +1,50 @@
+// Chaos you can reproduce. The formulas are the production ride's (12.chaos.moveby, lines 15-31, 33-49, 95-111, 295-297).
+// Three names differ from the ride's: x is its `lateral`, y is its `elevationM`, z is its `s`.
+dynamic { position }
+using { moveby { asset { deploy } } }
+
+import { gentle } from "../curves/lib/engine.moveby"
+
+let anchor = 0
+
+object deploy_1 = image(moveby.asset.deploy) {
+    z = anchor + 30,
+    x =
+        let t = interpolate position: z - 25 .. z - 25 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0.25, 0.8, 0.6, 5, t),
+    y = interpolate position: z - 25 .. z - 25 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    yaw = 0, pitch = 0, roll = 0,
+    origin_x = 0.5, origin_y = 0
+}
+
+object deploy_2 = image(moveby.asset.deploy) {
+    z = anchor + 50,
+    x =
+        let t = interpolate position: z - 45 .. z - 45 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0.25, 0.8, 1, 10, t),
+    y = interpolate position: z - 45 .. z - 45 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    yaw = 0, pitch = 0, roll = 0,
+    origin_x = 0.5, origin_y = 0
+}
+
+object deploy_3 = image(moveby.asset.deploy) {
+    z = anchor + 70,
+    x =
+        let t = interpolate position: z - 40 .. z - 40 + 50 -> 0 .. 3 in
+        swerve_at_random(-45, 20, 0, 0.8, 1, 8, t),
+    y = interpolate position: z - 65 .. z - 65 + 15 * 2.273 -> -20 .. 0 [gentle],
+    scale = 5,
+    yaw = 0, pitch = 0, roll = 0,
+    origin_x = 0.5, origin_y = 0
+}
+
+let swerve_at_random k k2 first last width seed _t =
+    mix(k, k2, clamp((_t - clamp(0.5 * (first + last) + 0.2 * (last - first) * (sin(1.7 * seed) + sin(4.3 * seed) + sin(2.5 * seed)), first, last)) / width, 0, 1))
+
+// A sign over the road. It is a text object, so the scene holds content for every layer.
+object sign = text("CHAOS") {
+    x = 0, y = 7, z = 20, yaw = 0, alpha = 1, height = 3,
+    color_r = 1, color_g = 0.85, color_b = 0
+}

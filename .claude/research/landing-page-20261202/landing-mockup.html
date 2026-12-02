@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>moveby landing mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+/* Tokens copied from apps/site/src/lib/site.css (the precedent). */
+:root {
+  --bg: #f7f8f7; --surface: #ffffff; --code-bg: #eef1ef; --fg: #1b2420; --muted: #5b6862; --rule: #dde3df;
+  --accent: #1f6b55; --accent-soft: #e2efe9; --note: #2d6f9e; --open: #9a6408; --open-bg: #fbf1dc; --dd: #5a4d8a; --dd-bg: #efedf7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121715; --surface: #171d1b; --code-bg: #1d2522; --fg: #e3ebe7; --muted: #9aa8a1; --rule: #2a3431;
+    --accent: #6cc4a4; --accent-soft: #1e302a; --note: #7fb6df; --open: #e8b759; --open-bg: #2b2414; --dd: #b6a9ea; --dd-bg: #221f30;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121715; --surface: #171d1b; --code-bg: #1d2522; --fg: #e3ebe7; --muted: #9aa8a1; --rule: #2a3431;
+  --accent: #6cc4a4; --accent-soft: #1e302a; --note: #7fb6df; --open: #e8b759; --open-bg: #2b2414; --dd: #b6a9ea; --dd-bg: #221f30;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65; }
+a { color: var(--accent); text-underline-offset: 3px; }
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
+
+/* mockup control strip (not part of the design) */
+.mock { background: var(--dd-bg); color: var(--dd); font-size: 13px; padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; border-bottom: 1px solid var(--rule); }
+.mock strong { font-weight: 600; }
+.mock label { display: inline-flex; gap: 6px; align-items: center; }
+.mock select { font: inherit; }
+
+/* top bar: the site's, plus section links (OQ2) */
+.topbar { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--rule); padding-inline: 16px; }
+.topbar-inner { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 22px; min-height: 56px; max-width: 1200px; margin: 0 auto; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
+.brand svg { width: 26px; height: 26px; }
+.toplinks { display: flex; gap: 4px 18px; flex-wrap: wrap; font-size: 15px; }
+.toplinks a { color: var(--fg); text-decoration: none; padding: 4px 0; }
+.toplinks a:hover { color: var(--accent); }
+.topbar-note { margin-left: auto; font-size: 13px; color: var(--muted); }
+@media (max-width: 700px) { .toplinks { order: 3; width: 100%; padding-bottom: 8px; } .topbar-note { display: none; } }
+
+main { max-width: 1200px; margin: 0 auto; padding: 0 16px 80px; }
+section { position: relative; }
+.oq { display: none; position: absolute; top: 6px; right: 6px; z-index: 3; font: 600 11px var(--font-body); letter-spacing: .04em; color: var(--open); background: var(--open-bg); border: 1px solid var(--open); border-radius: 999px; padding: 1px 8px; }
+body.annotate .oq { display: inline-block; }
+body.annotate section.region { outline: 1px dashed var(--open); outline-offset: 4px; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px; align-items: center; padding: 48px 0 40px; }
+@media (max-width: 960px) { .hero { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 28px; } }
+h1 { font-family: var(--font-display); font-size: clamp(32px, 4.6vw, 48px); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 16px; text-wrap: balance; }
+.blurb { font-size: 19px; line-height: 1.55; color: var(--muted); margin: 0 0 26px; max-width: 34em; }
+.ctas { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 22px; }
+.btn { display: inline-block; background: var(--accent); color: var(--surface); font-weight: 600; text-decoration: none; padding: 11px 20px; border-radius: 10px; }
+.btn:hover { filter: brightness(1.08); }
+.second { font-weight: 500; }
+.install { display: flex; align-items: center; gap: 10px; max-width: 100%; background: var(--code-bg); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px 8px 14px; font-family: var(--font-mono); font-size: 14px; width: fit-content; }
+.install span { overflow-x: auto; white-space: nowrap; }
+.install .dollar { color: var(--muted); user-select: none; }
+.copy { font: 500 12px var(--font-body); color: var(--muted); background: none; border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px; cursor: pointer; flex: none; }
+.copy:hover { color: var(--accent); border-color: var(--accent); }
+
+.stage { border-radius: 14px; overflow: hidden; border: 1px solid var(--rule); background: #000; }
+.stage canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 10px; font-size: 14px; }
+.controls label { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; }
+.controls input[type=range] { flex: 1; accent-color: var(--accent); }
+.controls button { font: 500 13px var(--font-body); background: var(--surface); color: var(--fg); border: 1px solid var(--rule); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.caption { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+.placeholder-note { font-size: 12px; color: var(--muted); font-style: italic; margin: 4px 0 0; }
+
+/* facts */
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--rule); margin: 8px 0 0; }
+@media (max-width: 760px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+.fact { padding: 22px 22px 20px; }
+.fact + .fact { border-left: 1px solid var(--rule); }
+@media (max-width: 760px) { .fact + .fact { border-left: 0; border-top: 1px solid var(--rule); } }
+.fact h3 { font-family: var(--font-display); font-size: 19px; margin: 0 0 4px; }
+.fact p { margin: 0 0 6px; color: var(--muted); font-size: 15px; }
+.fact a { font-size: 14px; }
+
+h2 { font-family: var(--font-display); font-size: 28px; line-height: 1.25; letter-spacing: -0.01em; margin: 64px 0 8px; }
+.lede { color: var(--muted); margin: 0 0 20px; max-width: 46em; }
+
+/* steps */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 960px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+.step { min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.step header { padding: 14px 16px 6px; }
+.step .num { font: 600 12px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.step h3 { font-family: var(--font-display); font-size: 19px; margin: 2px 0 4px; }
+.step p { margin: 0; font-size: 14.5px; color: var(--muted); }
+.codeblock { background: var(--code-bg); border-top: 1px solid var(--rule); margin-top: 12px; flex: 1; min-width: 0; }
+.codeblock .tab { font-family: var(--font-mono); font-size: 12px; color: var(--muted); padding: 6px 14px; border-bottom: 1px solid var(--rule); }
+pre { margin: 0; overflow-x: auto; padding: 12px 14px; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
+.kw { color: #8a3f8f; } .str { color: #2c6e3f; } .num { color: #9a5b0c; } .com { color: #6b7570; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kw { color: #d69be0; } :root:not([data-theme="light"]) .str { color: #8fd19e; } :root:not([data-theme="light"]) .num { color: #f0b46a; } }
+
+.deepdive { margin: 22px 0 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--dd-bg); }
+.deepdive summary { cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; }
+.deepdive .dd-label { font: 600 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--dd); }
+.deepdive .dd-body { padding: 0 18px 12px; font-size: 15px; }
+
+/* three curves, each with its own canvas (OQ4 answered; OQ8, OQ10 open) */
+.note { background: var(--open-bg); border-left: 3px solid var(--open); padding: 10px 14px; border-radius: 6px; font-size: 14.5px; margin: 0 0 18px; }
+.row .body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .row .body { grid-template-columns: minmax(0, 1fr); } .row .cv { order: -1; } }
+.row .left { min-width: 0; display: grid; gap: 12px; }
+.row .cv .controls { margin-top: 8px; }
+.row .cv .caption { font-size: 13px; }
+.rows { display: grid; gap: 18px; min-width: 0; }
+.row { min-width: 0; border: 1px solid var(--rule); border-radius: 12px; padding: 4px 16px 16px; background: var(--surface); }
+.row h3 { font-family: var(--font-display); font-size: 18px; margin: 14px 0 8px; }
+.row .codeblock { margin: 0; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+.plot { max-width: 540px; }
+.plot svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.plot .axis { stroke: var(--rule); stroke-width: 1; }
+.plot text { font: 10px var(--font-body); fill: var(--muted); }
+.plot .legend { font-size: 10px; }
+.row .prose { margin: 10px 0 0; font-size: 14.5px; color: var(--muted); }
+.row .src { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; }
+.more-link { margin: 20px 0 0; font-weight: 500; }
+.more-unused { margin-top: 18px; border: 1px dashed var(--rule); border-radius: 12px; padding: 12px 16px; }
+.more summary { cursor: pointer; font-weight: 600; }
+.more ul { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; }
+
+.next { display: flex; flex-wrap: wrap; gap: 12px 28px; border-top: 1px solid var(--rule); margin-top: 64px; padding-top: 22px; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="mock" role="region" aria-label="Mockup controls">
+  <strong>Mockup, landing-page RFC, row 18</strong>
+  <span>Every question is answered. The road and the canvases are placeholders. The size shows the minified method (77 853 B, rounded to 78 KB).</span>
+</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 26 26" aria-hidden="true">
+        <path d="M9 24 L12 2 L14 2 L17 24 Z" fill="currentColor" opacity="0.9" />
+        <path d="M13 5 L13 8 M13 11.5 L13 15 M13 18.5 L13 22.5" stroke="#9a6408" stroke-width="1.4" fill="none" />
+      </svg>
+      moveby
+    </a>
+    <nav class="toplinks" aria-label="Sections">
+      <a href="#">Quick Start</a><a href="#">Playground</a><a href="#">Language</a><a href="#">Reference</a>
+    </nav>
+    <span class="topbar-note">@i7r.tech/moveby</span>
+  </div>
+</header>
+
+<main>
+  <section class="region hero" aria-label="Hero">
+    <div>
+      <h1>3D animation system in Rust, WebAssembly and WebGL.</h1>
+      <p class="blurb">Write a scene in a small language, build it once, and draw it on any page along a 3D road. One npm package, no bundler settings.</p>
+      <div class="ctas">
+        <a class="btn" href="#">Start the Quick Start</a>
+        <a class="second" href="#">Open the playground →</a>
+      </div>
+      <div class="install"><span><span class="dollar">$ </span>npm install @i7r.tech/moveby</span><button class="copy" type="button" id="copy">Copy</button></div>
+    </div>
+    <div>
+      <div class="stage"><canvas id="road1" width="800" height="450" aria-label="Launch Night, a placeholder drawing"></canvas></div>
+      <div class="controls">
+        <label><code>position</code> <span id="posv1">0</span><input type="range" id="pos1" min="0" max="300" step="1" value="0" /></label>
+        <button type="button" id="play1">Pause</button>
+      </div>
+      <p class="caption">Launch Night, drawn by the library. It drives itself. Touch the slider, and you drive.</p>
+      <p class="placeholder-note">Placeholder: this mockup draws a flat 2D road. The page runs the real engine through <code>&lt;Playground compact&gt;</code>.</p>
+    </div>
+  </section>
+
+  <section class="region facts" aria-label="Three facts">
+    <div class="fact"><h3>One package</h3><p>The engine <code>.wasm</code> is prebuilt. No Rust toolchain, no bundler settings.</p><a href="#">Install it →</a></div>
+    <div class="fact"><h3>78 KB gzipped</h3><p>JS 24 KB and the engine 54 KB, measured from the installed package.</p><a href="#">Check it on bundlephobia ↗</a></div>
+    <div class="fact"><h3>Raw WebGL</h3><p>No 3D library in the bundle.</p><a href="#">Read the reference →</a></div>
+  </section>
+
+  <section class="region" aria-label="How it works">
+    <h2>How it works</h2>
+    <p class="lede">Three files in, one call per frame. Each block below is read from a sample that the site's tests build.</p>
+    <div class="steps">
+      <article class="step">
+        <header><div class="num">Step 1</div><h3>Describe the scene</h3><p>Objects and their motion, in moveby-lang.</p></header>
+        <div class="codeblock"><div class="tab">scene.moveby, lines 4–20</div><pre><span class="kw">dynamic</span> { position, time }
+…
+<span class="kw">object</span> tree_1 = <span class="kw">image</span>(moveby.asset.tree) {
+    x = <span class="num">12</span>, y = <span class="num">0</span>, z = <span class="num">20</span>, …
+    scale = <span class="num">1</span> + <span class="num">0.2</span> sin(<span class="num">7.854</span> time),
+}</pre></div>
+      </article>
+      <article class="step">
+        <header><div class="num">Step 2</div><h3>Build the track</h3><p>One command writes the track, the module and its types.</p></header>
+        <div class="codeblock"><div class="tab">terminal</div><pre>npx moveby build \
+  scene.moveby road.json atlas.json
+<span class="com"># track.bin  scene.wasm  track.d.ts</span></pre></div>
+      </article>
+      <article class="step">
+        <header><div class="num">Step 3</div><h3>Draw it</h3><p>Your page owns the input. Pass it on each frame.</p></header>
+        <div class="codeblock"><div class="tab">smallest-road/driving.ts, excerpt</div><pre><span class="kw">const</span> scene = createScene(canvas, track, [road()]);
+<span class="com">// how far the page is scrolled, 0 to 1</span>
+<span class="kw">const</span> progress = scrollY / scrollRange;
+scene.draw({ position: progress * trackLength });</pre></div>
+      </article>
+    </div>
+    
+  </section>
+
+  <section class="region" aria-label="Three curves">
+    <h2>Curves already in production</h2>
+    <p class="lede">Each row is one curve from a production ride: its plot, its code, and a canvas that runs that code.</p>
+    <div class="rows" id="rows"></div>
+    <p class="more-link"><a href="#">Five more curves, and how the scene follows the slider →</a></p>
+  </section>
+
+  <nav class="next" aria-label="Next">
+    <a href="#">Quick Start</a><a href="#">Playground</a><a href="#">Reference</a><a href="#">Planned</a>
+  </nav>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText('npm install @i7r.tech/moveby'); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it'; } setTimeout(() => ($('copy').textContent = 'Copy'), 1500); };
+
+  // ---- the three curves: real samples from apps/site/src/lib/generated/curves.json (every 4th point) ----
+  const DATA = {"log_1":{"x":[205,205.2,205.4,205.6,205.8,206,206.2,206.4,206.6,206.8,207,207.2,207.4,207.6,207.8,208,208.2,208.4,208.6,208.8,209,209.2,209.4,209.6,209.8,210,210.2,210.4,210.6,210.8,211,211.2,211.4,211.6,211.8,212,212.2,212.4,212.6,212.8,213,213.2,213.4,213.6,213.8,214,214.2,214.4,214.6,214.8,215,215.2,215.4,215.6,215.8,216,216.2,216.4,216.6,216.8,217,217.2,217.4,217.6,217.8,218,218.2,218.4,218.6,218.8,219,219.2,219.4,219.6,219.8,220,220.2,220.4,220.6,220.8,221,221.2,221.4,221.6,221.8,222,222.2,222.4,222.6,222.8,223,223.2,223.4,223.6,223.8,224,224.2,224.4,224.6,224.8,225],"series":{"lateral":[30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,28.525,24.948,20.233,15.028,9.758,4.686,-0.031,-4.315,-8.134,-11.493,-14.415,-16.932,-19.084,-20.913,-22.459,-23.758,-24.847,-25.755,-26.51,-27.136,-27.654,-28.081,-28.433,-28.722,-28.959,-29.153,-29.312,-29.441,-29.547,-29.633,-29.703,-29.759,-29.805,-29.843,-29.873,-29.898,-29.918,-29.933,-29.947,-29.957,-29.965,-29.972,-29.978,-29.982,-29.986,-29.988,-29.991,-29.992,-29.994,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995,-29.995],"elevationM":[10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,9.994,9.929,9.735,9.377,8.862,8.22,7.495,6.729,5.96,5.218,4.52,3.882,3.308,2.8,2.356,1.972,1.644,1.365,1.129,0.932,0.767,0.629,0.515,0.421,0.344,0.28,0.228,0.185,0.15,0.122,0.099,0.08,0.065,0.052,0.042,0.034,0.028,0.022,0.018,0.014,0.011,0.009,0.007,0.006,0.005,0.004,0.003,0.003,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002,0.002]}},"chaos":{"x":[0,0.9,1.8,2.7,3.6,4.5,5.4,6.3,7.2,8.1,9,9.9,10.8,11.7,12.6,13.5,14.4,15.3,16.2,17.1,18,18.9,19.8,20.7,21.6,22.5,23.4,24.3,25.2,26.1,27,27.9,28.8,29.7,30.6,31.5,32.4,33.3,34.2,35.1,36,36.9,37.8,38.7,39.6,40.5,41.4,42.3,43.2,44.1,45,45.9,46.8,47.7,48.6,49.5,50.4,51.3,52.2,53.1,54,54.9,55.8,56.7,57.6,58.5,59.4,60.3,61.2,62.1,63,63.9,64.8,65.7,66.6,67.5,68.4,69.3,70.2,71.1,72,72.9,73.8,74.7,75.6,76.5,77.4,78.3,79.2,80.1,81,81.9,82.8,83.7,84.6,85.5,86.4,87.3,88.2,89.1,90],"series":{"deploy_1":[-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-43.42,-37.57,-31.72,-25.87,-20.02,-14.17,-8.32,-2.47,3.38,9.23,15.08,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20],"deploy_2":[-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-42.737,-39.227,-35.718,-32.208,-28.698,-25.188,-21.677,-18.168,-14.658,-11.148,-7.638,-4.128,-0.618,2.893,6.402,9.912,13.422,16.933,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20],"deploy_3":[-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-45,-43.091,-39.581,-36.071,-32.561,-29.051,-25.541,-22.031,-18.521,-15.011,-11.501,-7.991,-4.481,-0.971,2.539,6.049,9.559,13.069,16.579,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20]}},"tiger_teaching":{"x":[0,0.4,0.8,1.2,1.6,2,2.4,2.8,3.2,3.6,4,4.4,4.8,5.2,5.6,6,6.4,6.8,7.2,7.6,8,8.4,8.8,9.2,9.6,10,10.4,10.8,11.2,11.6,12,12.4,12.8,13.2,13.6,14,14.4,14.8,15.2,15.6,16,16.4,16.8,17.2,17.6,18,18.4,18.8,19.2,19.6,20,20.4,20.8,21.2,21.6,22,22.4,22.8,23.2,23.6,24,24.4,24.8,25.2,25.6,26,26.4,26.8,27.2,27.6,28,28.4,28.8,29.2,29.6,30,30.4,30.8,31.2,31.6,32,32.4,32.8,33.2,33.6,34,34.4,34.8,35.2,35.6,36,36.4,36.8,37.2,37.6,38,38.4,38.8,39.2,39.6,40,40.4,40.8,41.2,41.6,42,42.4,42.8,43.2,43.6,44,44.4,44.8,45.2,45.6,46,46.4,46.8,47.2,47.6,48,48.4,48.8,49.2,49.6,50,50.4,50.8,51.2,51.6,52,52.4,52.8,53.2,53.6,54,54.4,54.8,55.2,55.6,56],"series":{"elevationM":[0,0,0,0,0,0,0,0,0,0,0,0,0,1.482,4.333,7.033,9.584,11.985,14.235,16.335,18.286,20.086,21.736,23.236,24.586,25.786,26.835,27.735,28.485,29.084,29.533,29.833,29.982,29.981,29.83,29.529,29.077,28.476,27.725,26.823,25.771,24.57,23.218,21.716,20.064,18.262,16.31,14.207,11.955,9.553,6,7.635,9.178,10.613,11.927,13.109,14.148,15.039,15.777,16.358,16.783,17.052,17.169,17.14,16.971,16.67,16.247,15.713,15.079,14.357,13.561,12.704,11.799,10.861,9.902,8.935,7.973,7.029,6.112,6.766,7.596,8.369,9.078,9.718,10.282,10.767,11.171,11.492,11.729,11.883,11.955,11.949,11.868,11.716,11.498,11.22,10.888,10.509,10.089,9.635,9.155,8.656,8.146,7.63,7.116,6.611,6.12,6.351,6.797,7.214,7.597,7.943,8.249,8.513,8.734,8.911,9.043,9.13,9.175,9.177,9.138,9.089,8.944,8.677,8.287,7.775,7.141,6.384,5.505,4.504,3.381,2.135,0.767,-0.723,-2.336,-4.071,-5.928,-7.907,-10.009,-12.233,-14.579]}}};
+  const ROWS = [
+    { id: 'log_1', title: 'Gravity on a spring-driven clock', xLabel: 'rider position (m)', yLabel: 'metres', names: ['lateral', 'elevationM'],
+      tab: 'log_1.moveby, lines 17 to 19', code: `    y =
+        let t = interpolate position: s - 40.01 .. s - 40.01 + 10 -> 0 .. 3 in
+        motion_projectile(10, 0, spring(1.4285714286, 4, t)),`,
+      prose: 'The fall uses real gravity. Its clock is a spring, and the spring slows to a stop at a fixed time. The constant of the spring is chosen so that the log reaches the road at that moment, with no speed left.',
+      src: '18.architecture.moveby:591' },
+    { id: 'chaos', title: 'Chaos you can reproduce', xLabel: 'rider position (m)', yLabel: 'lateral (m)', names: ['deploy_1', 'deploy_2', 'deploy_3'],
+      tab: 'chaos.moveby, lines 63 to 64', code: `let swerve_at_random k k2 first last width seed _t =
+    mix(k, k2, clamp((_t - clamp(0.5 * (first + last) + 0.2 * (last - first) * (sin(1.7 * seed) + sin(4.3 * seed) + sin(2.5 * seed)), first, last)) / width, 0, 1))`,
+      prose: 'Three deploy boxes swerve across the road at "random" moments. The moment is a sum of sines of a seed. The same seed gives the same moment on every reload and at every frame rate.',
+      src: '12.chaos.moveby:296' },
+    { id: 'tiger_teaching', title: 'One hop, a damped bounce, then the drop', xLabel: 'rider position (m)', yLabel: 'elevationM', names: ['elevationM'],
+      tab: 'tiger_teaching.moveby, lines 46 to 49', code: `let jump_game_right _clock =
+    if _clock < 1.308996939 then 6 + 15exp(-1.2 * _clock) * abs(sin(6 * _clock))
+    else 9.1181936452 - 176.4((_clock - 1.308996939)^2)`,
+      prose: 'A projectile hop, then an exponential envelope times the absolute value of a sine, then a free drop. The hop ends higher than the bounce starts, so the plot has a step at the seam.',
+      src: '6.TA-duty.taDuty.moveby:228' },
+  ];
+  const OTHERS = ['A logarithmic spiral, seen from above', 'A double jump, chained at the apex', 'Ask for the peak, get the launch speed', 'Twelve turns on a spring', 'Armed by the road, paced by the clock'];
+  const COLORS = ['var(--accent)', 'var(--open)', 'var(--note)'];
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function plot(row) {
+    const d = DATA[row.id], W = 420, H = 150, L = 34, R = 8, T = 10, B = 26;
+    const all = row.names.flatMap((n) => d.series[n]);
+    let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+    const x0 = d.x[0], x1 = d.x[d.x.length - 1];
+    const X = (x) => L + (x - x0) / (x1 - x0) * (W - L - R), Y = (y) => T + (1 - (y - lo) / (hi - lo)) * (H - T - B);
+    const lines = row.names.map((n, k) => `<polyline fill="none" stroke="${COLORS[k]}" stroke-width="1.8" points="${d.series[n].map((y, i) => X(d.x[i]).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ')}"/>`).join('');
+    const legend = row.names.length > 1 ? row.names.map((n, k) => `<text class="legend" x="${L + 8 + k * 80}" y="${T + 10}" style="fill:${COLORS[k]}">${n}</text>`).join('') : '';
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${row.title}">
+      <line class="axis" x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}"/><line class="axis" x1="${L}" y1="${T}" x2="${L}" y2="${H - B}"/>
+      ${lines}${legend}
+      <text x="${L}" y="${H - 14}">${x0}</text><text x="${W - R}" y="${H - 14}" text-anchor="end">${x1}</text>
+      <text x="${(L + W - R) / 2}" y="${H - 3}" text-anchor="middle">${row.xLabel}</text>
+      <text x="${L - 3}" y="${T + 8}" text-anchor="end">${hi.toFixed(1)}</text><text x="${L - 3}" y="${H - B}" text-anchor="end">${lo.toFixed(1)}</text></svg>`;
+  }
+  $('rows').innerHTML = ROWS.map((r, i) => `<section class="row"><h3>${r.title}</h3>
+    <div class="body"><div class="left"><div class="plot">${plot(r)}</div>
+    <div class="codeblock"><div class="tab">${r.tab}</div><pre>${esc(r.code)}</pre></div></div>
+    <div class="cv"><div class="stage"><canvas id="rc${i}" width="680" height="383" aria-label="${r.title}, a placeholder drawing"></canvas></div>
+    <div class="controls"><label><code>position</code> <span id="rv${i}">0</span><input type="range" id="rp${i}" min="${DATA[r.id].x[0]}" max="${DATA[r.id].x.at(-1)}" step="0.1" value="${DATA[r.id].x[0]}" /></label><button type="button" id="rb${i}">Pause</button></div>
+    <p class="caption">Runs the code on the left.</p></div></div>
+    <p class="prose">${r.prose}</p><p class="src">Adapted from the production ride: <code>${r.src}</code></p></section>`).join('');
+
+  // ---- a 2D placeholder road (not the engine), two instances ----
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function stage(n) {
+    const cv = $('road' + n), g = cv.getContext('2d'), W = cv.width, H = cv.height, HZ = H * 0.42;
+    const st = { pos: 0, time: 0, auto: !reduce, playing: true };
+    function draw() {
+      const sky = g.createLinearGradient(0, 0, 0, HZ); sky.addColorStop(0, '#0b1026'); sky.addColorStop(1, '#2a2350');
+      g.fillStyle = sky; g.fillRect(0, 0, W, HZ);
+      for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect((i * 137) % W, (i * 71) % (HZ - 20), 2, 2); }
+      for (let y = H; y > HZ; y--) {
+        const d = (H - HZ) / (y - HZ + 0.5), z = d * 6 + st.pos, half = (W * 0.42) / d * 1.4, band = Math.floor(z / 6) % 2 === 0;
+        g.fillStyle = band ? '#16341f' : '#1b3d24'; g.fillRect(0, y, W, 1);
+        g.fillStyle = band ? '#3b3f46' : '#363a40'; g.fillRect(W / 2 - half, y, half * 2, 1);
+        if (Math.floor(z / 4) % 3 === 0) { g.fillStyle = '#e8b759'; g.fillRect(W / 2 - half * 0.02, y, Math.max(1, half * 0.04), 1); }
+      }
+      const s = st.pos % 60, hop = Math.abs(Math.sin(s / 60 * Math.PI * 3)) * Math.exp(-s / 40), size = H * 0.1, py = H * 0.78 - hop * H * 0.27;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(W / 2, H * 0.8 + 6, size * 0.5 * (1 - hop * 0.4), 7, 0, 0, 7); g.fill();
+      g.fillStyle = '#c98a3a'; g.fillRect(W / 2 - size / 2, py - size, size, size);
+      g.strokeStyle = '#7a4f1c'; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2, py - size); g.lineTo(W / 2, py); g.stroke();
+      const a = st.time * 0.8; g.fillStyle = '#fff1c1'; g.beginPath(); g.arc(W * 0.7 + Math.cos(a) * 60, HZ * 0.4 + Math.sin(a) * 25, 5, 0, 7); g.fill();
+      $('posv' + n).textContent = Math.round(st.pos); if (st.auto) $('pos' + n).value = st.pos;
+    }
+    $('pos' + n).oninput = (e) => { st.auto = false; st.pos = +e.target.value; };      // the first touch takes over
+    $('play' + n).onclick = () => { st.playing = !st.playing; $('play' + n).textContent = st.playing ? 'Pause' : 'Run'; };
+    return { st, draw };
+  }
+  // A row's canvas: the same road, and the sprites placed from that curve's own sampled values. It sweeps the curve's range and loops.
+  function rowStage(i, row) {
+    const cv = $('rc' + i), g = cv.getContext('2d'), W = cv.width, H = cv.height, HZ = H * 0.42, d = DATA[row.id];
+    const x0 = d.x[0], x1 = d.x.at(-1), names = row.names;
+    const lat = names.filter((n) => n !== 'elevationM'), elev = names.includes('elevationM') ? 'elevationM' : null;
+    const maxLat = Math.max(1e-6, ...lat.flatMap((n) => d.series[n].map(Math.abs)));
+    const maxEl = Math.max(1e-6, ...(elev ? d.series[elev].map(Math.abs) : [1]));
+    const st = { pos: x0, time: 0, auto: !reduce, playing: true, visible: true };
+    const at = (n, x) => { const k = Math.min(d.x.length - 2, Math.max(0, Math.floor((x - x0) / (x1 - x0) * (d.x.length - 1)))); const f = (x - d.x[k]) / (d.x[k + 1] - d.x[k]); return d.series[n][k] + (d.series[n][k + 1] - d.series[n][k]) * Math.min(1, Math.max(0, f)); };
+    const FILL = ['#c98a3a', '#d6604d', '#4d8fd6'];
+    function draw() {
+      const sky = g.createLinearGradient(0, 0, 0, HZ); sky.addColorStop(0, '#0b1026'); sky.addColorStop(1, '#2a2350');
+      g.fillStyle = sky; g.fillRect(0, 0, W, HZ);
+      for (let y = H; y > HZ; y--) {
+        const dd = (H - HZ) / (y - HZ + 0.5), z = dd * 6 + st.pos, half = (W * 0.42) / dd * 1.4, band = Math.floor(z / 6) % 2 === 0;
+        g.fillStyle = band ? '#16341f' : '#1b3d24'; g.fillRect(0, y, W, 1);
+        g.fillStyle = band ? '#3b3f46' : '#363a40'; g.fillRect(W / 2 - half, y, half * 2, 1);
+        if (Math.floor(z / 4) % 3 === 0) { g.fillStyle = '#e8b759'; g.fillRect(W / 2 - half * 0.02, y, Math.max(1, half * 0.04), 1); }
+      }
+      const yb = H * 0.8, size = H * 0.1, e = elev ? at(elev, st.pos) : 0;
+      (lat.length ? lat : [null]).forEach((n, k) => {
+        const px = W / 2 + (n ? at(n, st.pos) / maxLat : 0) * W * 0.4, py = yb - Math.max(0, e) / maxEl * H * 0.4 + Math.max(0, -e) / maxEl * H * 0.1;
+        g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(px, yb + 6, size * 0.5, 6, 0, 0, 7); g.fill();
+        g.fillStyle = FILL[k % 3]; g.fillRect(px - size / 2, py - size, size, size);
+      });
+      $('rv' + i).textContent = st.pos.toFixed(1); if (st.auto) $('rp' + i).value = st.pos;
+    }
+    $('rp' + i).oninput = (ev) => { st.auto = false; st.pos = +ev.target.value; };
+    $('rb' + i).onclick = () => { st.playing = !st.playing; st.auto = st.auto && st.playing; $('rb' + i).textContent = st.playing ? 'Pause' : 'Run'; };
+    new IntersectionObserver((en) => { st.visible = en[0].isIntersecting; }).observe(cv);   // a row off screen stops drawing
+    return { st, draw, x0, x1 };
+  }
+  const rows = ROWS.map((r, i) => rowStage(i, r));
+  const stages = [stage(1)];
+  let last = performance.now();
+  (function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    for (const { st, draw } of stages) { if (st.playing) st.time += dt; if (st.auto) st.pos = (st.pos + dt * 18) % 300; draw(); }
+    for (const r of rows) { if (r.st.visible) { if (r.st.auto) r.st.pos = r.x0 + ((r.st.pos - r.x0 + dt * (r.x1 - r.x0) / 8) % (r.x1 - r.x0)); r.draw(); } }
+    requestAnimationFrame(tick);
+  })(last);
+})();
+</script>
+</body>
+</html>

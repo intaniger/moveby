@@ -1,0 +1,41 @@
+// launch-night.moveby — the release-night beat. Drop it into ride.moveby with one line:
+//     move "./launch-night.moveby" as launchNight with { anchor = 2400 }
+dynamic { position, time }
+using { anchor }
+
+import { bounce } from "./physics.moveby"
+
+// ── 1. The release parcel falls off the ledge and bounces down the road ──────────────────
+// Its clock is the ROAD: 7 simulated seconds spread over 70 m. Scroll back, it un-bounces.
+let parcel_clock = interpolate position: anchor .. anchor + 70 -> 0 .. 7
+
+object parcel = cell(29) {
+    s = anchor + 40 + 3 * parcel_clock,
+    lateral = 6,
+    elevationM = bounce(14, 0.62, parcel_clock),
+    scale = 3
+}
+
+// Its shadow reads the parcel's OUTPUT, not its state: higher parcel, smaller shadow.
+object parcel_shadow = cell(30) {
+    s = parcel.s,
+    lateral = parcel.lateral,
+    elevationM = 0,
+    scale = 3 * clamp(1 - parcel.elevationM / 16, 0.2, 1)
+}
+
+// ── 2. A comet orbits the rider, spiralling in as the road runs out ──────────────────────
+// Logarithmic spiral: the radius shrinks by e^(-0.03 per metre). The angle spins with the clock.
+let comet_r = 9 * exp(-0.03 * max(0, position - anchor))
+
+object comet = cell(53) {
+    s = position + 16 + comet_r * cos(2.5 * time),
+    lateral = comet_r * sin(2.5 * time),
+    elevationM = 5 + 0.3 * comet_r * sin(5 * time),
+    scale = 1 + 0.15 * comet_r
+}
+
+// ── 3. Three fireworks: one file, moved three times. Each copy has its own clock. ─────────
+move "./firework.moveby" as fw_a with { anchor = anchor + 90, side = -16, height = 22, seed = 1 }
+move "./firework.moveby" as fw_b with { anchor = anchor + 105, side = 18, height = 28, seed = 7 }
+move "./firework.moveby" as fw_c with { anchor = anchor + 120, side = 0, height = 34, seed = 13 }
