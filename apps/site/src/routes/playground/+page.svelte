@@ -2,8 +2,6 @@
   import Playground from '$lib/Playground.svelte';
 </script>
 
-<svelte:head><title>Playground · moveby</title></svelte:head>
-
 <article class="wide">
   <div class="eyebrow">Try it</div>
   <h1>Playground</h1>

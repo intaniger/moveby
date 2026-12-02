@@ -10,8 +10,6 @@
   const engineSize = $derived(data.engineBytes.toLocaleString('en-US'));
 </script>
 
-<svelte:head><title>Quick Start · moveby</title></svelte:head>
-
 <article>
   <div class="eyebrow">Get started</div>
   <h1>Quick Start</h1>

@@ -1,5 +1,3 @@
-<svelte:head><title>Planned · moveby</title></svelte:head>
-
 <article>
   <div class="eyebrow">Planned</div>
   <h1>Planned</h1>

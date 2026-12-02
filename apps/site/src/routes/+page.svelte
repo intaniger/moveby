@@ -28,8 +28,6 @@
   }
 </script>
 
-<svelte:head><title>moveby: 3D animation system in Rust, WebAssembly and WebGL</title></svelte:head>
-
 <div class="landing">
   <section class="hero" aria-label="Hero">
     <div class="hero-copy">

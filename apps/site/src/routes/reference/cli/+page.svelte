@@ -5,8 +5,6 @@
   import { sampleText } from '$lib/samples';
 </script>
 
-<svelte:head><title>The moveby command · moveby</title></svelte:head>
-
 <article>
   <div class="eyebrow">Reference</div>
   <h1>The moveby command</h1>

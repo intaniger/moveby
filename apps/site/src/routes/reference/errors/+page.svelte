@@ -2,8 +2,6 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Error codes · moveby</title></svelte:head>
-
 <article class="wide">
   <div class="eyebrow">Reference</div>
   <h1>Error codes</h1>
