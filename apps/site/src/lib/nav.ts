@@ -35,5 +35,11 @@ export const NAV: NavSection[] = [
       { title: 'Error codes', href: '/reference/errors/' }
     ]
   },
-  { heading: 'More', pages: [{ title: 'Planned', href: '/planned/' }] }
+  {
+    heading: 'More',
+    pages: [
+      { title: 'Benchmark', href: '/benchmark/' },
+      { title: 'Planned', href: '/planned/' }
+    ]
+  }
 ];

@@ -1,0 +1,704 @@
+[
+ {
+  "id": "chaos",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 463.6410000000001,
+   "idle": 26703.60599989598,
+   "bench harness JS": 19.724000000000004,
+   "library JS (binding, passes)": 75.44399999999997,
+   "scene module WASM (the page's scene.wasm)": 17.88000000000002,
+   "browser native (WebGL API calls)": 160.2999999999994,
+   "garbage collector": 4.11,
+   "library JS (wasm-bindgen glue)": 19.985,
+   "library WASM (engine)": 45.43600000000009
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    463.6410000000001
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    36.14300000000008
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    35.94800000000005
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    18.188000000000006
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    17.835000000000015
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    15.704
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    12.166
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    10.677000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    10.004000000000001
+   ],
+   [
+    "library JS (wasm-bindgen glue) | __wbindgen_cast_0000000000000001 wasm_engine.js:483:50",
+    9.001000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    8.569
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    8.005000000000003
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    7.777999999999998
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    7.427000000000001
+   ],
+   [
+    "library WASM (engine) | js-to-wasm:i:n wasm_engine_bg.wasm:0:140578",
+    6.333000000000004
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    5.768999999999998
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    5.451000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | clearColor :-1:-1",
+    5.301000000000001
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[39] 0001b662:0:1422",
+    5.231000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    4.67
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1578:6",
+    4.621
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    4.132999999999999
+   ],
+   [
+    "garbage collector | (garbage collector) :-1:-1",
+    4.11
+   ],
+   [
+    "library WASM (engine) | wasm-function[129] wasm_engine_bg.wasm:0:132081",
+    4.071
+   ],
+   [
+    "library WASM (engine) | wasm-function[72] wasm_engine_bg.wasm:0:117753",
+    3.893000000000001
+   ]
+  ]
+ },
+ {
+  "id": "launch-night",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 456.93200000000195,
+   "idle": 26679.448999895725,
+   "bench harness JS": 23.236000000000033,
+   "library JS (binding, passes)": 80.80499999999985,
+   "library WASM (engine)": 45.012000000000064,
+   "scene module WASM (the page's scene.wasm)": 49.458000000000084,
+   "library JS (wasm-bindgen glue)": 22.845000000000013,
+   "browser native (WebGL API calls)": 141.5079999999991,
+   "garbage collector": 3.2230000000000003
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    456.93200000000195
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    34.92000000000004
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    21.617000000000026
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    21.06900000000002
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    19.979000000000013
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[305] 00043e3a:0:8219",
+    16.15
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    13.01900000000001
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    10.764000000000008
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    10.499000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    8.759000000000007
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    8.465000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    7.819000000000001
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    7.280000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | drawElements :-1:-1",
+    7.003000000000003
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    6.917000000000002
+   ],
+   [
+    "library JS (wasm-bindgen glue) | __wbindgen_cast_0000000000000001 wasm_engine.js:483:50",
+    6.77
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    6.4220000000000015
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    5.848
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    5.340999999999999
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    5.118
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1578:6",
+    4.344000000000001
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[307] 00043e3a:0:30709",
+    4.220000000000001
+   ],
+   [
+    "library WASM (engine) | wasm-function[53] wasm_engine_bg.wasm:0:112798",
+    4.032
+   ],
+   [
+    "library WASM (engine) | js-to-wasm:i:n wasm_engine_bg.wasm:0:140578",
+    4.0120000000000005
+   ],
+   [
+    "library WASM (engine) | wasm-function[129] wasm_engine_bg.wasm:0:132081",
+    3.955
+   ]
+  ]
+ },
+ {
+  "id": "log_1",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 440.69299999999987,
+   "idle": 26743.60099989456,
+   "library JS (wasm-bindgen glue)": 16.69600000000001,
+   "library JS (binding, passes)": 68.51300000000009,
+   "scene module WASM (the page's scene.wasm)": 13.97100000000001,
+   "library WASM (engine)": 36.87700000000003,
+   "browser native (WebGL API calls)": 157.57099999999937,
+   "garbage collector": 2.9369999999999994,
+   "bench harness JS": 20.17899999999999
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    440.69299999999987
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    34.95300000000003
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    30.137000000000018
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    20.686999999999994
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    18.889999999999997
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    13.90600000000001
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    11.656
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    11.631000000000004
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    10.042999999999996
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    9.340999999999998
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    8.933000000000003
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    7.736999999999999
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    6.765000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    5.333999999999999
+   ],
+   [
+    "library JS (wasm-bindgen glue) | __wbindgen_cast_0000000000000001 wasm_engine.js:483:50",
+    4.903000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | clearColor :-1:-1",
+    4.839
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    4.821000000000002
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    4.529000000000001
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    4.463
+   ],
+   [
+    "library WASM (engine) | js-to-wasm:i:n wasm_engine_bg.wasm:0:140578",
+    4.069000000000001
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1578:6",
+    4.023000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | drawElements :-1:-1",
+    3.351000000000001
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[21] 0001dc56:0:758",
+    3.3180000000000005
+   ],
+   [
+    "browser native (WebGL API calls) | enable :-1:-1",
+    3.291
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[23] 0001dc56:0:816",
+    3.042
+   ]
+  ]
+ },
+ {
+  "id": "quick-start",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 437.28999999999894,
+   "idle": 26623.809999894653,
+   "bench harness JS": 16.20900000000001,
+   "library JS (binding, passes)": 60.704000000000164,
+   "scene module WASM (the page's scene.wasm)": 5.096000000000003,
+   "browser native (WebGL API calls)": 160.0559999999989,
+   "garbage collector": 3.0590000000000006,
+   "library JS (wasm-bindgen glue)": 25.066000000000013,
+   "library WASM (engine)": 171.33999999999932
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    437.28999999999894
+   ],
+   [
+    "library WASM (engine) | wasm-function[15] wasm_engine_bg.wasm:0:56870",
+    62.95800000000012
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    32.482000000000006
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    26.176000000000016
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    25.04100000000003
+   ],
+   [
+    "library WASM (engine) | wasm-function[29] wasm_engine_bg.wasm:0:95993",
+    22.247000000000018
+   ],
+   [
+    "library WASM (engine) | wasm-function[127] wasm_engine_bg.wasm:0:127729",
+    20.46900000000001
+   ],
+   [
+    "library WASM (engine) | wasm-function[30] wasm_engine_bg.wasm:0:97331",
+    20.247000000000003
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    14.869000000000005
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    13.796000000000005
+   ],
+   [
+    "library WASM (engine) | wasm-function[72] wasm_engine_bg.wasm:0:117753",
+    13.529000000000005
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    12.909000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    10.019000000000005
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    9.413999999999994
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    8.191999999999998
+   ],
+   [
+    "library JS (wasm-bindgen glue) | __wbindgen_cast_0000000000000001 wasm_engine.js:483:50",
+    6.853000000000003
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    6.767000000000001
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    6.667999999999997
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    6.586000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    6.1869999999999985
+   ],
+   [
+    "library JS (wasm-bindgen glue) | field_atlas_draw_ranges wasm_engine.js:118:27",
+    6.070999999999999
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    5.8050000000000015
+   ],
+   [
+    "browser native (WebGL API calls) | clearColor :-1:-1",
+    5.698
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    5.592000000000002
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    4.779000000000001
+   ]
+  ]
+ },
+ {
+  "id": "switchbacks",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 417.4220000000006,
+   "idle": 26656.356999884356,
+   "bench harness JS": 18.94700000000001,
+   "library JS (binding, passes)": 64.56400000000001,
+   "scene module WASM (the page's scene.wasm)": 10.139000000000003,
+   "library WASM (engine)": 159.27999999999892,
+   "browser native (WebGL API calls)": 151.1119999999995,
+   "library JS (wasm-bindgen glue)": 23.68600000000001,
+   "garbage collector": 3.1510000000000002
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    417.4220000000006
+   ],
+   [
+    "library WASM (engine) | wasm-function[15] wasm_engine_bg.wasm:0:56870",
+    52.80600000000009
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    28.177000000000028
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    28.13400000000005
+   ],
+   [
+    "library WASM (engine) | wasm-function[127] wasm_engine_bg.wasm:0:127729",
+    23.052000000000028
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    21.73000000000002
+   ],
+   [
+    "library WASM (engine) | wasm-function[29] wasm_engine_bg.wasm:0:95993",
+    21.124999999999993
+   ],
+   [
+    "library WASM (engine) | wasm-function[30] wasm_engine_bg.wasm:0:97331",
+    18.999000000000013
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    17.256000000000004
+   ],
+   [
+    "library WASM (engine) | wasm-function[72] wasm_engine_bg.wasm:0:117753",
+    12.793999999999997
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    12.603
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    12.536999999999995
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    11.468999999999998
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    9.809999999999997
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    8.113
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    7.661999999999999
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    7.288000000000002
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    6.475999999999999
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    6.220000000000003
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    6.039000000000003
+   ],
+   [
+    "library JS (wasm-bindgen glue) | getArrayF32FromWasm0 wasm_engine.js:517:29",
+    5.786999999999999
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[66] 00011006:0:855",
+    4.858000000000001
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    4.713000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    4.335
+   ],
+   [
+    "browser native (WebGL API calls) | uniform1f :-1:-1",
+    3.977
+   ]
+  ]
+ },
+ {
+  "id": "tiger_teaching",
+  "framesProfiled": 3300,
+  "categoriesMs": {
+   "browser (program)": 376.98000000000155,
+   "idle": 26862.70299988342,
+   "bench harness JS": 18.817000000000004,
+   "library JS (wasm-bindgen glue)": 13.85,
+   "library WASM (engine)": 34.056000000000004,
+   "scene module WASM (the page's scene.wasm)": 13.272000000000007,
+   "library JS (binding, passes)": 58.89600000000011,
+   "garbage collector": 2.6100000000000003,
+   "browser native (WebGL API calls)": 115.71199999999911
+  },
+  "topFunctionsMs": [
+   [
+    "browser (program) | (program) :-1:-1",
+    376.98000000000155
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1843:6",
+    25.47500000000002
+   ],
+   [
+    "browser native (WebGL API calls) | clear :-1:-1",
+    18.489
+   ],
+   [
+    "bench harness JS | frame bench.js:130:18",
+    17.91000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | requestAnimationFrame :-1:-1",
+    13.42900000000001
+   ],
+   [
+    "browser native (WebGL API calls) | bufferSubData :-1:-1",
+    12.587999999999996
+   ],
+   [
+    "browser native (WebGL API calls) | vertexAttribPointer :-1:-1",
+    11.241999999999999
+   ],
+   [
+    "browser native (WebGL API calls) | enableVertexAttribArray :-1:-1",
+    8.770000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | uniform3fv :-1:-1",
+    8.148000000000005
+   ],
+   [
+    "browser native (WebGL API calls) | disableVertexAttribArray :-1:-1",
+    7.064000000000001
+   ],
+   [
+    "library JS (binding, passes) | disableAttributes index.js:203:26",
+    6.727000000000001
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:680:6",
+    6.423000000000001
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:362:6",
+    6.266
+   ],
+   [
+    "library WASM (engine) | js-to-wasm:i:n wasm_engine_bg.wasm:0:140578",
+    5.170000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | viewport :-1:-1",
+    5.023
+   ],
+   [
+    "library JS (wasm-bindgen glue) | getArrayF32FromWasm0 wasm_engine.js:517:29",
+    4.499
+   ],
+   [
+    "browser native (WebGL API calls) | bindBuffer :-1:-1",
+    4.280999999999999
+   ],
+   [
+    "library JS (wasm-bindgen glue) | camera_basis wasm_engine.js:56:16",
+    3.8280000000000007
+   ],
+   [
+    "browser native (WebGL API calls) | useProgram :-1:-1",
+    3.688
+   ],
+   [
+    "library WASM (engine) | wasm-function[129] wasm_engine_bg.wasm:0:132081",
+    3.445
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[28] 0001e81e:0:1291",
+    3.3519999999999994
+   ],
+   [
+    "scene module WASM (the page's scene.wasm) | wasm-function[32] 0001e81e:0:1470",
+    3.324000000000001
+   ],
+   [
+    "browser native (WebGL API calls) | enable :-1:-1",
+    2.8749999999999996
+   ],
+   [
+    "library JS (binding, passes) | draw index.js:1578:6",
+    2.7799999999999994
+   ],
+   [
+    "browser native (WebGL API calls) | drawElements :-1:-1",
+    2.7430000000000003
+   ]
+  ]
+ }
+]

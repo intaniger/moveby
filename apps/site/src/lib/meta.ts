@@ -156,6 +156,18 @@ export const META: Record<string, PageMeta> = {
       alt: 'The error codes share card: "Every fault has a stable code.", beside a road with a log that falls toward it.'
     }
   },
+  '/benchmark/': {
+    title: 'Benchmark: what a frame of moveby costs',
+    description:
+      'How much of each frame does moveby take? We timed every frame of the six playground scenes in Chrome, with the package as npm ships it.',
+    card: {
+      file: 'benchmark.jpg',
+      eyebrow: 'Benchmark',
+      headline: 'Most of every frame stays yours.',
+      picture: quickStart(214),
+      alt: 'The benchmark share card: "Most of every frame stays yours.", beside a road with white lanes into the distance.'
+    }
+  },
   '/planned/': {
     title: 'Planned: what moveby does next',
     description:
