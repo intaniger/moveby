@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SITE } from "../scripts/samples.mts";
 import { bundlephobia } from "../src/lib/landing.ts";
+import { ORIGIN } from "../src/lib/meta.ts";
 import { BUILD, page, routes } from "./built.mts";
 
 /// The links out of the site that a decision allows. Today: the home page's size fact links to bundlephobia, at
@@ -30,7 +31,8 @@ describe("links", () => {
     for (const route of all) {
       const html = page(route);
       for (const match of html.matchAll(/\bhref="([^"]*)"/g)) {
-        const href = match[1]!;
+        // The site's own address (the canonical link of each page) is a link inside the site: its page must answer.
+        const href = match[1]!.startsWith(`${ORIGIN}/`) ? match[1]!.slice(ORIGIN.length) : match[1]!;
         if (/^(https?:|mailto:)/.test(href)) continue;
         // A relative href reads against the page's own address, as the browser reads it.
         const resolved = new URL(href, `http://site${route}`);
@@ -54,7 +56,7 @@ describe("links", () => {
     const external: string[] = [];
     for (const route of routes()) {
       for (const match of page(route).matchAll(/\bhref="(https?:[^"]*)"/g)) {
-        if (!ALLOWED_EXTERNAL.includes(match[1]!)) external.push(`${route}: ${match[1]}`);
+        if (!ALLOWED_EXTERNAL.includes(match[1]!) && !match[1]!.startsWith(`${ORIGIN}/`)) external.push(`${route}: ${match[1]}`);
       }
     }
     expect(external).toEqual([]);

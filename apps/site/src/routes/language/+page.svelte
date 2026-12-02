@@ -4,8 +4,6 @@
   import Callout from '$lib/Callout.svelte';
 </script>
 
-<svelte:head><title>Scenes in moveby-lang · moveby</title></svelte:head>
-
 <article>
   <div class="eyebrow">Learn moveby</div>
   <h1>Scenes in moveby-lang</h1>

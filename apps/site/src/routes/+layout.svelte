@@ -2,13 +2,42 @@
   import '$lib/site.css';
   import { page } from '$app/state';
   import { NAV, TOP } from '$lib/nav';
+  import { CARD, META, ORIGIN, SITE_NAME, documentTitle } from '$lib/meta';
 
   let { children } = $props();
+  /// The page's share text and card (`$lib/meta.ts`). A page with no entry gets no tags, and `tests/meta.test.mts` fails.
+  const meta = $derived(META[page.url.pathname]);
+  const url = $derived(ORIGIN + page.url.pathname);
+  const image = $derived(meta && `${ORIGIN}/og/${meta.card.file}`);
   /// The home page is a landing page: it has no side navigation, and the top bar carries the sections.
   const home = $derived(page.url.pathname === '/');
   /// A top-bar link marks its whole section: `Reference` stays marked on each page under `/reference/`.
   const inSection = (href: string) => page.url.pathname.startsWith(`/${href.split('/')[1]}/`);
 </script>
+
+<svelte:head>
+  {#if meta}
+    <title>{documentTitle(page.url.pathname, meta)}</title>
+    <meta name="description" content={meta.description} />
+    <link rel="canonical" href={url} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content={url} />
+    <meta property="og:title" content={meta.title} />
+    <meta property="og:description" content={meta.description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content={String(CARD.width)} />
+    <meta property="og:image:height" content={String(CARD.height)} />
+    <meta property="og:image:alt" content={meta.card.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={meta.title} />
+    <meta name="twitter:description" content={meta.description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={meta.card.alt} />
+  {/if}
+</svelte:head>
 
 <header class="topbar">
   <div class="topbar-inner">

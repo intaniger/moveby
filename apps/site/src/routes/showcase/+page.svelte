@@ -2,8 +2,6 @@
   import Curves from '$lib/Curves.svelte';
 </script>
 
-<svelte:head><title>Showcase · moveby</title></svelte:head>
-
 <article class="wide">
   <div class="eyebrow">Try it</div>
   <h1>Showcase</h1>

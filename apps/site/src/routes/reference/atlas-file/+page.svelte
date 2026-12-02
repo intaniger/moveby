@@ -5,8 +5,6 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>The atlas file · moveby</title></svelte:head>
-
 <article class="wide">
   <div class="eyebrow">Reference</div>
   <h1>The atlas file and the font</h1>
