@@ -1,6 +1,6 @@
 // The share cards of the site (Open Graph and X): one 1200 × 630 JPEG per page, written to `static/og/`. Each card is
 // the page's headline from `src/lib/meta.ts`, beside a frame that the library itself drew from the BUILT site,
-// or over a cover image from `static/`.
+// or beside a cover image from `static/` (shown from its left edge, at full brightness).
 // The cards are committed files. Run this after a change to a card's text or frame, or to the look of a track:
 //
 //   bun run --cwd apps/site build && bun run --cwd apps/site og && bun run --cwd apps/site build
@@ -144,31 +144,28 @@ async function drawFrame(frame: Frame): Promise<Uint8Array> {
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/// The card's page: the site's dark colours (`site.css`), the brand mark of the top bar, and the text on the left. A
-/// frame stands on the right, faded into the background. A cover fills the card, under a dark veil that keeps the
-/// text readable.
+/// The card's page: the site's dark colours (`site.css`), the brand mark of the top bar, and the text on the left. The
+/// picture stands on the right. A frame fades into the background and shows its right part. A cover keeps its left
+/// part, with only a short fade at its edge, so its content stays bright.
 function card(meta: PageMeta, picture: string, cover: boolean): string {
   const host = new URL(ORIGIN).host;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   * { box-sizing: border-box; margin: 0; }
   html, body { width: ${CARD.width}px; height: ${CARD.height}px; overflow: hidden; background: #121715; }
   body { position: relative; color: #e3ebe7; font-family: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif; }
-  .frame { position: absolute; top: 0; right: 0; width: 680px; height: 100%; }
-  .frame img { width: 100%; height: 100%; object-fit: cover; object-position: 78% 50%; display: block; }
-  .frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #121715 0%, #121715 12%, rgba(18,23,21,0) 34%); }
-  .cover { position: absolute; inset: 0; }
-  .cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; display: block; filter: saturate(1.1); }
-  .cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,23,21,0.94) 0%, rgba(18,23,21,0.82) 52%, rgba(18,23,21,0.45) 100%); }
-  .text { position: absolute; left: 64px; top: 56px; bottom: 56px; width: ${cover ? 820 : 540}px; display: flex; flex-direction: column; }
-  .brand { display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 700; letter-spacing: -0.01em; }
-  .brand svg { width: 40px; height: 40px; color: #e3ebe7; }
-  .eyebrow { margin-top: 48px; font: 500 24px ui-monospace, "SF Mono", Menlo, monospace; color: #6cc4a4; }
-  h1 { margin-top: 18px; font-size: ${cover ? 76 : meta.card.headline.length > 40 ? 58 : 66}px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; }
+  .frame { position: absolute; top: 0; right: 0; width: ${cover ? 600 : 680}px; height: 100%; }
+  .frame img { width: 100%; height: 100%; object-fit: cover; object-position: ${cover ? "0% 50%" : "78% 50%"}; display: block; }
+  .frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #121715 0%, ${cover ? "rgba(18,23,21,0) 8%" : "#121715 12%, rgba(18,23,21,0) 34%"}); }
+  .text { position: absolute; left: 64px; top: 56px; bottom: 56px; width: 540px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 600; letter-spacing: -0.005em; line-height: 1; }
+  .brand svg { width: 12px; height: 28px; color: #e3ebe7; }
+  .eyebrow { margin-top: 44px; font: 500 24px ui-monospace, "SF Mono", Menlo, monospace; color: #6cc4a4; }
+  h1 { margin-top: 18px; font-size: ${meta.card.headline.length > 40 ? (cover ? 54 : 58) : 66}px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; }
   .host { margin-top: auto; font-size: 22px; color: #9aa8a1; }
   </style></head><body>
-  <div class="${cover ? "cover" : "frame"}"><img src="/__frame/${picture}" alt=""></div>
+  <div class="frame"><img src="/__frame/${picture}" alt=""></div>
   <div class="text">
-    <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M9 24 L12 2 L14 2 L17 24 Z" fill="currentColor" opacity="0.9"/><path d="M13 5 L13 8 M13 11.5 L13 15 M13 18.5 L13 22.5" stroke="#e8b759" stroke-width="1.4" fill="none"/></svg>moveby</div>
+    <div class="brand"><svg viewBox="8.2 1.5 9.6 23" aria-hidden="true"><path d="M9 24 L12 2 L14 2 L17 24 Z" fill="currentColor" opacity="0.9"/><path d="M13 5 L13 8 M13 11.5 L13 15 M13 18.5 L13 22.5" stroke="#e8b759" stroke-width="1.4" fill="none"/></svg>@i7r.tech/moveby</div>
     <div class="eyebrow">${escape(meta.card.eyebrow)}</div>
     <h1>${escape(meta.card.headline)}</h1>
     <div class="host">${escape(host)}</div>
