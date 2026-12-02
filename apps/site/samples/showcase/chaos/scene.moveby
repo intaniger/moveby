@@ -1,5 +1,5 @@
-// Chaos you can reproduce. The formulas are the production ride's (12.chaos.moveby, lines 15-31, 33-49, 95-111, 295-297).
-// Three names differ from the ride's: x is its `lateral`, y is its `elevationM`, z is its `s`.
+// Chaos you can reproduce.
+// x is across the road, y is the height above it, z is the distance along it, all in metres.
 dynamic { position }
 using { moveby { asset { deploy } } }
 
