@@ -28,7 +28,7 @@ The 28 JS methods of the lean flavor, by job (the studio flavor adds `new`; `fre
 | Move | `seek(m)`, `update(dt)`, `position()`, `time()` | `seek(100)` → `position()` = 100. `update(0.5)` → `time()` 0 → 0.5, `position()` stays 0 |
 | Viewport | `set_aspect(a)`, `aspect()` | `set_aspect(16/9)`. A value ≤ 0 or not finite is ignored |
 | Camera seat | `set_camera_offset(x, y)` | home at `s = 0`, `set_camera_offset(1.5, 3)` → the eye moves from `(0, 2, 0)` to `(1.5, 3, 0)`. A value that is not finite is ignored |
-| Camera uniforms | `camera_basis()`, `camera_depth()`, `depth_bounds()`, `near_plane()`, `dash_anchor()` | home at `s = 0`: `camera_basis()` = `[0, 2, 0, 0, 0, 1]` (eye, then forward) |
+| Camera uniforms | `fill_camera()` with `camera_ptr()`, `camera_depth()`, `depth_bounds()`, `near_plane()`, `dash_anchor()` | home at `s = 0`: the camera `fill_camera()` writes = `[0, 2, 0, 0, 0, 1]` (eye, then forward) |
 | Backdrop and sky | `horizon_ndc_y()`, `sky_parallax()` | home at `s = 0`: −0.000203 |
 | Store sizes | `max_draw_bytes()`, `max_field_draw_bytes()`, `max_scenery_draw_bytes()`, `max_text_draw_bytes()` | home: 12,288 · 10,560 · 1,280 · 0 bytes |
 | Emit, one layer | `fill_and_view()`, `fill_field_and_view()`, `fill_scenery_and_view()`, `fill_text_and_view()` | home at `s = 0`: views of 48 · 40 · 300 · 0 floats |

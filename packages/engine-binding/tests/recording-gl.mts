@@ -71,7 +71,10 @@ export function makeRecordingGl(canvas: unknown) {
   let currentProgram: object | null = null
   const draws: Array<{ program: string; enabled: number[]; read: number[] }> = []
 
-  const log = (name: string, ...args: unknown[]) => calls.push({ name, args })
+  // A typed array argument is copied at the call: the real engine's views alias WebAssembly memory, which the
+  // next frame overwrites (and a memory grow empties), so a line rendered later would show another frame's bytes.
+  const frozen = (arg: unknown) => (ArrayBuffer.isView(arg) && 'slice' in arg ? (arg as Float32Array).slice() : arg)
+  const log = (name: string, ...args: unknown[]) => calls.push({ name, args: args.map(frozen) })
 
   const show = (value: unknown): string => {
     const named = names.get(value)

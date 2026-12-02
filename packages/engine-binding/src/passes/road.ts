@@ -14,7 +14,10 @@ import type { Engine } from "@repo/wasm-engine";
 import VERTEX_SHADER_SRC from "../shaders/road.vert.glsl";
 import FRAGMENT_SHADER_SRC from "../shaders/road.frag.glsl";
 
-import { buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity, VERTS_PER_QUAD_INDEXED } from "../utils";
+import {
+  buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity, VERTS_PER_QUAD_INDEXED,
+  type CameraViews,
+} from "../utils";
 
 // Buffer layout (12 floats/vertex): per-corner WORLD-SPACE [cornerX, cornerY, cornerZ, lateral, half, s]
 //                                                   0        1        2        3       4     5
@@ -26,7 +29,7 @@ import { buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity,
 //
 // project-in-shader: the shader now does the projection (dot(q, forward) etc — Camera::project's exact
 // math, camera.rs), fed by the per-frame camera uniforms below. JS computes no camera math — it only
-// forwards Rust's camera_basis()/aspect()/dash_anchor()/camera_depth() opaquely, exactly as it already
+// forwards Rust's fill_camera()/aspect()/dash_anchor()/camera_depth() opaquely, exactly as it already
 // forwarded opaque pre-projected vertices before this RFC.
 const FLOAT = 4; // bytes per f32
 const FLOATS_PER_VERTEX = 12; // MUST match Rust consts.rs (hand-synced stride, the DASH-const twin idiom)
@@ -42,6 +45,21 @@ export const ROAD_ERRORS = {
   LANE_COLOR: "A divider colour needs each part from 0 to 1.",
   ROAD_CAPACITY: "The track has more road quads in one frame than one draw can index.",
 } as const;
+
+/// Point one attribute at its field of the interleaved vertex, and turn it on. A module function, not a closure
+/// of `draw`: a closure is a new object on every frame (frame-static-memory).
+function bindFloat(gl: WebGLRenderingContext, loc: number, size: number, fieldIndex: number): void {
+  if (loc < 0) return; // attribute was optimised away by the GLSL compiler — skip
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(
+    loc, // which attribute slot
+    size, // components per attribute: 1 for the per-corner floats, 3 for the two vec3 style attrs
+    gl.FLOAT, // data type
+    false, // don't normalise
+    STRIDE, // bytes from one vertex to the next
+    fieldIndex * FLOAT, // byte offset of this field within one vertex
+  );
+}
 
 export class RoadPass {
   private gl: WebGLRenderingContext;
@@ -66,6 +84,10 @@ export class RoadPass {
     a_divider: number;
     a_color: number;
   };
+
+  /// The attribute locations of `loc`, as a list built once: `disableAttributes` takes a list, and a list
+  /// made in `draw` would be a new array each frame.
+  private locList: readonly number[];
 
   // Uniform locations. u_scaleNear/u_scaleFar (depth-map bounds) and u_cameraDepth are STATIC for this
   // engine — set once in the constructor. u_camPos/u_camForward/u_aspect/u_dashAnchor are PER-FRAME (the
@@ -102,6 +124,7 @@ export class RoadPass {
       a_divider: gl.getAttribLocation(this.program, "a_divider"),
       a_color: gl.getAttribLocation(this.program, "a_color"),
     };
+    this.locList = Object.values(this.loc);
     this.uni = {
       u_scaleNear: gl.getUniformLocation(this.program, "u_scaleNear"),
       u_scaleFar: gl.getUniformLocation(this.program, "u_scaleFar"),
@@ -145,7 +168,7 @@ export class RoadPass {
     );
   }
 
-  draw(): void {
+  draw(camera: CameraViews): void {
     const gl = this.gl;
     const engine = this.engine;
 
@@ -172,36 +195,24 @@ export class RoadPass {
     // ── Describe the vertex layout to WebGL ─────────────────────────────────
     // (layout comment moved to the module-level FLOATS_PER_VERTEX/STRIDE consts above)
 
-    const bindAttr = (loc: number, fieldIndex: number, size: number) => {
-      if (loc < 0) return; // attribute was optimised away by the GLSL compiler — skip
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(
-        loc, // which attribute slot
-        size, // components per attribute: 1 for the per-corner floats, 3 for the two vec3 style attrs
-        gl.FLOAT, // data type
-        false, // don't normalise
-        STRIDE, // bytes from one vertex to the next
-        fieldIndex * FLOAT, // byte offset of this field within one vertex
-      );
-    };
+    bindFloat(gl, this.loc.a_cornerX, 1, 0);
+    bindFloat(gl, this.loc.a_cornerY, 1, 1);
+    bindFloat(gl, this.loc.a_cornerZ, 1, 2);
+    bindFloat(gl, this.loc.a_lateral, 1, 3);
+    bindFloat(gl, this.loc.a_half, 1, 4);
+    bindFloat(gl, this.loc.a_s, 1, 5);
+    bindFloat(gl, this.loc.a_divider, 3, 6); // vec3 (pattern, dashOn, dashGap)
+    bindFloat(gl, this.loc.a_color, 3, 9); // vec3 (r, g, b)
 
-    bindAttr(this.loc.a_cornerX, 0, 1);
-    bindAttr(this.loc.a_cornerY, 1, 1);
-    bindAttr(this.loc.a_cornerZ, 2, 1);
-    bindAttr(this.loc.a_lateral, 3, 1);
-    bindAttr(this.loc.a_half, 4, 1);
-    bindAttr(this.loc.a_s, 5, 1);
-    bindAttr(this.loc.a_divider, 6, 3); // vec3 (pattern, dashOn, dashGap)
-    bindAttr(this.loc.a_color, 9, 3); // vec3 (r, g, b)
-
-    // ── Per-frame camera uniforms — Rust builds ONE camera (Engine::camera_basis), JS forwards it
-    // opaquely; no camera math runs in JS. camera_basis() is [pos.x,y,z, forward.x,y,z] (6 floats) —
-    // NOT 12: `right`/world-`up` are DERIVED in the shader from `forward` (Camera::right(), camera.rs),
-    // never sent, so the GLSL mirror can't drift out of orthogonality with a hand-sent copy.
-    const cam = engine.camera_basis();
-    gl.uniform3fv(this.uni.u_camPos, cam.subarray(0, 3));
-    gl.uniform3fv(this.uni.u_camForward, cam.subarray(3, 6));
-    // aspect is applied EXACTLY ONCE, here — never baked into camera_basis (project-in-shader.md).
+    // ── Per-frame camera uniforms — Rust builds ONE camera (Engine::fill_camera), JS forwards it
+    // opaquely; no camera math runs in JS. The camera is [pos.x,y,z, forward.x,y,z] (6 floats) — NOT 12:
+    // `right`/world-`up` are DERIVED in the shader from `forward` (Camera::right(), camera.rs), never sent, so
+    // the GLSL mirror can't drift out of orthogonality with a hand-sent copy. The scene filled it once for
+    // this frame; `current()` checks that the views still see WebAssembly memory (CameraViews).
+    const cam = camera.current();
+    gl.uniform3fv(this.uni.u_camPos, cam.position);
+    gl.uniform3fv(this.uni.u_camForward, cam.forward);
+    // aspect is applied EXACTLY ONCE, here — never baked into the camera (project-in-shader.md).
     gl.uniform1f(this.uni.u_aspect, engine.aspect());
     gl.uniform1f(this.uni.u_dashAnchor, engine.dash_anchor());
 
@@ -220,6 +231,6 @@ export class RoadPass {
     // not a vertex count — the index buffer resolves each of those 6 index reads back to one of the
     // quad's 4 unique vertices (buildQuadIndices' [0,1,2,0,2,3] pattern).
     gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, 0);
-    disableAttributes(gl, this.loc);
+    disableAttributes(gl, this.locList);
   }
 }

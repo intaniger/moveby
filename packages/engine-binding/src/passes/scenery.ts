@@ -23,11 +23,22 @@ import {
   disableAttributes,
   uploadGridAtlas,
   VERTS_PER_QUAD_INDEXED,
+  type CameraViews,
 } from "../utils";
 
 // Scenery stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs SCENERY_FLOATS_PER_VERTEX.
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 const SCENERY_FLOATS_PER_VERTEX = 5;
+const FLOAT = 4; // bytes per f32
+const STRIDE = SCENERY_FLOATS_PER_VERTEX * FLOAT; // 20 bytes per vertex
+
+/// Point one attribute at its float of the interleaved vertex, and turn it on. A module function, not a
+/// closure of `draw`: a closure is a new object on every frame (frame-static-memory).
+function bindFloat(gl: WebGLRenderingContext, loc: number, fieldIndex: number): void {
+  if (loc < 0) return; // attribute optimised away — skip
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, STRIDE, fieldIndex * FLOAT);
+}
 
 /// The scenery's codes: its atlas grid, sprites, objects and its image.
 /// `SCENE_VALUE`, for a value a scene module hands the engine, is in `SCENE_MODULE_ERRORS`.
@@ -63,8 +74,10 @@ export class SceneryPass {
     a_u: number;
     a_v: number;
   } | null = null;
+  /// The attribute locations of `sceneryLoc`, built once (see `disableAttributes`).
+  private sceneryLocList: readonly number[] = [];
   // Per-frame camera uniforms (project-in-shader, scenery slice): Rust builds ONE camera per frame
-  // (Engine::camera_basis), JS forwards it opaquely, no camera math runs here.
+  // (Engine::fill_camera), JS forwards it opaquely, no camera math runs here.
   private sceneryUni: {
     u_camPos: WebGLUniformLocation | null;
     u_camForward: WebGLUniformLocation | null;
@@ -94,6 +107,7 @@ export class SceneryPass {
         a_u: gl.getAttribLocation(this.sceneryProgram, "a_u"),
         a_v: gl.getAttribLocation(this.sceneryProgram, "a_v"),
       };
+      this.sceneryLocList = Object.values(this.sceneryLoc);
       this.sceneryUni = {
         u_camPos: gl.getUniformLocation(this.sceneryProgram, "u_camPos"),
         u_camForward: gl.getUniformLocation(this.sceneryProgram, "u_camForward"),
@@ -167,7 +181,7 @@ export class SceneryPass {
   // The textured-billboard pass (roadside-objects ST3). Runs after the road, the field, and the sky — so
   // above-horizon sprite pixels draw onto the FRESH sky (the sky fill is colour-only; depth survives it,
   // so behind-crest sprites still depth-reject against the road/ground).
-  draw(): void {
+  draw(camera: CameraViews): void {
     const gl = this.gl;
     if (!this.sceneryProgram || !this.sceneryLoc || !this.sceneryTexture)
       return;
@@ -182,35 +196,21 @@ export class SceneryPass {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
 
     // The field twin's stride, but scenery's own: [cornerX, cornerY, cornerZ, u, v] — world-space
-    // corners + RAW UV, 5 floats × 4 bytes.
-    const FLOAT = 4;
-    const STRIDE = SCENERY_FLOATS_PER_VERTEX * FLOAT;
-    const bind = (loc: number, fieldIndex: number) => {
-      if (loc < 0) return; // attribute optimised away — skip
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(
-        loc,
-        1,
-        gl.FLOAT,
-        false,
-        STRIDE,
-        fieldIndex * FLOAT,
-      );
-    };
-    bind(this.sceneryLoc.a_cornerX, 0);
-    bind(this.sceneryLoc.a_cornerY, 1);
-    bind(this.sceneryLoc.a_cornerZ, 2);
-    bind(this.sceneryLoc.a_u, 3);
-    bind(this.sceneryLoc.a_v, 4);
+    // corners + RAW UV, 5 floats × 4 bytes (SCENERY_FLOATS_PER_VERTEX, module-level above).
+    bindFloat(gl, this.sceneryLoc.a_cornerX, 0);
+    bindFloat(gl, this.sceneryLoc.a_cornerY, 1);
+    bindFloat(gl, this.sceneryLoc.a_cornerZ, 2);
+    bindFloat(gl, this.sceneryLoc.a_u, 3);
+    bindFloat(gl, this.sceneryLoc.a_v, 4);
 
-    // Per-frame camera uniforms — Rust builds ONE camera (Engine::camera_basis), JS forwards it
-    // opaquely; camera_basis() is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in the
-    // shader from forward, never sent, camera.rs Camera::right()).
+    // Per-frame camera uniforms — Rust builds ONE camera (Engine::fill_camera), the scene filled it for this
+    // frame, and JS forwards it opaquely; it is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in
+    // the shader from forward, never sent, camera.rs Camera::right()).
     if (this.sceneryUni) {
-      const cam = this.engine.camera_basis();
-      gl.uniform3fv(this.sceneryUni.u_camPos, cam.subarray(0, 3));
-      gl.uniform3fv(this.sceneryUni.u_camForward, cam.subarray(3, 6));
-      // aspect is applied EXACTLY ONCE, here — never baked into camera_basis (project-in-shader.md).
+      const cam = camera.current();
+      gl.uniform3fv(this.sceneryUni.u_camPos, cam.position);
+      gl.uniform3fv(this.sceneryUni.u_camForward, cam.forward);
+      // aspect is applied EXACTLY ONCE, here — never baked into the camera (project-in-shader.md).
       gl.uniform1f(this.sceneryUni.u_aspect, this.engine.aspect());
     }
 
@@ -229,7 +229,7 @@ export class SceneryPass {
     // Re-bind every frame: WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is global GL state.
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.sceneryIndexBuffer);
     gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, 0);
-    disableAttributes(gl, this.sceneryLoc);
+    disableAttributes(gl, this.sceneryLocList);
 
     // RESTORE. depthMask(true) is LOAD-BEARING: the write-mask also gates gl.clear(DEPTH_BUFFER_BIT), so
     // leaving it false would no-op the NEXT frame's depth clear → stale depth accumulates → frame 2

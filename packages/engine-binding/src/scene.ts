@@ -14,7 +14,7 @@ import {
   TextPass,
 } from "./passes";
 import { SCENE_MODULE_ERRORS, Track } from "./scene-module";
-import { decodeAtlas } from "./utils";
+import { CameraViews, decodeAtlas } from "./utils";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
@@ -198,6 +198,8 @@ class LayeredScene implements Scene<object> {
   private sky: SkyPass | null = null;
   private scenery: SceneryPass | null = null;
   private text: TextPass | null = null;
+  /// The camera of the frame, as views over the engine's scratch: made once, filled once per frame.
+  private camera: CameraViews;
   /// The late parts of the scene: one promise per atlas given as a URL. `scene.ready` is all of them.
   readonly ready: Promise<void>;
 
@@ -205,6 +207,7 @@ class LayeredScene implements Scene<object> {
     this.gl = gl;
     this.engine = engine;
     this.track = track;
+    this.camera = new CameraViews(engine);
     const late: Promise<void>[] = [];
     if (listed.backdrop) {
       this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
@@ -299,11 +302,14 @@ class LayeredScene implements Scene<object> {
 
     // THE ORDER is a correctness rule, and it is the library's, not the page's. Road and field are opaque
     // and write depth. Scenery and text blend, so they need that depth and must come after the sky.
-    this.road?.draw();
-    this.field?.draw();
+    // The camera is written once for the frame, here: the road, the field and the scenery read the same six
+    // floats, and no pass makes its own copy. The position is final by now (the scene module's frame ran first).
+    engine.fill_camera();
+    this.road?.draw(this.camera);
+    this.field?.draw(this.camera);
     this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height);
     this.sky?.draw(engine, horizonRow, canvas.width, canvas.height);
-    this.scenery?.draw();
+    this.scenery?.draw(this.camera);
     this.text?.draw();
   }
 

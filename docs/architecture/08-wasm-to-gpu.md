@@ -142,8 +142,11 @@ At `s = 0`, aspect 16:9:
 | text | 0 | 640 B |
 | **Total** | **1,552 B** | **113,952 B** |
 
-Small arrays also cross each frame: `camera_basis()` (6 floats) for each projecting pass, and the draw
-ranges. These are copies, made by wasm-bindgen.
+Small arrays also cross each frame: the camera (6 floats) for each projecting pass, and the draw
+ranges. None is a copy. `fill_camera()` writes the camera into six floats that the engine owns, once per
+frame, and the scene reads them through two views that it makes once (`CameraViews`). Each draw-range query
+returns a view of the list that the layer keeps. A view is valid until WebAssembly memory grows. The camera
+views check the memory buffer before each upload and make themselves again after a growth.
 
 ## Draw ranges
 
@@ -156,8 +159,8 @@ during the same emit.
 | `field_atlas_draw_ranges()` | `[u0, v0, u1, v1, start, count]` | one atlas cell per span, set as `u_cellRect` |
 | `text_draw_ranges()` | `[start, count, r, g, b, a]` | one colour and alpha per label, set as the `vec4` `u_color`. A road label has `a = 1` |
 
-`start` and `count` are in vertices. `quadRangeToIndexRange` turns them into an index count and a byte
-offset ([`utils.ts:70-85`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/utils.ts#L70-L85)). A range is valid only after this frame's fill ([`engine.rs:333-339`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/engine.rs#L333-L339)).
+`start` and `count` are in vertices. `drawQuadRange` turns them into an index count and a byte
+offset, and draws ([`utils.ts:70-85`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/engine-binding/src/utils.ts#L70-L85)). A range is valid only after this frame's fill ([`engine.rs:333-339`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/engine.rs#L333-L339)).
 
 Example, `home.bin` at `s = 0`: `field_atlas_draw_ranges()` = `[0.00098, 0.00098, 0.49902, 0.49902, 0,
 8]`. That is the top-left cell of the 2 × 2 atlas, half a texel in from each edge (0.5 / 512 = 0.00098),

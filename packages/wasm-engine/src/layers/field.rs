@@ -69,16 +69,6 @@ impl FieldLayer {
         })
     }
 
-    /// The body of `Engine::field_draw_ranges`, whose doc states the contract.
-    pub(crate) fn draw_ranges(&self) -> Vec<u32> {
-        self.ranges.clone()
-    }
-
-    /// The body of `Engine::field_atlas_draw_ranges`, whose doc states the contract.
-    pub(crate) fn atlas_draw_ranges(&self) -> Vec<f32> {
-        self.atlas_ranges.clone()
-    }
-
     /// Emit the textured-ground field for this frame, GROUPED by `texture_id` (ascending) so each
     /// ground texture is one contiguous, separately-drawable bucket (`ranges`: [id, start, count] per
     /// non-empty bucket). Rides the SAME visible window + strips as the road (`visible_window`), so

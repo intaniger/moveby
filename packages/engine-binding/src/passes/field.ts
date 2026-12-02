@@ -24,16 +24,39 @@ import {
   buildQuadIndices,
   createProgram,
   disableAttributes,
-  quadRangeToIndexRange,
+  drawQuadRange,
   uploadGridAtlas,
   UINT16_INDEX_QUAD_CAP,
   VERTS_PER_QUAD_INDEXED,
+  type CameraViews,
 } from "../utils";
 
 // Field stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs FIELD_FLOATS_PER_VERTEX.
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
 // Module-level: both draw()'s per-attribute STRIDE and the constructor's index-buffer sizing need it.
 const FIELD_FLOATS_PER_VERTEX = 5;
+const FLOAT = 4; // bytes per f32
+const STRIDE = FIELD_FLOATS_PER_VERTEX * FLOAT; // 20 bytes per vertex
+
+/// Point one attribute at its float of the interleaved vertex, and turn it on. A module function, not a
+/// closure of `draw`: a closure is a new object on every frame (frame-static-memory).
+function bindFloat(gl: WebGLRenderingContext, loc: number, fieldIndex: number): void {
+  if (loc < 0) return; // attribute optimised away — skip
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, STRIDE, fieldIndex * FLOAT);
+}
+
+/// Draw one bucket of the field store. It is checked against the Uint16 index cap first: a frame that would
+/// wrap is an error, never a hole.
+function drawBucket(gl: WebGLRenderingContext, startVertex: number, countVertex: number): void {
+  if (startVertex + countVertex > UINT16_INDEX_QUAD_CAP * VERTS_PER_QUAD_INDEXED) {
+    throw new MovebyError(
+      "FIELD_CAPACITY",
+      `${FIELD_ERRORS.FIELD_CAPACITY} (${startVertex + countVertex} vertices)`,
+    );
+  }
+  drawQuadRange(gl, startVertex, countVertex);
+}
 
 // Per-frame camera uniform locations — the road twin. Both field programs share ONE vertex shader
 // (field.vert.glsl), so this shape is looked up + set identically for each (separate programs ⇒
@@ -77,6 +100,8 @@ export class FieldPass {
     a_u: number;
     a_v: number;
   } | null = null;
+  /// The attribute locations of `fieldLoc`, built once (see `disableAttributes`).
+  private fieldLocList: readonly number[] = [];
   private fieldUni: CameraUni | null = null;
   // texture_id → its POT REPEAT tile. The field pass buckets draws by id (field_draw_ranges) and binds
   // registry[id] per bucket; a bucket whose id is absent (async load in flight) is skipped, never bound null.
@@ -93,6 +118,8 @@ export class FieldPass {
     a_u: number;
     a_v: number;
   } | null = null;
+  /// The attribute locations of `fieldAtlasLoc`, built once (see `disableAttributes`).
+  private fieldAtlasLocList: readonly number[] = [];
   private fieldAtlasUni: CameraUni | null = null;
   private fieldAtlasCellRectLoc: WebGLUniformLocation | null = null;
   private fieldAtlas: WebGLTexture | null = null;
@@ -119,6 +146,7 @@ export class FieldPass {
         a_u: gl.getAttribLocation(this.fieldProgram, "a_u"),
         a_v: gl.getAttribLocation(this.fieldProgram, "a_v"),
       };
+      this.fieldLocList = Object.values(this.fieldLoc);
       this.fieldUni = {
         u_camPos: gl.getUniformLocation(this.fieldProgram, "u_camPos"),
         u_camForward: gl.getUniformLocation(this.fieldProgram, "u_camForward"),
@@ -156,6 +184,7 @@ export class FieldPass {
         a_u: gl.getAttribLocation(this.fieldAtlasProgram, "a_u"),
         a_v: gl.getAttribLocation(this.fieldAtlasProgram, "a_v"),
       };
+      this.fieldAtlasLocList = Object.values(this.fieldAtlasLoc);
       this.fieldAtlasUni = {
         u_camPos: gl.getUniformLocation(this.fieldAtlasProgram, "u_camPos"),
         u_camForward: gl.getUniformLocation(this.fieldAtlasProgram, "u_camForward"),
@@ -246,7 +275,7 @@ export class FieldPass {
   // The textured-ground pass. Switches to the field program, uploads the zero-copy field view, then
   // loops field_draw_ranges()'s [id, start, count] buckets — binding each id's POT tile on unit 0 and
   // drawing its contiguous range. A bucket whose image the page did not give is an error, never a hole.
-  draw(): void {
+  draw(camera: CameraViews): void {
     const gl = this.gl;
     if (!this.fieldProgram || !this.fieldLoc) return;
 
@@ -260,34 +289,22 @@ export class FieldPass {
 
     // Field stride [cornerX, cornerY, cornerZ, u, v] (FIELD_FLOATS_PER_VERTEX, module-level above) —
     // the WORLD-SPACE corner + RAW UV; the vertex shader projects and scales.
-    const FLOAT = 4;
-    const STRIDE = FIELD_FLOATS_PER_VERTEX * FLOAT;
-    const bind = (loc: number, fieldIndex: number) => {
-      if (loc < 0) return; // attribute optimised away — skip
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(
-        loc,
-        1,
-        gl.FLOAT,
-        false,
-        STRIDE,
-        fieldIndex * FLOAT,
-      );
-    };
-    bind(this.fieldLoc.a_cornerX, 0);
-    bind(this.fieldLoc.a_cornerY, 1);
-    bind(this.fieldLoc.a_cornerZ, 2);
-    bind(this.fieldLoc.a_u, 3);
-    bind(this.fieldLoc.a_v, 4);
+    bindFloat(gl, this.fieldLoc.a_cornerX, 0);
+    bindFloat(gl, this.fieldLoc.a_cornerY, 1);
+    bindFloat(gl, this.fieldLoc.a_cornerZ, 2);
+    bindFloat(gl, this.fieldLoc.a_u, 3);
+    bindFloat(gl, this.fieldLoc.a_v, 4);
 
-    // Per-frame camera uniforms — Rust builds ONE camera (Engine::camera_basis), JS forwards it
-    // opaquely; camera_basis() is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in the
-    // shader from forward, never sent, camera.rs Camera::right()). aspect is applied EXACTLY ONCE here.
+    // Per-frame camera uniforms — Rust builds ONE camera (Engine::fill_camera), the scene filled it for this
+    // frame, and JS forwards it opaquely; it is [pos.x,y,z, forward.x,y,z] (6 floats — right/up are DERIVED in
+    // the shader from forward, never sent, camera.rs Camera::right()). aspect is applied EXACTLY ONCE here, and
+    // read before the draw-range views below: a view is valid until the next call into WebAssembly.
+    const aspect = this.engine.aspect();
     if (this.fieldUni) {
-      const cam = this.engine.camera_basis();
-      gl.uniform3fv(this.fieldUni.u_camPos, cam.subarray(0, 3));
-      gl.uniform3fv(this.fieldUni.u_camForward, cam.subarray(3, 6));
-      gl.uniform1f(this.fieldUni.u_aspect, this.engine.aspect());
+      const cam = camera.current();
+      gl.uniform3fv(this.fieldUni.u_camPos, cam.position);
+      gl.uniform3fv(this.fieldUni.u_camForward, cam.forward);
+      gl.uniform1f(this.fieldUni.u_aspect, aspect);
     }
 
     // quad-index-buffer Phase 4: re-bind every frame — WebGL1 has no VAO, so ELEMENT_ARRAY_BUFFER is
@@ -296,16 +313,7 @@ export class FieldPass {
 
     // Buckets: flat [texture_id, start_vertex, count, …] triples, ascending id. Bind that id's tile on
     // unit 0 (u_field reads it) and draw its contiguous range. Each bucket is checked against the Uint16
-    // index cap before it draws (the drawRange helper — a frame that would wrap is an error, never a hole).
-    const drawRange = (startVertex: number, countVertex: number) => {
-      if (startVertex + countVertex > UINT16_INDEX_QUAD_CAP * VERTS_PER_QUAD_INDEXED) {
-        throw new MovebyError(
-          "FIELD_CAPACITY",
-          `${FIELD_ERRORS.FIELD_CAPACITY} (${startVertex + countVertex} vertices)`,
-        );
-      }
-      return quadRangeToIndexRange(startVertex, countVertex);
-    };
+    // index cap before it draws (`drawBucket`).
     const ranges = this.engine.field_draw_ranges();
     gl.activeTexture(gl.TEXTURE0);
     for (let i = 0; i + 2 < ranges.length; i += 3) {
@@ -315,10 +323,9 @@ export class FieldPass {
       const tex = this.fieldTextures.get(id);
       if (!tex) throw noImage(`no texture for texture_id ${id}`);
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      const { count: indexCount, offset } = drawRange(start, count);
-      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+      drawBucket(gl, start, count);
     }
-    disableAttributes(gl, this.fieldLoc); // the file program is done
+    disableAttributes(gl, this.fieldLocList); // the file program is done
 
     // ── ATLAS-CELL buckets: the fract-tile program on the field's OWN atlas. Same VBO (the verts were
     // uploaded above), so switch programs, re-bind THIS program's attributes, bind the atlas once (unit 0 is
@@ -328,23 +335,18 @@ export class FieldPass {
     if (this.fieldAtlasProgram && this.fieldAtlasLoc && atlasRanges.length > 0) {
       if (!this.fieldAtlas) throw noImage("the track has atlas-cell ground and field() has no atlas");
       gl.useProgram(this.fieldAtlasProgram);
-      const bindAtlas = (loc: number, fieldIndex: number) => {
-        if (loc < 0) return;
-        gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, STRIDE, fieldIndex * FLOAT);
-      };
-      bindAtlas(this.fieldAtlasLoc.a_cornerX, 0);
-      bindAtlas(this.fieldAtlasLoc.a_cornerY, 1);
-      bindAtlas(this.fieldAtlasLoc.a_cornerZ, 2);
-      bindAtlas(this.fieldAtlasLoc.a_u, 3);
-      bindAtlas(this.fieldAtlasLoc.a_v, 4);
+      bindFloat(gl, this.fieldAtlasLoc.a_cornerX, 0);
+      bindFloat(gl, this.fieldAtlasLoc.a_cornerY, 1);
+      bindFloat(gl, this.fieldAtlasLoc.a_cornerZ, 2);
+      bindFloat(gl, this.fieldAtlasLoc.a_u, 3);
+      bindFloat(gl, this.fieldAtlasLoc.a_v, 4);
       // Same per-frame camera uniforms as the file-tile program above — a separate program needs its own
       // uniform locations even though the value is identical this frame.
       if (this.fieldAtlasUni) {
-        const cam = this.engine.camera_basis();
-        gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.subarray(0, 3));
-        gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.subarray(3, 6));
-        gl.uniform1f(this.fieldAtlasUni.u_aspect, this.engine.aspect());
+        const cam = camera.current();
+        gl.uniform3fv(this.fieldAtlasUni.u_camPos, cam.position);
+        gl.uniform3fv(this.fieldAtlasUni.u_camForward, cam.forward);
+        gl.uniform1f(this.fieldAtlasUni.u_aspect, aspect);
       }
       gl.bindTexture(gl.TEXTURE_2D, this.fieldAtlas); // the field's own sheet — every atlas-cell bucket samples it
       // ELEMENT_ARRAY_BUFFER is still fieldIndexBuffer (bound above, before the file-tile loop) — the
@@ -360,13 +362,9 @@ export class FieldPass {
           atlasRanges[i + 2]!,
           atlasRanges[i + 3]!,
         );
-        const { count: indexCount, offset } = drawRange(
-          atlasRanges[i + 4]!,
-          atlasRanges[i + 5]!,
-        );
-        gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, offset);
+        drawBucket(gl, atlasRanges[i + 4]!, atlasRanges[i + 5]!);
       }
-      disableAttributes(gl, this.fieldAtlasLoc);
+      disableAttributes(gl, this.fieldAtlasLocList);
     }
   }
 }

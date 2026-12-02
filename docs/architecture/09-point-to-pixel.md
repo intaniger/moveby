@@ -26,7 +26,7 @@ numbers below come from a script that uses the engine's constants.
 
 - **Eye.** `Camera::at(point, x, y)`: the road centre, plus `x` metres along the road's right vector,
   plus `y` metres up ([`camera.rs:52-74`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/camera.rs#L52-L74)). `Core` holds `x` and `y`. They start at 0 and
-  `CAMERA_HEIGHT` = 2 m, and `set_camera_offset` changes them. On `track.bin` at `s = 100`, `camera_basis()`
+  `CAMERA_HEIGHT` = 2 m, and `set_camera_offset` changes them. On `track.bin` at `s = 100`, the camera that `fill_camera()` writes
   gives the eye `(−0.188, 3.202, 99.9998)`: the road is 1.20 m high there. On `home.bin` at `s = 0`,
   `set_camera_offset(1.5, 3)` moves the eye from `(0, 2, 0)` to `(1.5, 3, 0)`. Forward stays `(0, 0, 1)`.
 - **The default is exact.** With `x = 0`, `Camera::at` skips the side term instead of adding `right · 0`,
@@ -142,5 +142,5 @@ The CPU decides about whole quads, because one GLSL vertex cannot see the other 
 ([`layers/road.rs:49-59`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/layers/road.rs#L49-L59)).
 
 Sources: `camera.rs`, `base/consts.rs`, `core.rs`, the vertex shaders; a script that uses those constants
-(`CAMERA_DEPTH = 1/3.732051`); `Camera::project`, `horizon_ndc_y()` and `camera_basis()` from a scratch test
+(`CAMERA_DEPTH = 1/3.732051`); `Camera::project`, `horizon_ndc_y()` and the camera (then `camera_basis()`, now `fill_camera()`) from a scratch test
 that loads both fixtures at `1dc9e10`.

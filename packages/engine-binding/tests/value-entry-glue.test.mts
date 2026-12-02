@@ -8,6 +8,9 @@
 // `bun run --cwd packages/wasm-engine build:stable` (writes dist/ and dist-core/, both git-ignored).
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
+import { Engine } from '@repo/wasm-engine'
+import * as engineWasm from '../../wasm-engine/dist/wasm_engine_bg.wasm'
+import { SCENE_TRACK } from './scene-fixtures.mts'
 
 const GLUE = {
   full: new URL('../../wasm-engine/dist/wasm_engine_bg.js', import.meta.url),
@@ -42,4 +45,47 @@ describe('the value entry glue', () => {
       }
     })
   }
+})
+
+// frame-static-memory: the camera and the draw ranges cross the seam as views over the engine's own storage.
+// A `Vec` return would copy into a new array and free its copy through `__wbindgen_free` on every call.
+describe('the frame glue', () => {
+  const FRAME_CALLS = [
+    'fill_camera', 'camera_ptr', 'wasm_memory', 'field_draw_ranges', 'field_atlas_draw_ranges', 'text_draw_ranges',
+  ]
+  for (const [flavor, url] of Object.entries(GLUE)) {
+    it(`${flavor}: the camera and the draw-range calls neither allocate nor free`, () => {
+      const glue = readFileSync(url, 'utf8')
+      // The control: a `Vec` return DOES go through the allocator, to free its copy.
+      expect(method(glue, 'depth_bounds')).toContain('__wbindgen_free')
+      for (const name of FRAME_CALLS) {
+        const body = method(glue, name)
+        expect(body).not.toContain('__wbindgen_malloc')
+        expect(body).not.toContain('__wbindgen_free')
+      }
+    })
+  }
+})
+
+describe('the engine memory', () => {
+  it('wasm_memory() is the memory of the engine, and camera_ptr() is an address in it', () => {
+    const engine = Engine.from_config_bytes(SCENE_TRACK)
+    const memory = (engineWasm as unknown as { memory: WebAssembly.Memory }).memory
+    expect(memory).toBeInstanceOf(WebAssembly.Memory)
+    expect(engine.wasm_memory()).toBe(memory)
+    // Six floats, 4-byte aligned, inside the memory: a view over them is legal and reads what fill_camera wrote.
+    const address = engine.camera_ptr()
+    expect(address % 4).toBe(0)
+    expect(address + 6 * 4).toBeLessThanOrEqual(memory.buffer.byteLength)
+    engine.seek(25)
+    engine.fill_camera()
+    const view = new Float32Array(memory.buffer, address, 6)
+    expect(view[1]).toBe(2) // CAMERA_HEIGHT: the eye is 2 m above the route at the default seat
+    expect(Math.hypot(view[3]!, view[4]!, view[5]!)).toBeCloseTo(1, 5) // forward is a unit vector
+    // The address does not move: the same view reads the next frame's camera.
+    const first = Array.from(view)
+    engine.seek(60)
+    engine.fill_camera()
+    expect(Array.from(view)).not.toEqual(first)
+  })
 })

@@ -1,5 +1,6 @@
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+import type { Engine } from "@repo/wasm-engine";
 import { MovebyError } from "./errors";
 
 // quad-index-buffer RFC: one quad = 4 UNIQUE corners (BL,BR,TR,TL), drawn via ELEMENT_ARRAY_BUFFER
@@ -62,15 +63,12 @@ export function assertMipmapable(code: string, message: string, what: string, bi
   }
 }
 
-/// Convert one `field_draw_ranges()`/`text_draw_ranges()` `[startVertex, countVertex]` bucket
-/// (vertex units, counted in VERTS_PER_QUAD_INDEXED-per-quad currency post-dedupe) to the
-/// `[count, offset]` `gl.drawElements` wants (index-entry count, byte offset into the index
-/// buffer). Fails loud on a non-quad-aligned bucket — a bug the truncating division would
-/// otherwise silently swallow — rather than ever emitting a torn quad.
-export function quadRangeToIndexRange(
-  startVertex: number,
-  countVertex: number,
-): { count: number; offset: number } {
+/// Draw one `field_draw_ranges()`/`text_draw_ranges()` `[startVertex, countVertex]` bucket: convert it (vertex
+/// units, counted in VERTS_PER_QUAD_INDEXED-per-quad currency post-dedupe) to what `gl.drawElements` wants (an
+/// index-entry count, a byte offset into the index buffer), and draw. Fails loud on a non-quad-aligned
+/// bucket — a bug the truncating division would otherwise silently swallow — rather than ever emitting a
+/// torn quad. It makes no object: the two numbers go straight into the call (frame-static-memory).
+export function drawQuadRange(gl: WebGLRenderingContext, startVertex: number, countVertex: number): void {
   if (
     startVertex % VERTS_PER_QUAD_INDEXED !== 0 ||
     countVertex % VERTS_PER_QUAD_INDEXED !== 0
@@ -81,13 +79,60 @@ export function quadRangeToIndexRange(
   }
   const quadStart = startVertex / VERTS_PER_QUAD_INDEXED;
   const quadCount = countVertex / VERTS_PER_QUAD_INDEXED;
-  return { count: quadCount * 6, offset: quadStart * 6 * 2 };
+  gl.drawElements(gl.TRIANGLES, quadCount * 6, gl.UNSIGNED_SHORT, quadStart * 6 * 2);
+}
+
+// The camera scratch is `[eye x, y, z, forward x, y, z]` (`Engine.fill_camera`): two parts of three floats.
+const CAMERA_PART_FLOATS = 3;
+const CAMERA_PART_BYTES = CAMERA_PART_FLOATS * Float32Array.BYTES_PER_ELEMENT;
+
+/// The camera of the frame as two views over the engine's own scratch (`Engine.fill_camera`), for the
+/// `u_camPos` and `u_camForward` uniforms of the road, the field and the scenery. The views are made once, and
+/// they live as long as the engine does: a frame allocates nothing for the camera (frame-static-memory).
+///
+/// A view is valid until WebAssembly memory grows. The growth replaces `memory.buffer`, and a view of the old
+/// buffer has length 0: `uniform3fv` of it sets nothing, and the uniform keeps the last frame's camera, with
+/// no error (PRINCIPLES.md §7). So every pass asks `current()` just before it uploads. It compares the buffer
+/// by identity, makes the views again on a change, and allocates nothing otherwise.
+///
+/// The scene calls `engine.fill_camera()` once per frame, after the frame's position is set, and before the
+/// first pass draws.
+export class CameraViews {
+  /// The eye: `[x, y, z]` of the camera, world space.
+  position: Float32Array;
+  /// The direction the camera looks along: `[x, y, z]`. The shader derives `right` from it.
+  forward: Float32Array;
+  private readonly memory: WebAssembly.Memory;
+  /// The byte address of the scratch in `memory`: the engine's, and it does not move.
+  private readonly address: number;
+  /// The buffer that both views are over. Another buffer in `memory` means that memory grew.
+  private buffer: ArrayBufferLike;
+
+  constructor(engine: Engine) {
+    this.memory = engine.wasm_memory();
+    this.address = engine.camera_ptr();
+    this.buffer = this.memory.buffer;
+    this.position = new Float32Array(this.buffer, this.address, CAMERA_PART_FLOATS);
+    this.forward = new Float32Array(this.buffer, this.address + CAMERA_PART_BYTES, CAMERA_PART_FLOATS);
+  }
+
+  /// Both views, over the memory as it is now.
+  current(): CameraViews {
+    if (this.memory.buffer !== this.buffer) {
+      this.buffer = this.memory.buffer;
+      this.position = new Float32Array(this.buffer, this.address, CAMERA_PART_FLOATS);
+      this.forward = new Float32Array(this.buffer, this.address + CAMERA_PART_BYTES, CAMERA_PART_FLOATS);
+    }
+    return this;
+  }
 }
 
 /// Turn off the attribute arrays a program was given. The enabled set is global GL state: an array left on
 /// stays on for every program after it. -1 is a slot the GLSL compiler removed, which was never turned on.
-export function disableAttributes(gl: WebGLRenderingContext, locations: Record<string, number>): void {
-  for (const location of Object.values(locations)) {
+/// The pass builds `locations` ONCE, in its constructor: a list made here would be a new array each frame.
+export function disableAttributes(gl: WebGLRenderingContext, locations: readonly number[]): void {
+  for (let i = 0; i < locations.length; i++) {
+    const location = locations[i]!;
     if (location >= 0) gl.disableVertexAttribArray(location);
   }
 }

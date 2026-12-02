@@ -21,7 +21,7 @@ attribute float a_s;         // road-SURFACE arc-length (m) at this corner, RAW 
 attribute vec3  a_divider;   // PER-QUAD: (pattern 0=Dashed/1=Solid/2=Double, dashOn m, dashGap m)
 attribute vec3  a_color;     // PER-QUAD: divider colour, RGB 0..1
 
-// Camera — Rust builds ONE camera per frame (Engine::camera_basis) and forwards it opaquely; JS computes
+// Camera — Rust builds ONE camera per frame (Engine::fill_camera) and forwards it opaquely; JS computes
 // no camera math, exactly as it forwarded opaque pre-projected vertices before this RFC.
 uniform vec3  u_camPos;      // camera eye, world-space (Camera::pos, camera.rs)
 uniform vec3  u_camForward;  // unit look direction (Camera::forward)
