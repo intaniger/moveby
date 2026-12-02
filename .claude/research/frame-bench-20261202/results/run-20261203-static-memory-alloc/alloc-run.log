@@ -1,0 +1,258 @@
+frame bench: 6 scenes × 4 passes × 5 launches, 3000 frames (+300 warm) each; @i7r.tech/moveby 0.0.21-ywc
+ -InternalBattery-0 (id=23593059)	97%; charging; 0:29 remaining present: true
+  21:36:07 chaos cpu: sampling…
+  chaos           cpu   943 B/frame sampled
+         104 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          80 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          64 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          62 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          61 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          42 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          41 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          40 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          40 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          38 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          38 B  fillSky dist/index.js:47:10 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          36 B  (no library or harness frame)
+          33 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          32 B  draw dist/index.js:407:7 → js-to-wasm:i:n
+               (no direct call in this function: an inlined callee made it)
+          30 B  draw dist/index.js:1226:7 → fill_text_and_view
+               index.js:1232  packages/engine-binding/src/passes/text.ts:197  const view = this.engine.fill_text_and_view();
+          29 B  draw dist/index.js:1226:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+  21:36:34 chaos clear: sampling…
+  chaos           clear 241 B/frame sampled
+         109 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          68 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          37 B  (no library or harness frame)
+          27 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → Float64Array
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → (self)
+  21:37:02 launch-night cpu: sampling…
+  launch-night    cpu   933 B/frame sampled
+         117 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+         104 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          86 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          64 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          60 B  draw dist/index.js:1226:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          58 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          57 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          36 B  fillSky dist/index.js:47:10 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          35 B  (no library or harness frame)
+          26 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          25 B  draw dist/index.js:1060:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          24 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          24 B  (anonymous) dist/index.js:1525:3 → (self)
+               index.js:1526  packages/engine-binding/src/scene-module.ts:494  (fill, v) => fill(v[0], v[1], v[2]),
+               index.js:1527  packages/engine-binding/src/scene-module.ts:495  (fill, v) => fill(v[0], v[1], v[2], v[3]),
+               index.js:1528  packages/engine-binding/src/scene-module.ts:496  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4]),
+               index.js:1529  packages/engine-binding/src/scene-module.ts:497  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5]),
+               index.js:1530  packages/engine-binding/src/scene-module.ts:498  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
+               index.js:1531  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+               index.js:1533  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  var FILL_MANY = (fill, values) => Reflect.apply(fill, undefined, value
+  21:37:29 launch-night clear: sampling…
+  launch-night    clear 250 B/frame sampled
+         107 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          84 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          34 B  (no library or harness frame)
+          25 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → (self)
+  21:37:57 log_1 cpu: sampling…
+  log_1           cpu   803 B/frame sampled
+         116 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+         102 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          66 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          63 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          63 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          60 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          60 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          57 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          57 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          37 B  fillSky dist/index.js:47:10 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          35 B  (no library or harness frame)
+          27 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          24 B  draw dist/index.js:1060:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          13 B  draw dist/index.js:712:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          10 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          10 B  (anonymous) dist/index.js:1524:3 → (self)
+               index.js:1525  packages/engine-binding/src/scene-module.ts:493  (fill, v) => fill(v[0], v[1]),
+               index.js:1526  packages/engine-binding/src/scene-module.ts:494  (fill, v) => fill(v[0], v[1], v[2]),
+               index.js:1527  packages/engine-binding/src/scene-module.ts:495  (fill, v) => fill(v[0], v[1], v[2], v[3]),
+               index.js:1528  packages/engine-binding/src/scene-module.ts:496  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4]),
+               index.js:1529  packages/engine-binding/src/scene-module.ts:497  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5]),
+               index.js:1530  packages/engine-binding/src/scene-module.ts:498  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
+               index.js:1531  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+               index.js:1533  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  var FILL_MANY = (fill, values) => Reflect.apply(fill, undefined, value
+  21:38:24 log_1 clear: sampling…
+  log_1           clear 227 B/frame sampled
+         103 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          62 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          36 B  (no library or harness frame)
+          27 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+  21:38:52 quick-start cpu: sampling…
+  quick-start     cpu   946 B/frame sampled
+         133 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         118 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+         107 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          67 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          63 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          60 B  draw dist/index.js:1226:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          59 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          36 B  fillSky dist/index.js:47:10 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          35 B  (no library or harness frame)
+          26 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          24 B  draw dist/index.js:1060:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          13 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          12 B  draw dist/index.js:712:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+  21:39:19 quick-start clear: sampling…
+  quick-start     clear 191 B/frame sampled
+         103 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          34 B  (no library or harness frame)
+          29 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          24 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → Uint8Array
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → (self)
+  21:39:47 switchbacks cpu: sampling…
+  switchbacks     cpu   1004 B/frame sampled
+         126 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+         110 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+         103 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+         102 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          71 B  draw dist/index.js:1226:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          61 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          61 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          60 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          56 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          36 B  fillSky dist/index.js:47:10 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          35 B  (no library or harness frame)
+          26 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          25 B  (anonymous) dist/index.js:1526:3 → (self)
+               index.js:1527  packages/engine-binding/src/scene-module.ts:495  (fill, v) => fill(v[0], v[1], v[2], v[3]),
+               index.js:1528  packages/engine-binding/src/scene-module.ts:496  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4]),
+               index.js:1529  packages/engine-binding/src/scene-module.ts:497  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5]),
+               index.js:1530  packages/engine-binding/src/scene-module.ts:498  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
+               index.js:1531  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+               index.js:1533  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  var FILL_MANY = (fill, values) => Reflect.apply(fill, undefined, value
+          25 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          24 B  draw dist/index.js:1060:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+  21:40:15 switchbacks clear: sampling…
+  switchbacks     clear 276 B/frame sampled
+         107 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+         104 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          37 B  (no library or harness frame)
+          27 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → Promise
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → (self)
+           0 B  (anonymous) 127.0.0.1:59104/bench.js:140:22 → (self)
+  21:40:42 tiger_teaching cpu: sampling…
+  tiger_teaching  cpu   784 B/frame sampled
+         124 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+         102 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          65 B  draw dist/index.js:407:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          64 B  draw dist/index.js:1609:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:407:7 → __wbindgen_cast_0000000000000002
+               (no direct call in this function: an inlined callee made it)
+          62 B  draw dist/index.js:906:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          61 B  draw dist/index.js:712:7 → __wbindgen_cast_0000000000000001
+               (no direct call in this function: an inlined callee made it)
+          58 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          54 B  draw dist/index.js:1876:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          35 B  (no library or harness frame)
+          25 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+          22 B  draw dist/index.js:1060:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          14 B  draw dist/index.js:1609:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          12 B  draw dist/index.js:712:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+          10 B  (anonymous) dist/index.js:1524:3 → (self)
+               index.js:1525  packages/engine-binding/src/scene-module.ts:493  (fill, v) => fill(v[0], v[1]),
+               index.js:1526  packages/engine-binding/src/scene-module.ts:494  (fill, v) => fill(v[0], v[1], v[2]),
+               index.js:1527  packages/engine-binding/src/scene-module.ts:495  (fill, v) => fill(v[0], v[1], v[2], v[3]),
+               index.js:1528  packages/engine-binding/src/scene-module.ts:496  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4]),
+               index.js:1529  packages/engine-binding/src/scene-module.ts:497  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5]),
+               index.js:1530  packages/engine-binding/src/scene-module.ts:498  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6]),
+               index.js:1531  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  (fill, v) => fill(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+               index.js:1533  (no source line with this text; the bundle section is packages/engine-binding/src/scene-module.ts)  var FILL_MANY = (fill, values) => Reflect.apply(fill, undefined, value
+           6 B  draw dist/index.js:906:7 → (self)
+               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)
+  21:41:10 tiger_teaching clear: sampling…
+  tiger_teaching  clear 230 B/frame sampled
+         102 B  frame 127.0.0.1:59104/bench.js:142:19 → from
+          67 B  inputsAt 127.0.0.1:59104/bench.js:60:18 → (self)
+          36 B  (no library or harness frame)
+          25 B  frame 127.0.0.1:59104/bench.js:142:19 → (self)
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → Float64Array
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → Uint8Array
+           0 B  pass 127.0.0.1:59104/bench.js:108:14 → (self)
+allocations: /Users/intaniger/works/moveby/.claude/research/frame-bench-20261202/results/run-20261203-static-memory-alloc/alloc.json
+forbidden allocations: none above 16 B/frame (rules: values,clearToGround:(self),fillSky:(self),passes/road.ts#draw:(self),passes/field.ts#draw:(self),passes/scenery.ts#draw:(self),passes/text.ts#draw:(self),drawBucket:(self),drawQuadRange:(self),slice,subarray,camera_basis,getArrayF32FromWasm0)
+bun .claude/research/frame-bench-20261202/bench.mts --alloc --pkg  --port 933  47.56s user 14.23s system 18% cpu 5:31.54 total
+exit=0

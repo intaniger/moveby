@@ -17,9 +17,13 @@ const HERE = import.meta.dir;
 const ROOT = join(HERE, "../../..");
 const SITE = join(ROOT, "apps/site");
 const BUILD = join(SITE, "build");
-const PKG = join(SITE, "node_modules/@i7r.tech/moveby");
+// The package the page draws with: the npm copy that apps/site installs, or `--pkg <dir>` (relative to the
+// repository root), for example `packages/moveby`, the workspace build of the tree.
+const PKG_DIR = (() => { const i = process.argv.indexOf("--pkg"); return i >= 0 ? process.argv[i + 1] : undefined; })();
+const PKG = PKG_DIR ? join(ROOT, PKG_DIR) : join(SITE, "node_modules/@i7r.tech/moveby");
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const PORT = 9336;
+// The DevTools port. Two benches on one port attach to each other's page: give a second run its own port.
+const PORT_DEFAULT = 9336;
 const PASSES = ["cpu", "gpu", "sync", "base"] as const;
 type PassKind = (typeof PASSES)[number];
 
@@ -31,9 +35,25 @@ const { values: args } = parseArgs({
     scenes: { type: "string" },
     profile: { type: "boolean", default: false },
     trace: { type: "boolean", default: false },
+    gc: { type: "boolean", default: false },
+    // The positive control of --gc: force a full GC this many ms into every cpu pass (HeapProfiler.collectGarbage).
+    "force-gc-at": { type: "string" },
+    // Which code allocates the garbage: V8's sampling heap profiler over a cpu pass and a clear pass per scene.
+    alloc: { type: "boolean", default: false },
+    // With --alloc: the package to draw with (see PKG above), and the allocation rules that fail the run.
+    // A rule is a callee (`values`), or a function and its own code (`fillSky:(self)`), or the same with the
+    // source file of the function in front (`passes/road.ts#draw:(self)`: `draw` of that file only). A `(self)`
+    // rule matches only a function whose own code has a closure, a spread, an object literal or `Object.values`.
+    // The run exits 1 when a cpu pass has a binding site that matches a rule and allocates more than --floor
+    // bytes per frame.
+    pkg: { type: "string" },
+    forbid: { type: "string" },
+    floor: { type: "string", default: "16" },
+    port: { type: "string" },
     out: { type: "string" },
   },
 });
+const PORT = Number(args.port ?? PORT_DEFAULT);
 const LAUNCHES = Number(args.launches);
 const FRAMES = Number(args.frames);
 const WARM = Number(args.warm);
@@ -98,6 +118,10 @@ interface Page {
 }
 
 async function openChrome(): Promise<Page> {
+  // A port that already answers belongs to another Chrome: attaching to it would drive another run's page.
+  if (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)) {
+    throw new Error(`port ${PORT} already has a DevTools server (another bench?): pass --port`);
+  }
   const profile = mkdtempSync(join(tmpdir(), "moveby-frame-bench-"));
   const instance = Bun.spawn(
     [CHROME, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run",
@@ -315,6 +339,245 @@ function traceFrames(events: any[]) {
   };
 }
 
+// ── GC: which frames a garbage collection fell on (--gc) ──────────────────────────────────────────────
+
+/// Only the GC categories (they emit nothing between collections) and the user-timing anchor. No `v8`, no
+/// `devtools.timeline`: those emit on every frame, whether or not a GC runs.
+const GC_CATEGORIES = ["disabled-by-default-v8.gc", "disabled-by-default-cppgc", "blink.user_timing"];
+
+/// The kind of one merged GC interval, named by its outermost slice.
+function gcKind(name: string): string {
+  if (name === "V8.GC_SCAVENGER" || name === "V8.GC_MINOR_MARK_SWEEPER") return "minor";
+  if (name === "V8.GC_MARK_COMPACTOR") return "major";
+  if (name.startsWith("V8.GC_MC_INCREMENTAL")) return "incremental-mark";
+  if (name.startsWith("CppGC.")) return "blink";
+  return `other: ${name}`;
+}
+
+/// One pass under a GC-only trace. The page's main thread is the thread of the anchor mark, and the anchor maps
+/// the trace clock to performance.now(): page ms = (ts − offset) / 1000.
+async function gcPass(page: Page, kind: string, forceAt?: number) {
+  const events: any[] = [];
+  const stop = page.on("Tracing.dataCollected", (params) => events.push(...params.value));
+  const complete = new Promise<void>((resolve) => { const off = page.on("Tracing.tracingComplete", () => { off(); resolve(); }); });
+  await page.send("Tracing.start", { traceConfig: { recordMode: "recordAsMuchAsPossible", includedCategories: GC_CATEGORIES }, transferMode: "ReportEvents" });
+  await page.evaluate(`performance.mark("gc-anchor")`);
+  const heapBefore = await page.send("Runtime.getHeapUsage");
+  const forced = forceAt !== undefined && kind === "cpu"
+    ? Bun.sleep(forceAt).then(async () => { const at = await page.evaluate<number>("performance.now()"); await page.send("HeapProfiler.collectGarbage"); return at; })
+    : null;
+  const result = await page.evaluate<any>(`bench.pass(${JSON.stringify(kind)}, ${FRAMES}, ${WARM}, true)`);
+  const forcedAt = forced ? await forced : null;
+  const heapAfter = await page.send("Runtime.getHeapUsage");
+  await page.send("Tracing.end");
+  await complete;
+  stop();
+  return { result, gc: gcFrames(events, result), heap: { usedBefore: heapBefore.usedSize, usedAfter: heapAfter.usedSize }, forcedAt };
+}
+
+/// Merge the GC slices of each renderer thread into pauses, put each main-thread pause on its frame, and sum
+/// the background GC time of the other renderer threads.
+function gcFrames(events: any[], result: any) {
+  const anchor = events.find((e) => e.name === "gc-anchor" && e.cat === "blink.user_timing");
+  if (!anchor || !result?.frames) throw new Error("--gc: no anchor mark in the trace, or no frame record from the page");
+  const offset = anchor.ts - anchor.args.data.startTime * 1000; // µs
+  const main = `${anchor.pid}:${anchor.tid}`;
+  const slices = events.filter((e) => e.ph === "X" && e.pid === anchor.pid && e.dur > 0 && /v8\.gc|cppgc/.test(e.cat ?? ""));
+  const byThread = new Map<string, any[]>();
+  for (const e of slices) {
+    const key = `${e.pid}:${e.tid}`;
+    if (!byThread.has(key)) byThread.set(key, []);
+    byThread.get(key)!.push(e);
+  }
+  // One GC is a run of sibling slices (safepoint, prologue, the collection, epilogue) with gaps of a few µs. The
+  // positive control (gc-control-20261203) shows the gaps between slices of one GC under 0.5 ms, and the gaps
+  // between two GCs at 2 ms or more. So slices closer than 0.5 ms are one pause. Its kind is the strongest
+  // kind among its slices. Merged intervals [from, to, kind], in µs of the trace clock.
+  const GAP_US = 500;
+  const RANK = ["major", "minor", "incremental-mark", "blink"];
+  const rank = (kind: string) => (RANK.includes(kind) ? RANK.indexOf(kind) : RANK.length);
+  const pauses = (key: string, gapUs: number) => {
+    const out: [number, number, string][] = [];
+    for (const e of (byThread.get(key) ?? []).sort((a, b) => a.ts - b.ts || b.dur - a.dur)) {
+      const last = out[out.length - 1];
+      const kind = gcKind(e.name);
+      if (last && e.ts <= last[1] + gapUs) {
+        last[1] = Math.max(last[1], e.ts + e.dur);
+        if (rank(kind) < rank(last[2])) last[2] = kind;
+      } else out.push([e.ts, e.ts + e.dur, kind]);
+    }
+    return out;
+  };
+  const { frameAt, workFrom, workTo } = result.frames as { frameAt: number[]; workFrom: number[]; workTo: number[] };
+  const onMain = pauses(main, GAP_US).map(([a, b, kind]) => {
+    const from = (a - offset) / 1000; // page ms
+    const to = (b - offset) / 1000;
+    // The frame: the last rAF timestamp at or before the pause start (−1: before the first frame).
+    let lo = -1, hi = frameAt.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frameAt[mid]! <= from) lo = mid; else hi = mid - 1; }
+    const k = lo;
+    const inWork = k >= 0 ? Math.max(0, Math.min(to, workTo[k]!) - Math.max(from, workFrom[k]!)) : 0;
+    return { frame: k - WARM, kind, ms: to - from, atMs: from, inWorkMs: inWork };
+  });
+  const end = frameAt[frameAt.length - 1]! + 50;
+  const inPass = onMain.filter((p) => p.frame >= -WARM && p.atMs <= end);
+  let backgroundMs = 0;
+  for (const key of byThread.keys()) {
+    if (key === main) continue;
+    for (const [a, b] of pauses(key, 0)) if ((a - offset) / 1000 >= frameAt[0]! && (a - offset) / 1000 <= end) backgroundMs += (b - a) / 1000;
+  }
+  return { mainThread: inPass, outsidePass: onMain.length - inPass.length, backgroundMs };
+}
+
+// ── Allocation: which code allocates the bytes that a GC later collects (--alloc) ─────────────────────
+
+/// One pass under V8's sampling heap profiler. The two include flags keep the samples of objects that a
+/// minor or a major GC already collected: those are exactly the garbage. Every sample is put on two keys:
+/// its own frame (often a builtin such as `slice`), and the first library or harness frame on its stack
+/// (the line of our code that asked for it). selfSize is V8's estimate of the bytes, scaled by the interval.
+async function allocPass(page: Page, kind: string, interval: number) {
+  await page.send("HeapProfiler.enable");
+  await page.send("HeapProfiler.collectGarbage");
+  await page.send("HeapProfiler.startSampling", {
+    samplingInterval: interval, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true,
+  });
+  await page.evaluate(`bench.pass(${JSON.stringify(kind)}, ${FRAMES}, ${WARM})`);
+  const { profile } = await page.send("HeapProfiler.stopSampling");
+  await page.send("HeapProfiler.disable");
+  const where = (f: { functionName: string; url: string; lineNumber: number; columnNumber: number }) =>
+    `${f.functionName || "(anonymous)"} ${f.url ? `${f.url.split("/").slice(-2).join("/")}:${f.lineNumber + 1}:${f.columnNumber + 1}` : "(native)"}`;
+  // The line of our code that asked for the bytes: the deepest frame in the binding bundle (dist/index.js),
+  // else in the wasm-bindgen glue, else in the harness. `via` is the frame that allocated (a builtin such as
+  // `slice`, or the glue's cast intrinsic), so a key reads "this line, through that call".
+  const isBinding = (url: string) => url.endsWith("/pkg/dist/index.js");
+  const isGlue = (url: string) => url.includes("/pkg/dist/engine/");
+  const isHarness = (url: string) => url.endsWith("/bench.js");
+  const self: Record<string, number> = {};
+  const sites: Record<string, { bytes: number; frame: any; callee: string; via: Record<string, number> }> = {};
+  let total = 0;
+  const walk = (node: any, path: any[]) => {
+    const here = [...path, node.callFrame];
+    if (node.selfSize > 0) {
+      total += node.selfSize;
+      const via = where(node.callFrame);
+      self[via] = (self[via] ?? 0) + node.selfSize;
+      const deepest = (test: (url: string) => boolean) => [...here].reverse().find((f) => test(f.url));
+      const site = deepest(isBinding) ?? deepest(isGlue) ?? deepest(isHarness);
+      // The profile names a function by where it STARTS, not by the line that allocates. The callee that the
+      // site called (the frame just below it) pins the line: "(self)" means the site's own code allocated.
+      const below = site ? here[here.lastIndexOf(site) + 1] : undefined;
+      const callee = below ? below.functionName || "(anonymous)" : "(self)";
+      const key = site ? `${where(site)} → ${callee}` : "(no library or harness frame)";
+      sites[key] ??= { bytes: 0, frame: site ?? null, callee, via: {} };
+      sites[key].bytes += node.selfSize;
+      sites[key].via[via] = (sites[key].via[via] ?? 0) + node.selfSize;
+    }
+    for (const child of node.children ?? []) walk(child, here);
+  };
+  walk(profile.head, []);
+  const n = FRAMES + WARM;
+  const bySite = Object.entries(sites).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 40).map(([key, s]) => ({
+    key, bytesPerFrame: s.bytes / n,
+    lines: s.frame && isBinding(s.frame.url) ? callLines(s.frame.lineNumber, s.callee) : null,
+    via: Object.entries(s.via).sort((a, b) => b[1] - a[1]).map(([v, b]) => ({ via: v, bytesPerFrame: b / n })),
+  }));
+  // Every site, with the function that holds it and that function's source file, for the --forbid rules.
+  const allSites = Object.entries(sites).map(([key, s]) => ({
+    key, bytesPerFrame: s.bytes / n, callee: s.callee,
+    functionName: s.frame?.functionName || "(anonymous)",
+    file: s.frame && isBinding(s.frame.url) ? bundleFile(s.frame.lineNumber) : null,
+    // How many lines of the function's own code can allocate (an arrow function, a spread, an object literal,
+    // `Object.values`). With none, a `(self)` site is a boxed number: a double read from a typed array, passed
+    // to a call that the JIT has not yet optimised. The library cannot remove that, so no rule names it.
+    constructs: s.callee === "(self)" && s.frame && isBinding(s.frame.url) ? callLines(s.frame.lineNumber, "(self)").length : 0,
+  }));
+  const bySelf = Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([key, b]) => ({ key, bytesPerFrame: b / n }));
+  return { kind, interval, frames: n, totalBytes: total, bytesPerFrame: total / n, bySite, bySelf, allSites };
+}
+
+/// The bundle has no source map, but it is not minified: a line of dist/index.js is a line of the binding
+/// source, as text. Find that text in packages/engine-binding/src. The npm build (0.0.21-ywc) may predate the
+/// tree, so a line with no match, or with several, says so instead of guessing.
+let DIST_LINES: string[] | null = null;
+const distLines = () => (DIST_LINES ??= readFileSync(join(PKG, "dist/index.js"), "utf8").split("\n"));
+let SOURCE_LINES: { file: string; line: number; text: string }[] | null = null;
+function sourceOf(distLine: number): string {
+  const lines = distLines();
+  const text = lines[distLine]?.trim();
+  if (!text) return "(no dist text)";
+  if (!SOURCE_LINES) {
+    SOURCE_LINES = [];
+    const base = join(ROOT, "packages/engine-binding/src");
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith(".ts")) readFileSync(path, "utf8").split("\n").forEach((t, i) =>
+          SOURCE_LINES!.push({ file: path.slice(ROOT.length + 1), line: i + 1, text: t.trim() }));
+      }
+    };
+    walk(base);
+  }
+  // A TypeScript line loses its annotations in the bundle (`: Type`, a non-null `!`), and `1.0` prints as `1`.
+  const bare = (t: string) => t.replace(/:\s*[A-Za-z_$][\w$.<>\[\]| ]*(?=\s*[,)=])/g, "").replace(/!(?=[.\[);,])/g, "")
+    .replace(/(\d)\.0\b/g, "$1").replace(/\s+/g, " ");
+  // The bundle marks each source file with a `// ../engine-binding/src/<file>.ts` line: the section of this
+  // line names its file. Inside that file, the k-th equal line of the section is the k-th equal source line.
+  let from = distLine;
+  while (from > 0 && !/^\/\/ \.\.\/engine-binding\/src\/.+\.ts$/.test(lines[from]!)) from--;
+  const file = lines[from]!.replace(/^\/\/ \.\.\//, "packages/");
+  const same = (t: string) => bare(t.trim()) === bare(text);
+  let ordinal = 0;
+  for (let k = from + 1; k < distLine; k++) if (same(lines[k]!)) ordinal++;
+  const hits = SOURCE_LINES.filter((l) => l.file === file && same(l.text));
+  if (hits[ordinal]) return `${file}:${hits[ordinal]!.line}`;
+  const anywhere = SOURCE_LINES.filter((l) => same(l.text));
+  if (anywhere.length === 0) return `(no source line with this text; the bundle section is ${file})`;
+  return `(${anywhere.length} candidate source lines: ${anywhere.slice(0, 4).map((h) => `${h.file}:${h.line}`).join(", ")})`;
+}
+
+/// The source file of a bundle line (0-based): the nearest `// ../engine-binding/src/<file>.ts` marker above it,
+/// as `<file>.ts` (for example `passes/road.ts`).
+function bundleFile(distLine: number): string | null {
+  const lines = distLines();
+  for (let k = distLine; k >= 0; k--) {
+    const marker = /^\/\/ \.\.\/engine-binding\/src\/(.+\.ts)$/.exec(lines[k]!);
+    if (marker) return marker[1]!;
+  }
+  return null;
+}
+
+/// The sites of one pass that a --forbid rule matches and that allocate above the floor.
+function forbidden(sites: { key: string; bytesPerFrame: number; callee: string; functionName: string; file: string | null; constructs: number }[], rules: string[], floor: number) {
+  return sites.filter((site) => site.bytesPerFrame > floor && rules.some((rule) => {
+    const [where, name] = rule.includes("#") ? rule.split("#") as [string, string] : [null, rule];
+    if (where && !(site.file ?? "").endsWith(where)) return false;
+    const self = /^(.+):\(self\)$/.exec(name);
+    // A `(self)` rule needs a construct in the function's own code: a boxed number alone does not match.
+    return self ? site.callee === "(self)" && site.functionName === self[1] && site.constructs > 0 : site.callee === name;
+  }));
+}
+
+/// The lines of one bundle function (it starts at `start`, 0-based, and ends at the first later line with its
+/// indentation and a closing brace) that call `callee`: `callee(`, `.callee(`. For "(self)", the lines whose own
+/// code can allocate: an arrow function, a spread, an object literal, `Object.values`. Each comes with its source.
+function callLines(start: number, callee: string) {
+  const lines = distLines();
+  const indent = lines[start]!.length - lines[start]!.trimStart().length;
+  let end = start + 1;
+  while (end < lines.length && !(lines[end]!.trim().startsWith("}") && lines[end]!.length - lines[end]!.trimStart().length === indent)) end++;
+  const test = callee === "(self)"
+    ? (t: string) => /=>|\.\.\.|(^|[=(,]|return)\s*\{\s*\w+[:,}]|Object\.values/.test(t)
+    : (t: string) => new RegExp(`(^|[^\\w$])${callee.replace(/[$]/g, "\\$")}\\(`).test(t);
+  const out: { dist: number; text: string; source: string }[] = [];
+  for (let k = start + 1; k < end; k++) if (test(lines[k]!)) out.push({ dist: k + 1, text: lines[k]!.trim(), source: sourceOf(k) });
+  return out;
+}
+
+/// A DevTools call that cannot hang the run: it fails after `ms`.
+const within = <T>(ms: number, what: string, promise: Promise<T>) =>
+  Promise.race([promise, Bun.sleep(ms).then(() => { throw new Error(`timed out after ${ms} ms: ${what}`); })]);
+
 // ── The run ──────────────────────────────────────────────────────────────────────────────────────────
 
 /// A small seeded shuffle, so each launch takes the scenes in its own order, and the order is on record.
@@ -346,6 +609,7 @@ console.log(machine.pmset.split("\n").pop());
 
 type Raw = { launch: number; scene: string; pass: PassKind; order: number; time: number[] | null; raf: number[] | null; disjointFrames?: number; unresolved?: number };
 const raw: Raw[] = [];
+const gcs: any[] = [];
 const runs: any[] = [];
 const profiles: any[] = [];
 
@@ -377,6 +641,51 @@ if (args.trace) {
   process.exit(0);
 }
 
+if (args.alloc) {
+  const page = await openChrome();
+  const out: any[] = [];
+  const violations: any[] = [];
+  try {
+    await page.send("Page.navigate", { url });
+    for (let k = 0; k < 100 && !(await page.evaluate<boolean>("Boolean(window.bench?.ready)").catch(() => false)); k++) await Bun.sleep(100);
+    for (const variant of VARIANTS) {
+      await within(60_000, `load ${variant.id}`, page.evaluate(`bench.load(${JSON.stringify(variant)})`));
+      for (const kind of ["cpu", "clear"]) {
+        console.log(`  ${new Date().toISOString().slice(11, 19)} ${variant.id} ${kind}: sampling…`);
+        const result = await within(180_000, `${variant.id} ${kind}`, allocPass(page, kind, 256));
+        out.push({ scene: variant.id, ...result });
+        if (kind === "cpu" && args.forbid) {
+          const found = forbidden(result.allSites, args.forbid.split(","), Number(args.floor));
+          for (const site of found) console.log(`      FORBIDDEN ${site.bytesPerFrame.toFixed(0).padStart(5)} B  ${site.key}`);
+          violations.push(...found.map((site) => ({ scene: variant.id, ...site })));
+        }
+        console.log(`  ${variant.id.padEnd(15)} ${kind.padEnd(5)} ${result.bytesPerFrame.toFixed(0)} B/frame sampled`);
+        for (const { key, bytesPerFrame, lines } of result.bySite.slice(0, 16)) {
+          console.log(`      ${bytesPerFrame.toFixed(0).padStart(6)} B  ${key}`);
+          for (const l of lines ?? []) console.log(`               index.js:${l.dist}  ${l.source}  ${l.text.slice(0, 70)}`);
+          // No call in the body: V8 inlined the function that made the call (for example the glue's `.slice()`).
+          if (lines && lines.length === 0) console.log(key.endsWith("(self)")
+            ? `               (the function's own code, with no closure, spread or literal: a boxed number or an inlined builtin)`
+            : `               (no direct call in this function: an inlined callee made it)`);
+        }
+        writeFileSync(join(OUT, "alloc.json"), JSON.stringify({ pkgVersion, frames: FRAMES, warm: WARM, passes: out }, null, 1));
+      }
+    }
+    if (page.problems.length) throw new Error(`page problems:\n${page.problems.join("\n")}`);
+  } finally {
+    await page.close();
+    server.stop(true);
+  }
+  writeFileSync(join(OUT, "alloc.json"), JSON.stringify({ pkgVersion, frames: FRAMES, warm: WARM, passes: out }, null, 1));
+  console.log(`allocations: ${join(OUT, "alloc.json")}`);
+  if (args.forbid) {
+    console.log(violations.length
+      ? `forbidden allocations: ${violations.length} site(s) above ${args.floor} B/frame`
+      : `forbidden allocations: none above ${args.floor} B/frame (rules: ${args.forbid})`);
+  }
+  process.exit(violations.length ? 1 : 0);
+}
+
 for (let launch = 1; launch <= LAUNCHES; launch++) {
   const page = await openChrome();
   try {
@@ -396,7 +705,18 @@ for (let launch = 1; launch <= LAUNCHES; launch++) {
       // The pass order rotates with the launch, so no pass always runs first (cold) or last (hot).
       const passes = PASSES.map((_, k) => PASSES[(k + launch - 1) % PASSES.length]!);
       for (const kind of passes) {
-        const result = await page.evaluate<any>(`bench.pass(${JSON.stringify(kind)}, ${FRAMES}, ${WARM})`);
+        let result: any;
+        if (args.gc) {
+          const traced = await gcPass(page, kind, args["force-gc-at"] ? Number(args["force-gc-at"]) : undefined);
+          result = traced.result;
+          const timed = traced.gc.mainThread.filter((p) => p.frame >= 0);
+          gcs.push({ launch, scene: variant.id, pass: kind, ...traced.gc, heap: traced.heap, forcedAt: traced.forcedAt,
+            time: result?.time ?? null });
+          const kinds = [...new Set(timed.map((p) => p.kind))].map((k) => `${k} ${timed.filter((p) => p.kind === k).length}`).join(", ");
+          console.log(`  ${"".padEnd(15)} gc    timed ${timed.length} (${kinds || "none"}; in frame work ${timed.filter((p) => p.inWorkMs > 0).length}, ${timed.reduce((s, p) => s + p.ms, 0).toFixed(3)} ms)  warm ${traced.gc.mainThread.length - timed.length}  background ${traced.gc.backgroundMs.toFixed(3)} ms${traced.forcedAt !== null ? `  forced at ${traced.forcedAt.toFixed(1)}` : ""}`);
+        } else {
+          result = await page.evaluate<any>(`bench.pass(${JSON.stringify(kind)}, ${FRAMES}, ${WARM})`);
+        }
         raw.push({ launch, scene: variant.id, pass: kind, order: order++, time: result?.time ?? null, raf: result?.raf ?? null,
           disjointFrames: result?.disjointFrames, unresolved: result?.unresolved });
         const t = result?.time?.filter((x: number) => Number.isFinite(x)).sort((a: number, b: number) => a - b);
@@ -417,6 +737,42 @@ for (let launch = 1; launch <= LAUNCHES; launch++) {
     await page.close();
   }
   writeFileSync(join(OUT, "raw.json"), JSON.stringify({ pkgVersion, machine, frames: FRAMES, warm: WARM, runs, raw }));
+  if (args.gc) writeFileSync(join(OUT, "gc.json"), JSON.stringify(gcSummary(), null, 1));
+}
+
+/// The GC verdict: per pass, the main-thread GC in the timed frames; and for every slow frame (> 2 ms, or the
+/// max of its pass), whether a main-thread GC fell on it.
+function gcSummary() {
+  const passes = gcs.map(({ launch, scene, pass, mainThread, outsidePass, backgroundMs, heap, forcedAt }) => {
+    const timed = mainThread.filter((p: any) => p.frame >= 0);
+    return { launch, scene, pass, forcedAt, timedCount: timed.length, timedInWork: timed.filter((p: any) => p.inWorkMs > 0).length,
+      timedMs: timed.reduce((s: number, p: any) => s + p.ms, 0), warmCount: mainThread.length - timed.length, outsidePass,
+      backgroundMs, heap, events: mainThread };
+  });
+  const slow: any[] = [];
+  for (const g of gcs) {
+    if (!g.time) continue;
+    const t: number[] = g.time;
+    let maxAt = -1;
+    for (let i = 0; i < t.length; i++) if (Number.isFinite(t[i]) && (maxAt < 0 || t[i]! > t[maxAt]!)) maxAt = i;
+    for (let i = 0; i < t.length; i++) {
+      if (!(t[i]! > 2 || i === maxAt)) continue;
+      const hits = g.mainThread.filter((p: any) => p.frame === i);
+      slow.push({ launch: g.launch, scene: g.scene, pass: g.pass, frame: i, ms: t[i], isPassMax: i === maxAt,
+        gc: hits.map((p: any) => ({ kind: p.kind, ms: p.ms, inWorkMs: p.inWorkMs })) });
+    }
+  }
+  const total = (pass: string) => passes.filter((p) => p.pass === pass);
+  const byPass = Object.fromEntries(PASSES.map((pass) => [pass, {
+    passes: total(pass).length,
+    timedCount: total(pass).reduce((s, p) => s + p.timedCount, 0),
+    timedInWork: total(pass).reduce((s, p) => s + p.timedInWork, 0),
+    timedMs: total(pass).reduce((s, p) => s + p.timedMs, 0),
+    warmCount: total(pass).reduce((s, p) => s + p.warmCount, 0),
+    slowFrames: slow.filter((s) => s.pass === pass && s.ms > 2).length,
+    slowFramesWithGc: slow.filter((s) => s.pass === pass && s.ms > 2 && s.gc.length).length,
+  }]));
+  return { pkgVersion, frames: FRAMES, warm: WARM, categories: GC_CATEGORIES, byPass, slow, passes };
 }
 if (profiles.length) writeFileSync(join(OUT, "profile.json"), JSON.stringify(profiles, null, 1));
 server.stop(true);

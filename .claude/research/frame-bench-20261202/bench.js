@@ -103,12 +103,17 @@ async function sanity() {
 
 /// One timed pass of n frames, after `warm` untimed frames that sweep the whole ride (they warm the JIT and
 /// the GPU caches over every code path the timed frames take).
-function pass(kind, n, warm) {
+/// `record` (bench.mts --gc only): also keep, for every frame k = i + warm (warm frames included), the rAF
+/// timestamp and the performance.now() window of the frame's work, so a trace event can be put on its frame.
+function pass(kind, n, warm, record = false) {
   const { gl, scene } = state;
   const ext = kind === "gpu" ? gl.getExtension("EXT_disjoint_timer_query") : null;
   if (kind === "gpu" && !ext) return Promise.resolve(null);
   const time = new Float64Array(n).fill(NaN);
   const raf = new Float64Array(n).fill(NaN);
+  const frameAt = record ? new Float64Array(n + warm).fill(NaN) : null;
+  const workFrom = record ? new Float64Array(n + warm).fill(NaN) : null;
+  const workTo = record ? new Float64Array(n + warm).fill(NaN) : null;
   const px = new Uint8Array(4);
   const pending = []; // [query, frame]
   let disjointFrames = 0;
@@ -142,13 +147,19 @@ function pass(kind, n, warm) {
           requestAnimationFrame(frame);
           return;
         }
-        resolve({ time: Array.from(time), raf: Array.from(raf), disjointFrames, unresolved: pending.length });
+        const out = { time: Array.from(time), raf: Array.from(raf), disjointFrames, unresolved: pending.length };
+        if (record) out.frames = { frameAt: Array.from(frameAt), workFrom: Array.from(workFrom), workTo: Array.from(workTo) };
+        resolve(out);
         return;
       }
       requestAnimationFrame(frame);
       if (i >= 0 && last !== undefined) raf[i] = now - last;
       last = now;
       const input = i < 0 ? inputsAt(i + warm, warm) : inputsAt(i, n);
+      if (record) {
+        frameAt[i + warm] = now;
+        workFrom[i + warm] = performance.now();
+      }
 
       if (kind === "cpu") {
         const t0 = performance.now();
@@ -184,6 +195,7 @@ function pass(kind, n, warm) {
         const t1 = performance.now();
         if (i >= 0) time[i] = t1 - t0;
       }
+      if (record) workTo[i + warm] = performance.now();
       i++;
     }
     requestAnimationFrame(frame);
