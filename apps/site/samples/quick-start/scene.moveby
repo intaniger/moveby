@@ -1,32 +1,27 @@
-// scene.moveby — the camera, one tree and one sign.
+// scene.moveby: the camera, one tree and one sign.
 
-// numbers the page gives every frame
-dynamic { position, time }
-// numbers the page gives once, at load
+// the number the page gives every frame
+dynamic { position }
+// the look the page gives once, at load
 using { moveby { asset { tree } } }
 
-// 0 before a, 1 after b, and a straight line between them
-let ramp a b = clamp((position - a) / (b - a), 0, 1)
-
-// on the centreline, 2 m above the road
+// the camera: on the centreline, 2 m up
 out field camera_x = 0
 out field camera_y = 2
 
-// one tree, 12 m to the right and 20 m ahead
-object tree_1 = image(moveby.asset.tree) {
-    x = 12, y = 0, z = 20, yaw = 0, pitch = 0, roll = 0,
-    scale = 1 + 0.2 sin(7.854 time),      // one pulse every 0.8 s
-    origin_x = 0.5, origin_y = 0          // turns about the middle of its foot
+// a tree, 8 m right of the road, 30 m ahead
+object tree = image(moveby.asset.tree) {
+    x = 8, y = 0, z = 30,
+    yaw = 0, pitch = 0, roll = 0, scale = 1,
+    origin_x = 0.5, origin_y = 0
 }
 
-// a sign with the text HELLO
+// a sign over the road, 45 m ahead
 object hello = text("HELLO") {
-    x = 0, y = 6, z = 50, yaw = 0, alpha = 0,
-    height = 3 ramp(20, 35),              // 0 m tall before 20, 3 m after 35
-    color_r = 1, color_g = 1, color_b = 1 // white
+    x = -12, y = 10, z = 45, yaw = 0,
+    height = 6, alpha = 0,
+    color_r = 1, color_g = 1, color_b = 1
 }
 
-// once position passes 20, the sign is visible
+// the sign appears once position passes 20
 WHEN position > 20 { hello.alpha = 1 }
-// once position passes 40, the tree turns 90° over 2 s
-WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }

@@ -55,7 +55,7 @@ describe("samples", () => {
 
   test("the type check bites: a draw call that drops a declared input is an error", () => {
     // The check above is only worth its green if a drifted sample turns it red. This one drifts on purpose:
-    // the Quick Start scene declares `time`, and the call does not pass it.
+    // the Quick Start scene declares `position`, and the call does not pass it.
     const drifted = join(SAMPLES, "quick-start/zz-drifted.ts");
     writeFileSync(
       drifted,
@@ -64,14 +64,14 @@ describe("samples", () => {
         'import type { SceneDynamic } from "./track";',
         "declare const bytes: Uint8Array<ArrayBuffer>;",
         "const scene = createScene<SceneDynamic>(document.createElement('canvas'), await loadTrack(bytes, bytes), []);",
-        "scene.draw({ position: 1 });",
+        "scene.draw({});",
       ].join("\n"),
     );
     try {
       const result = typeCheck();
       expect(result.exitCode).not.toBe(0);
       expect(result.output).toContain("zz-drifted.ts");
-      expect(result.output).toContain("'time'");
+      expect(result.output).toContain("'position'");
     } finally {
       rmSync(drifted);
     }

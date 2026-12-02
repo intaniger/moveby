@@ -1,12 +1,14 @@
 // The Chrome check of the playground (docs-site Phase 3): a separate Chrome instance over the DevTools
 // protocol (the pattern of packages/moveby/scripts/smoke.mts) opens the BUILT site, and for each variant
 //   - draws it at three positions, with all six layers and with one layer fewer: the canvas holds drawn
-//     pixels at 25 points, in more than one colour, and the picture moves with the position;
+//     pixels across a 41 × 23 grid, in more than one colour, and the picture moves with the position;
 //   - removes a layer whose content the track holds, and the page shows the library's error;
 //   - leaves no console error.
 // It also RUNS the Quick Start's TypeScript samples: each one, with its types stripped, in a plain page
 // with an import map, beside the files its folder built. A sample that throws, or draws nothing, is a
 // fault. And a Chrome with WebGL off shows the library's WEBGL_UNSUPPORTED message in the playground.
+// The home page draws Launch Night at three positions and its three curve rows, each with a canvas of its own, and
+// /showcase/ draws five plots (`showcase: ok`).
 // It prints `playground: ok` and exits 0, or names the fault and exits 1.
 //
 //   bun run --cwd apps/site build && bun run apps/site/scripts/check.mts
@@ -15,6 +17,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ROWS, curveOf } from "../src/lib/curves.ts";
+import { routes } from "../tests/built.mts";
 import { SAMPLES, SITE, buildSample, variantFolders, variantId } from "./samples.mts";
 
 const BUILD = join(SITE, "build");
@@ -50,13 +54,15 @@ interface Page {
   /// Evaluate an expression in the page; a promise is awaited.
   evaluate<T>(expression: string): Promise<T>;
   navigate(url: string): Promise<void>;
-  /// A PNG of the page, as base64.
-  screenshot(): Promise<string>;
+  /// A PNG of the page, as base64. `whole` takes the whole page, not the part in view.
+  screenshot(whole?: boolean): Promise<string>;
   problems: string[];
   /// What the page wrote with console.log.
   logs: string[];
   /// Run a script in every page, before the page's own scripts.
   beforeLoad(source: string): Promise<void>;
+  /// One DevTools command, for what the page cannot do itself: a viewport size, a media feature.
+  send(method: string, params?: object): Promise<any>;
   close(): Promise<void>;
 }
 
@@ -126,9 +132,10 @@ async function openChrome(port = PORT): Promise<Page> {
     async navigate(url) {
       await send("Page.navigate", { url });
     },
-    async screenshot() {
-      return (await send("Page.captureScreenshot", { format: "png" })).data as string;
+    async screenshot(whole = false) {
+      return (await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: whole })).data as string;
     },
+    send,
     async close() {
       try {
         await send("Browser.close");
@@ -156,23 +163,33 @@ async function until(page: Page, what: string, condition: string, seconds = 30):
 }
 
 const READY = `document.querySelector('.playground')?.dataset.status === 'ready'`;
+/// The same, for the playground inside `root` (a selector). On the home page the hero is the first playground of the
+/// document, so the unscoped reads below read the hero. A curve row reads through its own `root`.
+const readyIn = (root: string) => `document.querySelector('${root} .playground')?.dataset.status === 'ready'`;
 
-/// Twenty-five pixels of the canvas (a 5 × 5 grid), read in the animation frame that follows the page's own draw.
-const SAMPLE = `new Promise((resolve) => requestAnimationFrame(() => {
-  const canvas = document.querySelector('.pg-stage canvas');
+/// A 41 × 23 grid of the canvas, read in the animation frame that follows the page's own draw. Twenty-five
+/// points miss a small moving object over a road that looks the same at every position (Launch Night).
+const sampleIn = (root: string) => `new Promise((resolve) => requestAnimationFrame(() => {
+  const canvas = document.querySelector('${root} .pg-stage canvas');
   const gl = canvas.getContext('webgl');
   const out = [];
-  for (const fy of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-    const rgba = new Uint8Array(4);
-    gl.readPixels(Math.floor(canvas.width * fx), Math.floor(canvas.height * (1 - fy)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    out.push(Array.from(rgba).join(','));
+  for (let row = 0; row < 23; row++) {
+    const y = Math.floor(canvas.height * (row + 0.5) / 23);
+    const strip = new Uint8Array(canvas.width * 4);
+    gl.readPixels(0, y, canvas.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+    for (let col = 0; col < 41; col++) {
+      const at = Math.floor((col + 0.5) * canvas.width / 41) * 4;
+      out.push(strip[at] + ',' + strip[at + 1] + ',' + strip[at + 2] + ',' + strip[at + 3]);
+    }
   }
   resolve(out);
 }))`;
+const SAMPLE = sampleIn("");
 
-/// A range input set the way a reader sets it: a value, then the event the page listens to.
-const setRange = (name: string, value: number) => `(() => {
-  const input = document.querySelector('input[type=range][name="${name}"]');
+/// A range input set the way a reader sets it: a value, then the event the page listens to. `root` scopes it to one
+/// playground, as `sampleIn` does.
+const setRange = (name: string, value: number, root = "") => `(() => {
+  const input = document.querySelector('${root} input[type=range][name="${name}"]');
   input.value = String(${value});
   input.dispatchEvent(new Event('input', { bubbles: true }));
 })()`;
@@ -190,6 +207,9 @@ async function checkVariant(page: Page, id: string): Promise<void> {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await until(page, `${id} to load`, `${READY} && document.querySelector('.playground select').value === ${JSON.stringify(id)}`);
+  // A variant with a clock input (Launch Night) runs it by default. Pause it, so the reads below differ
+  // only by the position. A variant without one has no button, and the click is skipped.
+  await page.evaluate(`document.querySelector('.pg-controls button')?.click()`);
   const max = Number(await page.evaluate<string>(`document.querySelector('input[type=range][name=position]').max`));
   if (!(max > 100)) throw new Error(`${id}: the position slider spans ${max} m`);
 
@@ -199,10 +219,9 @@ async function checkVariant(page: Page, id: string): Promise<void> {
     if (list === "no sky layer") {
       await page.evaluate(`document.querySelector('input[type=checkbox][name=sky]').click()`);
       await until(page, "the scene without the sky", READY);
-      if (await page.evaluate<boolean>(`Boolean(document.querySelector('[data-fault]'))`)) {
-        const refusal = await page.evaluate<string>(`document.querySelector('[data-fault]').textContent`);
-        throw new Error(`${id}: the library refused the list without the sky: ${refusal}`);
-      }
+      // One read: the fault box can leave the page between two.
+      const refusal = await page.evaluate<string | null>(`document.querySelector('[data-fault]')?.textContent ?? null`);
+      if (refusal !== null) throw new Error(`${id}: the library refused the list without the sky: ${refusal}`);
     }
     for (const fraction of [0.1, 0.5, 0.9]) {
       await page.evaluate(setRange("position", Math.round(max * fraction)));
@@ -371,6 +390,178 @@ async function checkNoWebgl(): Promise<void> {
   }
 }
 
+/// Open a page in a way that cannot be mistaken for the page that was open before: the old document is
+/// marked, and the new one is not.
+async function load(page: Page, url: string): Promise<void> {
+  await page.evaluate(`window.__old = true`);
+  await page.navigate(url);
+  await until(page, "the new document", `!window.__old && document.readyState !== 'loading'`);
+}
+
+/// The curve cards of the page that `page` shows: exactly `ids`, in that order, each with a plot of at least 300
+/// points and some code. With `SCREENSHOTS` set, each card is saved as a picture.
+async function checkCards(page: Page, route: string, ids: string[]): Promise<void> {
+  await until(page, `the ${ids.length} plots of ${route}`, `document.querySelectorAll('.curve svg path.line').length >= ${ids.length}`);
+  const cards = await page.evaluate<{ id: string; points: number; code: boolean }[]>(`[...document.querySelectorAll('.curve')].map((card) => ({
+    id: card.dataset.curve,
+    points: Math.max(...[...card.querySelectorAll('svg path.line')].map((line) => line.getAttribute('d').split('L').length)),
+    code: card.querySelector('.codeblock code')?.textContent.trim().length > 0,
+  }))`);
+  const found = cards.map((card) => card.id);
+  if (found.join() !== ids.join()) throw new Error(`${route} shows the curve cards ${found.join(", ")}, not ${ids.join(", ")}`);
+  for (const card of cards) {
+    if (card.points < 300) throw new Error(`the ${card.id} plot has ${card.points} points`);
+    if (!card.code) throw new Error(`the ${card.id} card shows no code`);
+  }
+  if (process.env.SCREENSHOTS) {
+    for (const card of cards) {
+      await scrollToCenter(page, `[data-curve="${card.id}"]`);
+      await Bun.sleep(100);
+      await Bun.write(join(process.env.SCREENSHOTS, `curve-${card.id}.png`), Buffer.from(await page.screenshot(), "base64"));
+    }
+  }
+}
+
+/// Scroll the first element that `selector` matches to the middle of the window, in one jump.
+const scrollToCenter = (page: Page, selector: string) =>
+  page.evaluate(`document.querySelector('${selector}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+
+/// The three curve rows of the home page (landing-page Phase 5). Each row has a canvas of its own, and each canvas:
+///   - waits while it is off the screen: a row that nobody sees neither moves nor draws;
+///   - moves by itself over its curve's range once it is on the screen, and says so (`data-driving`);
+///   - draws the picture of its variant at three positions of the range, and the picture changes;
+///   - stops for good at the first touch of its slider.
+/// With `SCREENSHOTS` set, each row is saved at its three positions.
+async function checkRows(page: Page, port: number): Promise<void> {
+  await load(page, `http://127.0.0.1:${port}/`);
+  await until(page, "the home page", READY);
+  // Chrome may restore the scroll of the page that was open at this address: start at the top.
+  await page.evaluate(`window.scrollTo(0, 0)`);
+  await Bun.sleep(300);
+  const root = (id: string) => `[data-curve="${id}"]`;
+  const read = (id: string) =>
+    page.evaluate<{ position: number; driving: string; variant: string }>(`({
+      position: Number(document.querySelector('${root(id)} input[type=range][name=position]').value),
+      driving: document.querySelector('${root(id)} .playground').dataset.driving,
+      variant: document.querySelector('${root(id)} .playground').dataset.variant,
+    })`);
+
+  // Off the screen: the last row has loaded, and it still sits at the start of its range while the hero moves.
+  const last = ROWS.at(-1)!;
+  const lastDef = curveOf(last.id);
+  await until(page, `the ${last.id} row to load`, readyIn(root(last.id)));
+  const heroStart = await page.evaluate<number>(`Number(document.querySelector('input[type=range][name=position]').value)`);
+  await Bun.sleep(900);
+  const heroLater = await page.evaluate<number>(`Number(document.querySelector('input[type=range][name=position]').value)`);
+  const waiting = await read(last.id);
+  if (heroLater === heroStart) throw new Error("the hero did not move while the check waited for the last row");
+  if (waiting.position !== lastDef.sweep.from) throw new Error(`the ${last.id} row moved to ${waiting.position} while it was off the screen`);
+
+  for (const row of ROWS) {
+    const def = curveOf(row.id);
+    const { from, to } = def.sweep;
+    /// A position at `fraction` of the curve's range, to the 0.1 m that the slider's step keeps.
+    const at = (fraction: number) => Math.round((from + (to - from) * fraction) * 10) / 10;
+    await scrollToCenter(page, root(row.id));
+    await until(page, `the ${row.id} row to load`, readyIn(root(row.id)));
+    const first = await read(row.id);
+    if (first.variant !== row.id) throw new Error(`the ${row.id} row's canvas runs the variant ${first.variant}`);
+    await Bun.sleep(900);
+    const second = await read(row.id);
+    if (second.position === first.position) throw new Error(`the ${row.id} row does not move by itself on the screen: it stays at ${first.position}`);
+    if (second.driving !== "true") throw new Error(`the ${row.id} row moves, and data-driving is ${second.driving}`);
+    if (!(second.position >= from && second.position <= to)) throw new Error(`the ${row.id} row left its range ${from} to ${to}: ${second.position}`);
+
+    // Three positions of the range, set the way a reader sets them. The first one is the first touch.
+    const pictures: string[] = [];
+    for (const fraction of [0.2, 0.5, 0.8]) {
+      const position = at(fraction);
+      await page.evaluate(setRange("position", position, root(row.id)));
+      await Bun.sleep(150);
+      const samples = await page.evaluate<string[]>(sampleIn(root(row.id)));
+      if (process.env.SCREENSHOTS) {
+        await Bun.write(join(process.env.SCREENSHOTS, `row-${row.id}-${Math.round(fraction * 100)}.png`), Buffer.from(await page.screenshot(), "base64"));
+      }
+      drawn(samples, `the ${row.id} row, at ${position}`);
+      pictures.push(samples.join("|"));
+    }
+    if (new Set(pictures).size < 3) throw new Error(`the ${row.id} row's picture does not change with the position`);
+    await Bun.sleep(500);
+    const after = await read(row.id);
+    if (after.position !== at(0.8) || after.driving !== "false") {
+      throw new Error(`the ${row.id} row moved on after the first touch: ${JSON.stringify(after)}`);
+    }
+  }
+}
+
+/// Under `prefers-reduced-motion: reduce` the hero and each curve row hold still: the position stays at its start, the
+/// hero's clock stays paused (its button reads "Run"), and the page says that it does not drive.
+async function checkHeroStillUnderReducedMotion(page: Page, port: number): Promise<void> {
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  try {
+    await load(page, `http://127.0.0.1:${port}/`);
+    await until(page, "the hero under reduced motion", READY);
+    const read = () =>
+      page.evaluate<{ position: number; driving: string; button: string }>(`({
+        position: Number(document.querySelector('input[type=range][name=position]').value),
+        driving: document.querySelector('.playground').dataset.driving,
+        button: document.querySelector('.pg-controls button').textContent.trim(),
+      })`);
+    const first = await read();
+    await Bun.sleep(1000);
+    const later = await read();
+    if (JSON.stringify(first) !== JSON.stringify(later)) throw new Error(`the hero moved under reduced motion: ${JSON.stringify(first)} then ${JSON.stringify(later)}`);
+    if (first.driving !== "false" || first.position !== 0 || first.button !== "Run") {
+      throw new Error(`the hero is not still at its start under reduced motion: ${JSON.stringify(first)}`);
+    }
+    // Each curve row too, with the row on the screen, so that the screen is not what holds it still.
+    for (const row of ROWS) {
+      const { from } = curveOf(row.id).sweep;
+      const root = `[data-curve="${row.id}"]`;
+      await scrollToCenter(page, root);
+      await until(page, `the ${row.id} row under reduced motion`, readyIn(root));
+      await Bun.sleep(900);
+      const still = await page.evaluate<{ position: number; driving: string }>(`({
+        position: Number(document.querySelector('${root} input[type=range][name=position]').value),
+        driving: document.querySelector('${root} .playground').dataset.driving,
+      })`);
+      if (still.driving !== "false" || still.position !== from) {
+        throw new Error(`the ${row.id} row is not still at ${from} under reduced motion: ${JSON.stringify(still)}`);
+      }
+    }
+  } finally {
+    await page.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+}
+
+/// The first screen (landing-page Requirements): at 1280 × 800 the tagline, the blurb, the primary button, the
+/// install line and the canvas all end above the fold. At 390 × 844 the tagline, the blurb and the button do.
+async function checkFirstScreen(page: Page, port: number): Promise<void> {
+  const screens = [
+    { width: 1280, height: 800, parts: ["h1", ".blurb", ".btn", ".install", ".pg-stage"] },
+    { width: 390, height: 844, parts: ["h1", ".blurb", ".btn"] },
+  ];
+  try {
+    for (const { width, height, parts } of screens) {
+      await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await load(page, `http://127.0.0.1:${port}/`);
+      await until(page, "the first screen", READY);
+      const bottoms = await page.evaluate<Record<string, number>>(
+        `Object.fromEntries(${JSON.stringify(parts)}.map((selector) => [selector, document.querySelector(selector).getBoundingClientRect().bottom]))`,
+      );
+      if (process.env.SCREENSHOTS) {
+        await Bun.write(join(process.env.SCREENSHOTS, `first-screen-${width}.png`), Buffer.from(await page.screenshot(), "base64"));
+        await Bun.write(join(process.env.SCREENSHOTS, `whole-page-${width}.png`), Buffer.from(await page.screenshot(true), "base64"));
+      }
+      for (const part of parts) {
+        if (!(bottoms[part]! <= height)) throw new Error(`at ${width} x ${height}, ${part} ends at ${Math.round(bottoms[part]!)}, below the first screen`);
+      }
+    }
+  } finally {
+    await page.send("Emulation.clearDeviceMetricsOverride");
+  }
+}
+
 const server = serve();
 const page = await openChrome();
 try {
@@ -394,6 +585,63 @@ try {
   await until(page, "the Quick Start example", READY);
   await Bun.sleep(300);
   drawn(await page.evaluate<string[]>(SAMPLE), "the Quick Start example");
+
+  // The home page draws Launch Night, and the picture moves with the position. The clock is paused, so
+  // the reads differ only by the position: the parcel hangs in the air at 90, is mid-bounce at 130, and
+  // is behind the camera at 170, while the comet's spiral radius shrinks with the position.
+  await page.navigate(`http://127.0.0.1:${server.port}/`);
+  await until(page, "the home page's scene", READY);
+  // The hero drives itself (landing-page Phase 2): with no input, the position changes, and the page says so.
+  // This step comes before the first `setRange`: that call is the first touch, and it stops the motion.
+  const POSITION = `Number(document.querySelector('input[type=range][name=position]').value)`;
+  const DRIVING = `document.querySelector('.playground').dataset.driving`;
+  const start = await page.evaluate<number>(POSITION);
+  await Bun.sleep(800);
+  const moved = await page.evaluate<number>(POSITION);
+  if (!(moved > start)) throw new Error(`the hero does not drive itself: the position went from ${start} to ${moved} with no input`);
+  if ((await page.evaluate<string>(DRIVING)) !== "true") throw new Error("the hero moves, and data-driving is not true");
+  await page.evaluate(`document.querySelector('.pg-controls button')?.click()`);
+  const shown: string[] = [];
+  for (const position of [90, 130, 170]) {
+    await page.evaluate(setRange("position", position));
+    await Bun.sleep(150);
+    const samples = await page.evaluate<string[]>(SAMPLE);
+    if (process.env.SCREENSHOTS) {
+      await Bun.write(join(process.env.SCREENSHOTS, `home-${position}.png`), Buffer.from(await page.screenshot(), "base64"));
+    }
+    drawn(samples, `the home page, at ${position} m`);
+    shown.push(samples.join("|"));
+  }
+  if (new Set(shown).size < 3) throw new Error("the home page's picture does not change with the position");
+  // The first touch stopped the motion for good: the position stays where the reader put it.
+  await Bun.sleep(500);
+  if ((await page.evaluate<number>(POSITION)) !== 170) throw new Error("the hero moved on after the first touch");
+  if ((await page.evaluate<string>(DRIVING)) !== "false") throw new Error("the first touch left data-driving true");
+  await checkHeroStillUnderReducedMotion(page, server.port);
+  await checkFirstScreen(page, server.port);
+  // The curve cards: the home page shows three, and /showcase/ shows the other five. Each card draws its plot
+  // from the sampled data (a path of many points) and shows its excerpt.
+  await checkCards(page, "/", ["log_1", "chaos", "tiger_teaching"]);
+  await checkRows(page, server.port);
+  await load(page, `http://127.0.0.1:${server.port}/showcase/`);
+  await checkCards(page, "/showcase/", ["rust_lang", "light", "parcel_1", "minutes_hand", "crossing"]);
+  // A phone-wide page: every page of the site, in a frame of PHONE px, has no horizontal scroll. The top bar
+  // (landing-page Phase 1) is on every page, so every page is read, not the home page alone.
+  const PHONE = 500;
+  for (const route of routes()) {
+    const overflow = await page.evaluate<number>(`new Promise((resolve) => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:0;top:0;width:${PHONE}px;height:800px;border:0';
+      frame.addEventListener('load', () => setTimeout(() => {
+        resolve(frame.contentDocument.documentElement.scrollWidth - ${PHONE});
+        frame.remove();
+      }, 1500));
+      frame.src = ${JSON.stringify(route)};
+      document.body.append(frame);
+    })`);
+    if (overflow > 0) throw new Error(`${route} scrolls sideways at ${PHONE} px, by ${overflow} px`);
+  }
+  console.log("showcase: ok");
 
   if (page.problems.length > 0) throw new Error(`the console holds:\n${page.problems.join("\n")}`);
   console.log("playground: ok");

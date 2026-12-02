@@ -62,7 +62,7 @@ function noise(x: number, y: number, salt: number): number {
 
 const TRANSPARENT: Rgba = [0, 0, 0, 0];
 
-// ── The sprite sheet: 8 × 8 cells of 16 px. Cell 0 is a tree; cells 1 and 2 are a bush and a post. ──────
+// ── The sprite sheet: 8 × 8 cells of 16 px. Cell 0 is a tree; cells 1 and 2 are a bush and a post; cells 3 to 7 are the showcase's parcel, shadow, comet, shell and spark. ──────
 const SPRITE_CELL = 16;
 const SPRITE_CELLS = 8;
 
@@ -87,12 +87,54 @@ function post(x: number, y: number): Rgba {
   return TRANSPARENT;
 }
 
+// Cells 3 to 7 are the five sprites of the showcase scene (`samples/showcase/launch-night/variant.json`).
+/** A parcel: a crate with a strip of tape. */
+function parcel(x: number, y: number): Rgba {
+  if (x < 2 || x > 13 || y < 3 || y > 14) return TRANSPARENT;
+  if (x === 2 || x === 13 || y === 3 || y === 14) return [120, 80, 40, 255];
+  return x === 7 || x === 8 ? [240, 220, 160, 255] : [196, 142, 72, 255];
+}
+
+/** The parcel's shadow: a soft dark ellipse that fills the cell, so the scene's `scale` sets how wide it is. */
+function shadow(x: number, y: number): Rgba {
+  const dx = (x - 7.5) / 7.5;
+  const dy = (y - 7.5) / 7.5;
+  return dx * dx + dy * dy <= 1 ? [0, 0, 0, 140] : TRANSPARENT;
+}
+
+/** A comet: a white core inside a warm halo. */
+function comet(x: number, y: number): Rgba {
+  const distance = Math.hypot(x - 7.5, y - 7.5);
+  if (distance <= 2.5) return [255, 255, 240, 255];
+  if (distance <= 4.5) return [255, 220, 110, 255];
+  return distance <= 7 ? [255, 150, 50, 130] : TRANSPARENT;
+}
+
+/** A firework shell: a red body, a white tip. */
+function shell(x: number, y: number): Rgba {
+  if (x < 6 || x > 9) return TRANSPARENT;
+  if (y >= 1 && y <= 3) return [240, 240, 240, 255];
+  return y >= 4 && y <= 14 ? [215, 55, 50, 255] : TRANSPARENT;
+}
+
+/** A spark: a bright yellow dot. */
+function spark(x: number, y: number): Rgba {
+  const distance = Math.hypot(x - 7.5, y - 7.5);
+  if (distance <= 2) return [255, 255, 220, 255];
+  return distance <= 4 ? [255, 190, 50, 255] : TRANSPARENT;
+}
+
 function sprites(x: number, y: number): Rgba {
   const cell = Math.floor(y / SPRITE_CELL) * SPRITE_CELLS + Math.floor(x / SPRITE_CELL);
   const at = (paint: (x: number, y: number) => Rgba) => paint(x % SPRITE_CELL, y % SPRITE_CELL);
   if (cell === 0) return at(tree);
   if (cell === 1) return at(bush);
   if (cell === 2) return at(post);
+  if (cell === 3) return at(parcel);
+  if (cell === 4) return at(shadow);
+  if (cell === 5) return at(comet);
+  if (cell === 6) return at(shell);
+  if (cell === 7) return at(spark);
   return TRANSPARENT;
 }
 

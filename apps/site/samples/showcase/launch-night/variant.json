@@ -1,0 +1,15 @@
+{
+  "title": "Launch Night",
+  "summary": "A parcel bounces down the road as you scroll, a comet spirals in, and three fireworks light up by distance. Drag the position, run or pause the clock.",
+  "assets": [
+    { "name": "parcel", "cell": 3, "width": 1, "height": 1 },
+    { "name": "parcel_shadow", "cell": 4, "width": 1, "height": 0.4 },
+    { "name": "comet", "cell": 5, "width": 1, "height": 1 },
+    { "name": "shell", "cell": 6, "width": 0.5, "height": 1 },
+    { "name": "spark", "cell": 7, "width": 0.5, "height": 0.5 }
+  ],
+  "inputs": [
+    { "name": "position", "kind": "position" },
+    { "name": "time", "kind": "clock" }
+  ]
+}

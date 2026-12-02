@@ -1,0 +1,33 @@
+// physics.moveby — closed-form motion. Every function is a pure map from a clock to a number:
+// no velocity is stored, no step is integrated, so a frame at t = 3.7 costs the same as a frame at t = 0.
+
+// One parabolic arc: leaves the ground at `t0`, lands `dur` later, peaks at `peak`. Zero elsewhere.
+let arc t t0 dur peak =
+    let u = (t - t0) / dur in
+    select(0, u, 0, select(1, u, 4 * peak * u * (1 - u), 0))
+
+// A ball dropped from `h` that keeps the fraction `e` of its speed at each impact.
+// Bounce n lasts 2·eⁿ·t_drop and peaks at e²ⁿ·h — a geometric series, unrolled five times.
+let bounce h e t =
+    let td = sqrt(h / 4.9) in
+    let d1 = 2 * e * td in
+    let d2 = e * d1 in
+    let d3 = e * d2 in
+    let d4 = e * d3 in
+    let d5 = e * d4 in
+    select(td, t, h - 4.9 * t^2, 0)
+        + arc(t, td, d1, h * e^2)
+        + arc(t, td + d1, d2, h * e^4)
+        + arc(t, td + d1 + d2, d3, h * e^6)
+        + arc(t, td + d1 + d2 + d3, d4, h * e^8)
+        + arc(t, td + d1 + d2 + d3 + d4, d5, h * e^10)
+
+// Height of a shell fired straight up to peak at `h`, `t` seconds after launch.
+let launch h t = sqrt(19.6 * h) * t - 4.9 * t^2
+
+// Seconds a shell needs to reach that peak.
+let apex h = sqrt(h / 4.9)
+
+// A deterministic "random" number in 0..1 from a seed. Same seed, same number, on every machine.
+// It leans on `%` never being negative: (-0.3) % 1 is 0.7, so the result stays in 0..1.
+let hash n = (43.7585 * sin(78.233 * n)) % 1

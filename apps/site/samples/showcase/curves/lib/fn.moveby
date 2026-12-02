@@ -1,0 +1,39 @@
+// lib/fn.beat, rewritten in moveby-lang — the shared formula library. Generated 2026-12-01 by
+// experiments/beats-corpus/translate.mjs.
+//
+// The beat grammar has no `EXPORT`: every top-level `FUN` is importable, and this file is the one whose
+// whole job is holding them. Every scene that calls one of these declares
+// `import { … } from "./lib/fn.moveby"`, and the compiler follows it.
+// `from` and `delta` are keywords in moveby-lang: two parameters gained an underscore.
+
+// fn.beat:23 — verbatim
+let s_to_t range from_ over _s =
+    range * (_s - from_) / over
+
+// fn.beat:26-27 — verbatim
+let spring delta_ lamba _clock =
+    delta_ * (1 - (1 + lamba * _clock) * exp(-lamba * _clock))
+
+// fn.beat:30-31 — verbatim
+let motion_linear s0 v _t =
+    s0 + v * _t
+
+// fn.beat:34-35 — verbatim
+let motion_projectile e0 v0 _clock =
+    e0 + v0 * _clock - 4.9(_clock^2)
+
+// fn.beat:38 — verbatim
+let calc_projectile_v_to_peak_at peak =
+    sqrt(19.6 * peak)
+
+// fn.beat:54 — verbatim
+let spiral_radius radius konstant _clock =
+    radius * exp(min(konstant * abs(_clock), 80))
+
+// fn.beat:58-59 — verbatim
+let motion_circling_s center radius phase0 _clock =
+    center + radius * sin(phase0 + _clock)
+
+// fn.beat:61-62 — verbatim
+let motion_circling_lateral center radius phase0 _clock =
+    center + radius * cos(phase0 + _clock)

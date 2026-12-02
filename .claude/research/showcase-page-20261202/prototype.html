@@ -1,0 +1,352 @@
+<title>Motion Is a Function</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical showcase for engineers who must be convinced, punchy but exact
+   IDEA an engineering datasheet for a motion language: every claim is a measured panel
+   PICTURE the compiled launch-night.wasm running live on a night road, then 10 plotted curves from the real compiler
+   COLOUR white ground, black ink, cobalt #1240e0 strip and lead marks, pale #eef2ff zones, orange #ff6a13 for the one mark that matters
+   TYPE Space Grotesk 600 display + Inter text + JetBrains Mono code
+   LAYOUT laptop: cobalt title strip with figures right, then canvas 3fr | controls+code 2fr; phone: title, canvas, controls, code */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ecf6);--mute:light-dark(#5a6275,#9aa3b8);--rule:light-dark(#d8deea,#232b45);--zone:light-dark(#eef2ff,#111832);--cob:light-dark(#1240e0,#7d98ff);--strip:#1240e0;--hot:#ff6a13;--slate:light-dark(#9aa3b6,#5d6782);--code:light-dark(#f6f8fd,#0e1428)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--strip);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.4rem)}
+.strip .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.strip h1{font-size:clamp(36px,5.2vw,58px)}
+.strip p{margin:14px 0 0;font-size:17px;max-width:60ch;color:#dfe6ff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:14px}
+.figs div{border-top:1px solid #ffffff55;padding-top:8px}
+.figs b{display:block;font:600 clamp(26px,3vw,34px)/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.figs span{font-size:13px;color:#dfe6ff}
+.hero{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:stretch}
+.stage{position:relative;min-height:440px;border-radius:6px;overflow:hidden;background:#0a0d18}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage .tag{position:absolute;left:12px;top:10px;font-size:13px;color:#c8d2f0;background:#0a0d18aa;padding:3px 8px;border-radius:4px}
+.panel{display:flex;flex-direction:column;gap:14px}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--cob);background:#1240e0;color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--cob)}
+button:hover{filter:brightness(1.1)}button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--cob);height:44px}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:8px}.read span{overflow-wrap:anywhere}
+.read div{background:var(--zone);border-radius:6px;padding:8px 10px}
+.read b{display:block;font:600 20px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read span{font-size:13px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute);margin:0}
+pre{font-variant-ligatures:none;margin:0;overflow-x:auto;background:var(--code);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;font:13px/1.55 "JetBrains Mono",ui-monospace,monospace}
+.k{color:var(--cob);font-weight:500}.n{color:light-dark(#b4380a,#ff9a5c)}.c{color:var(--mute);font-style:italic}
+h2{font-size:clamp(28px,3.4vw,40px)}
+.lede{max-width:70ch;margin:12px 0 0;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
+.card{border:1px solid var(--rule);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
+.card h3{font-size:22px}
+.card p{margin:0;font-size:15px}
+.fig{position:relative;min-height:230px}#f_rust,#f_lnFw{min-height:320px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg text.hl{fill:var(--ink);font-weight:600}
+.src{font-size:13px;color:var(--mute);border-top:1px solid var(--rule);padding-top:10px;display:grid;gap:4px}
+.src code{font:12.5px "JetBrains Mono",monospace;color:var(--ink);overflow-wrap:anywhere}
+.zone{background:var(--zone)}
+.files{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;margin-top:24px}
+.files h3{font-size:18px;margin:0 0 8px}
+.stackcol{display:flex;flex-direction:column;gap:20px}
+.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
+.scroll{overflow-x:auto;margin-top:24px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+td b{white-space:nowrap}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:24px}
+.why div{border-top:3px solid var(--cob);padding-top:12px}
+.why h3{font-size:20px;margin-bottom:6px}.why p{margin:0;font-size:15px}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.strip .wrap,.hero,.files{grid-template-columns:minmax(0,1fr)}.stage{min-height:360px}}
+@media(max-width:700px){.grid,.twin,.why{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px;flex:none}}
+</style>
+
+<header class="band strip">
+  <div class="wrap">
+    <div>
+      <h1>Motion is a function.<br>Not a loop.</h1>
+      <p>In moveby-lang, each object's position is an expression of two inputs: where the rider is on the road, and what time it is. There is no update loop and no velocity variable to drift. Gravity, springs, spirals and bounces are one line each. A whole program compiles to a WebAssembly module with no imports.</p>
+    </div>
+    <div class="figs">
+      <div><b>27</b><span>production scene files, all compiled and diffed</span></div>
+      <div><b>275</b><span>objects in one ride, one 694 kB module</span></div>
+      <div><b>18.9 M</b><span>values compared, interpreter vs wasm</span></div>
+      <div><b>0</b><span>mismatches, bit for bit</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap hero">
+    <div class="stage" id="stage"><canvas id="cv"></canvas><span class="tag" id="tag">launch-night.wasm · loading…</span></div>
+    <div class="panel">
+      <h2 style="font-size:26px">Launch Night, running live</h2>
+      <p class="note" style="color:var(--ink);font-size:15px">This is the compiled 53 kB module, called once per frame with <code>$fill(position, time)</code>. The canvas is a simple sketch of its outputs. The real renderer is moveby's WebGL engine. Drag back: the parcel un-bounces, and the fireworks re-arm.</p>
+      <div class="ctl"><button id="play">Pause</button><button class="ghost" id="restart">Ride again</button></div>
+      <label class="note" for="pos">Rider position, metres</label>
+      <input type="range" id="pos" min="-10" max="175" step="0.1" value="40">
+      <div class="read">
+        <div><b id="r0">–</b><span>parcel.elevationM</span></div>
+        <div><b id="r1">–</b><span>fw_b.shell.elevationM</span></div>
+        <div><b id="r2">–</b><span>position · time</span></div>
+      </div>
+<pre id="heroCode"></pre>
+    </div>
+  </div>
+</section>
+
+<section class="band zone">
+  <div class="wrap">
+    <h2>Eight curves already in production</h2>
+    <p class="lede">These curves come from the scenes of a production scroll-driven ride. Each plot below is sampled from the compiler's own output, frame by frame. They are not redrawn from the formulas. Under each plot: the source line, and what you would write without the language.</p>
+    <div class="grid" id="cards"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>A new scene: three files, 74 lines of code</h2>
+    <p class="lede"><b>Launch Night</b> uses three kinds of motion.</p>
+    <ul class="lede" style="padding-left:1.2em">
+      <li><b>Road-driven:</b> a parcel bounces with real restitution.</li>
+      <li><b>Clock-driven:</b> a comet orbits the rider on a logarithmic spiral.</li>
+      <li><b>Event-driven:</b> three fireworks are armed by the road and paced by the clock.</li>
+    </ul>
+    <p class="lede">The firework is one file. It is moved three times, and each copy gets its own clock. The scene drops into the production ride with one <code>move</code> line.</p>
+    <div class="twin">
+      <div class="card"><h3>The bounce is a geometric series, closed form</h3><div class="fig" id="f_lnParcel"></div><p>Each peak is 14 · 0.62<sup>2n</sup> m. Measured: 5.382, 2.069, 0.795, 0.306, 0.118. All five are exact to the millimetre. The shadow reads <code>parcel.elevationM</code> as a value. It needs no event.</p></div>
+      <div class="card"><h3>Eight sparks with seeded speeds, one clock</h3><div class="fig" id="f_lnFw"></div><p>The fw_b burst, seen from the rider. The shell peaks at 28 m. Then eight sparks leave at k·45° with speeds from 6.0 to 10.3 m/s. Each speed comes from <code>hash(seed + k)</code>, so it is the same on every machine and on every reload.</p></div>
+    </div>
+    <div class="files">
+      <div><h3>launch-night.moveby</h3><pre id="srcLN"></pre></div>
+      <div class="stackcol"><div><h3>firework.moveby</h3><pre id="srcFW"></pre></div><div><h3>physics.moveby</h3><pre id="srcPH"></pre></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band zone">
+  <div class="wrap">
+    <h2>The receipts</h2>
+    <p class="lede">Every claim on this page was measured with the moveby-lang compiler before it was written down.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Claim</th><th>How it was measured</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td data-l="Claim">Interpreter and wasm agree</td><td data-l="How">28 files (27 production + Launch Night). Each file got 2 101 frames of one ride, through <code>init</code> and through <code>loadWasm</code>, compared with <code>Object.is</code></td><td data-l="Result"><b>0 of 18 930 010</b> differ</td></tr>
+        <tr><td data-l="Claim">Scrubbing back is exact</td><td data-l="How">3 000 frames forward, then a jump to position 30. That frame was compared with a fresh instance drawn at position 30</td><td data-l="Result"><b>identical</b> parcel and comet</td></tr>
+        <tr><td data-l="Claim">Peak asked = peak got</td><td data-l="How"><code>parcel_1</code> uses <code>calc_projectile_v_to_peak_at(20)</code> from 12 m</td><td data-l="Result"><b>32.000 m</b></td></tr>
+        <tr><td data-l="Claim">A whole ride is one program</td><td data-l="How"><code>ride.moveby</code> moves 19 scene files, compiled to one module</td><td data-l="Result"><b>275 objects, 694 kB</b></td></tr>
+        <tr><td data-l="Claim">Launch Night drops into the ride</td><td data-l="How"><code>ride.moveby</code> plus one line, <code>move "./launch-night.moveby" as launchNight with { anchor = 2400 }</code>, then <code>toWasm</code></td><td data-l="Result"><b>305 objects, 803 kB</b></td></tr>
+        <tr><td data-l="Claim">The one kind of state is declared</td><td data-l="How">A <code>WHEN</code> block that reads <code>delta time</code> keeps one snapshot. <code>instance.snapshots()</code> shows it</td><td data-l="Result"><b>{index: 0, time: 16.67}</b></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">One honest limit: a <code>delta</code> block depends on the frames before it. A reload or a jump past the trigger restarts its clock at 0. Everything driven only by <code>position</code> and <code>time</code> has no such history.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Why this beats a tween library and a physics loop</h2>
+    <div class="why">
+      <div><h3>Seek is free</h3><p>Frame 9 000 costs the same as frame 1, because nothing is integrated. Every output driven by position and time can jump, reverse and replay without drift.</p></div>
+      <div><h3>Composition is algebra</h3><p>Put a spring inside the gravity call and you get a soft landing. A sin-hash in a mix gives chaos you can reproduce. <code>move</code> one file three times and you get three independent fireworks.</p></div>
+      <div><h3>Tests are equality checks</h3><p>Each output is a number from fixed inputs. A regression test is just <code>draw(p, t) === expected</code>. Two backends can be diffed bit for bit, as above.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band zone"><div class="wrap">Sources: the beats-corpus scenes in the moveby-lang repository, compiled with its compiler. The plots are sampled at anchor 0. Launch Night is a new scene written for this page. Its files compile with no warnings, and <code>toWasm</code> accepts them. Its sprite cells reuse cells from the production atlas.</div></footer>
+
+<script>
+{
+const SRC = {LN: __LN__, FW: __FW__, PH: __PH__};
+const KW = /\b(let|in|if|then|else|object|WHEN|delta|interpolate|dynamic|using|import|from|move|as|with|out|field)\b/;
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const hl = src => src.split('\n').map(line => {
+  const ci = line.indexOf('//');
+  const code = ci < 0 ? line : line.slice(0, ci), com = ci < 0 ? '' : line.slice(ci);
+  const body = code.split(/(\b[A-Za-z_][A-Za-z_0-9]*\b|\b\d+(?:\.\d+)?\b)/).map(t => KW.test(t) && /^[A-Za-z]+$/.test(t) ? '<span class="k">'+t+'</span>' : /^\d/.test(t) ? '<span class="n">'+t+'</span>' : esc(t)).join('');
+  return body + (com ? '<span class="c">'+esc(com)+'</span>' : '');
+}).join('\n');
+const put = (id, s) => { document.getElementById(id).innerHTML = hl(s); };
+put('srcLN', SRC.LN); put('srcFW', SRC.FW); put('srcPH', SRC.PH);
+put('heroCode', `// the parcel: its clock is the road
+let parcel_clock = interpolate position: anchor .. anchor + 70 -> 0 .. 7
+elevationM = bounce(14, 0.62, parcel_clock)
+
+// the comet: a log spiral that closes as you ride
+let comet_r = 9 * exp(-0.03 * max(0, position - anchor))
+
+// a firework: armed by the road, paced by the clock
+WHEN position >= anchor - 40 {
+    shell.elevationM = launch(height, min(delta time, apex(height))), …`);
+
+const CARDS = [
+ {id:'log1', h:'Gravity on a spring-driven clock', p:'The fall uses real gravity. But its clock is a spring that slows to a stop at τ = 1.4286 s, and 4.9 · 1.4286² = 10.0. So the log falls 10 m and touches down at zero speed. The measured end is 0.002 m.',
+  code:`// lib/fn.moveby
+let spring delta_ lamba _clock =
+    delta_ * (1 - (1 + lamba * _clock) * exp(-lamba * _clock))
+let motion_projectile e0 v0 _clock = e0 + v0 * _clock - 4.9(_clock^2)
+
+elevationM = motion_projectile(10, 0, spring(1.4285714286, 4, t))`,
+  at:'18.architecture.moveby:591 · object log_1', alt:'a fixed-step physics loop, a separate easing tween, and a landing check tuned by hand'},
+ {id:'chaos', h:'Chaos you can reproduce', p:'Three deploy boxes swerve across the road at "random" moments. The moment is a sum of sines of a seed, so every viewer sees the same chaos on every reload.',
+  code:`let swerve_at_random k k2 first last width seed _t =
+    mix(k, k2, clamp((_t - clamp(0.5 * (first + last)
+        + 0.2 * (last - first) * (sin(1.7 * seed) + sin(4.3 * seed)
+        + sin(2.5 * seed)), first, last)) / width, 0, 1))`,
+  at:'12.chaos.moveby:296 · deploy_1, deploy_2, deploy_3', alt:'Math.random(), so each reload and each frame rate gives a different ride'},
+ {id:'tiger', h:'One hop, a damped bounce, then the drop', p:'A projectile hop to 30 m, then an exponential envelope times |sin|. The peaks decay as 17.2 → 12.0 → 9.2. At the seam, t = 5π/12 and both pieces give 9.118 m.',
+  code:`let jump_game_right _clock =
+    if _clock < 1.308996939
+    then 6 + 15exp(-1.2 * _clock) * abs(sin(6 * _clock))
+    else 9.1181936452 - 176.4((_clock - 1.308996939)^2)`,
+  at:'6.TA-duty.taDuty.moveby:228 · object tiger_teaching', alt:'a keyframe track with about 12 hand-placed keys that drift when the timing changes'},
+ {id:'rust', h:'A logarithmic spiral, seen from above', p:'The Rust logo spirals out from its spot, dashes, spirals back in around the road, and then orbits just ahead of the rider. Meanwhile gravity drops it from 16 m to 4 m. The plot shows its path across the road and along it.',
+  code:`let spiral_radius radius konstant _clock =
+    radius * exp(min(konstant * abs(_clock), 80))
+let motion_circling_s center radius phase0 _clock =
+    center + radius * sin(phase0 + _clock)
+
+s = motion_circling_s(69.2376, spiral_radius(8, -0.1369, t), -pi / 3, t)`,
+  at:'10.languages-selection.moveby:121 · object rust_lang', alt:'polar-to-Cartesian code in the update loop, plus a state machine for the four phases'},
+ {id:'light', h:'A double jump, chained at the apex', p:'The first projectile rises to 16.4 m and reaches its apex at t = 2.04 s. The second starts there with a fresh 20 m/s kick and peaks at 36.8 m. These are two pure segments joined by one if.',
+  code:`elevationM =
+    if t < 2.04081632653 then motion_projectile(-4, 20, t)
+    else motion_projectile(16.4082, 20, t - 2.04081632653)`,
+  at:'2.academy-objectives.moveby:107 · object light', alt:'a jump counter, a grounded flag and a velocity reset in an event handler'},
+ {id:'parcel', h:'Ask for the peak, get the launch speed', p:'v₀ = √(2 g h). The parcel lobs across the road from 12 m. The function is asked for 20 m of height, and the measured peak is 32.000 m.',
+  code:`let calc_projectile_v_to_peak_at peak = sqrt(19.6 * peak)
+
+elevationM = motion_projectile(12, calc_projectile_v_to_peak_at(20), t)`,
+  at:'19.impact.moveby:59 · object parcel_1', alt:'tuning an initial velocity by trial until the arc looks right'},
+ {id:'minute', h:'Twelve turns on a spring', p:'A clock hand spins 0 → −4320°, which is twelve full turns. The noWobble spring settles it back exactly where it started. The spin is driven by the road, so riding slower makes the clock run slower.',
+  code:`rollDeg = interpolate position:
+    minutes_hand_declared - 30 .. minutes_hand_declared - 30 + 80 * 2.897
+    -> 0 .. -4320 [noWobble]`,
+  at:'10.languages-selection.moveby:221 · object minutes_hand', alt:'a rotation tween, plus code to stop it on a whole turn'},
+ {id:'crossing', h:'Armed by the road, paced by the clock', p:'Pedestrians start to cross when the rider is 15 m away. Then the crossing runs in seconds, not metres. delta time starts at 0 on the frame the condition becomes true.',
+  code:`WHEN position >= men_crossing_the_road.s - 15 {
+    men_crossing_the_road.lateral =
+        interpolate delta time: 0 .. 3 * 2.897 -> -8 .. 10 [noWobble]
+}`,
+  at:'3.beat-iii.moveby:115 · WHEN block', alt:'an IntersectionObserver, a start-time variable, and cleanup when the user scrolls back'}
+];
+document.getElementById('cards').innerHTML = CARDS.map(c => `<article class="card"><h3>${c.h}</h3><div class="fig" id="f_${c.id}"></div><p>${c.p}</p><pre data-code="${c.id}"></pre><div class="src"><span>Source <code>${c.at}</code></span><span>Without it: ${c.alt}</span></div></article>`).join('');
+CARDS.forEach(c => { document.querySelector(`[data-code="${c.id}"]`).innerHTML = hl(c.code); });
+
+const nice = (lo, hi, n) => { const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), st = [1,2,2.5,5,10].map(m => m*mag).find(s => s >= raw); const out = []; for (let v = Math.ceil(lo/st)*st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(6)); return out; };
+const plots = [];
+function plot(id, cfg) {
+  const s = document.getElementById(id); if (!s) return;
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+    const m = {l: 46, r: 14, t: 14, b: 38};
+    const all = cfg.series.flatMap(se => se.pts);
+    let [x0, x1] = cfg.xd || [Math.min(...all.map(p => p[0])), Math.max(...all.map(p => p[0]))];
+    let [y0, y1] = cfg.yd || [Math.min(...all.map(p => p[1])), Math.max(...all.map(p => p[1]))];
+    if (!cfg.yd) { const pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad; }
+    if (cfg.equal) { const sx = (W-m.l-m.r)/(x1-x0), sy = (H-m.t-m.b)/(y1-y0), k = Math.min(sx, sy); const cx=(x0+x1)/2, cy=(y0+y1)/2, hw=(W-m.l-m.r)/k/2, hh=(H-m.t-m.b)/k/2; x0=cx-hw; x1=cx+hw; y0=cy-hh; y1=cy+hh; }
+    const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+    const xt = nice(x0, x1, W < 520 ? 4 : 7), yt = nice(y0, y1, 5);
+    let o = '';
+    o += yt.map(v => `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width="${v===0?1.5:1}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('');
+    o += xt.map(v => `<text x="${X(v)}" y="${H-m.b+18}" text-anchor="middle">${v}</text>`).join('');
+    o += `<text x="${W-m.r}" y="${H-4}" text-anchor="end">${cfg.xl}</text><text x="${m.l}" y="${m.t-2}" dy="0">${cfg.yl}</text>`;
+    for (const se of cfg.series) {
+      const d = se.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
+      o += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2.25}" stroke-linejoin="round" ${se.dash ? 'stroke-dasharray="4 4"' : ''} opacity="${se.op || 1}"/>`;
+      if (se.label) { const lp = se.pts[se.lab ?? se.pts.length - 1]; o += `<text x="${X(lp[0]) + (se.dx||6)}" y="${Y(lp[1]) + (se.dy||-6)}" text-anchor="${se.anchor||'start'}" fill="${se.color}" style="fill:${se.color}">${se.label}</text>`; }
+    }
+    for (const k of cfg.marks || []) { o += `<circle cx="${X(k.x)}" cy="${Y(k.y)}" r="4.5" fill="${k.c || 'var(--hot)'}"/>`; if (k.t) o += `<text class="hl" x="${X(k.x) + (k.dx ?? 8)}" y="${Y(k.y) + (k.dy ?? -8)}" text-anchor="${k.a || 'start'}">${k.t}</text>`; }
+    for (const v of cfg.vlines || []) o += `<line x1="${X(v.x)}" x2="${X(v.x)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--hot)" stroke-dasharray="3 4"/><text class="hl" x="${X(v.x)+6}" y="${m.t+14}">${v.t}</text>`;
+    s.innerHTML = `<svg role="img" aria-label="${cfg.aria}">${o}</svg>`;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(s); plots.push(ro);
+}
+const zip = (a, b) => a.map((v, i) => [v, b[i]]);
+const peaks = (xs, ys) => { const o = []; for (let i = 1; i < ys.length - 1; i++) if (ys[i] > ys[i-1] && ys[i] >= ys[i+1]) o.push([xs[i], ys[i]]); return o; };
+const COB = 'var(--cob)', SL = 'var(--slate)', HOT = 'var(--hot)';
+
+fetch('curves.json').then(r => r.json()).then(({D}) => {
+  const L = D.log1; plot('f_log1', {aria:'log_1 elevation falls from 10 m to 0 while lateral slides from 30 to -30', xl:'rider position (m)', yl:'metres', series:[
+    {pts: zip(L.position, L.lateral), color: SL, label:'lateral', lab: 60},
+    {pts: zip(L.position, L.elevationM), color: COB, w: 3, label:'elevationM', lab: 90}],
+    marks:[{x: L.position.at(-1), y: L.elevationM.at(-1), t:'0.002 m', a:'end', dx:-8, dy:-10}]});
+  const C = D.chaos, cc = ['var(--cob)', 'var(--hot)', SL]; plot('f_chaos', {aria:'three swerve curves switching at seeded moments', xl:'rider position (m)', yl:'lateral (m)', series:['deploy_1','deploy_2','deploy_3'].map((k, i) => ({pts: zip(C[k].position, C[k].lateral), color: cc[i], w: 2.5, label: k, lab: [140, 210, 330][i], dy: [-8, 16, -8][i]}))});
+  const T = D.tiger, tp = peaks(T.position, T.elevationM); plot('f_tiger', {aria:'a hop to 30 m then decaying bounces', xl:'rider position (m)', yl:'elevationM', series:[{pts: zip(T.position, T.elevationM), color: COB, w: 2.5}], marks: tp.slice(0, 4).map(p => ({x: p[0], y: p[1], t: p[1].toFixed(1)}))});
+  const R = D.rust; plot('f_rust', {aria:'top-down path of rust_lang spiralling', xl:'lateral (m)', yl:'s along the road (m)', equal: true, series:[{pts: zip(R.lateral, R.s), color: COB, w: 2}], marks:[{x: R.lateral[0], y: R.s[0], t:'start', c: SL}, {x: R.lateral.at(-1), y: R.s.at(-1), t:'orbiting the rider', a:'end', dx:-8}]});
+  const G = D.light; plot('f_light', {aria:'double jump elevation', xl:'rider position (m)', yl:'elevationM', series:[{pts: zip(G.position, G.elevationM), color: COB, w: 2.5}], marks:[{x: 35, y: 16.408, t:'2nd kick at the apex, 16.4 m', dy: 18}, {x: G.position[G.elevationM.indexOf(Math.max(...G.elevationM))], y: Math.max(...G.elevationM), t:'36.8 m', a:'end', dx:-8}]});
+  const P = D.parcel, pm = P.elevationM.indexOf(Math.max(...P.elevationM)); plot('f_parcel', {aria:'parcel lob peaking at 32 m', xl:'rider position (m)', yl:'elevationM', series:[{pts: zip(P.position, P.elevationM), color: COB, w: 2.5}], marks:[{x: P.position[pm], y: P.elevationM[pm], t:'32.000 m = 12 + 20', dy: 18, a:'middle', dx: 0}]});
+  const M = D.minute; plot('f_minute', {aria:'twelve turns settling', xl:'rider position (m)', yl:'turns', series:[{pts: zip(M.position, M.rollDeg.map(v => v / 360)), color: COB, w: 2.5}], marks:[{x: M.position.at(-1), y: -12, t:'−12 turns, exact', a:'end', dx:-8, dy: -10}]});
+  const X = D.crossing, ti = X.men.findIndex(v => v !== X.men[0]); plot('f_crossing', {aria:'two crossings in seconds after the trigger', xl:'time (s), riding at 12 m/s', yl:'lateral (m)', xd:[0, 9], series:[{pts: zip(X.time, X.men), color: COB, w: 2.5, label:'men', lab: 300, dx: 8, dy: 14}, {pts: zip(X.time, X.art), color: HOT, w: 2.5, label:'art', lab: 150, dx: -8, anchor:'end'}], vlines:[{x: X.time[Math.max(0, ti - 1)], t:'armed: rider 15 m away'}]});
+  const LP = D.lnParcel, lpk = peaks(LP.position, LP.elevationM); plot('f_lnParcel', {aria:'launch night parcel bounce peaks', xl:'rider position (m)', yl:'metres', series:[{pts: zip(LP.position, LP.shadow), color: SL, label:'shadow scale', lab: 40, dy: 16}, {pts: zip(LP.position, LP.elevationM), color: COB, w: 2.5}], marks: lpk.slice(0, 3).map(p => ({x: p[0], y: p[1], t: p[1].toFixed(3)}))});
+  const F = D.lnFw, sp = F.sparks.map((tr, k) => ({pts: tr.filter(q => q[2] > 0).map(q => [q[0], q[1]]), color: k % 2 ? HOT : COB, w: 2}));
+  const sh = F.shell.filter(q => q[2] > 0).map(q => [q[0], q[1]]);
+  plot('f_lnFw', {aria:'eight spark paths from one burst', xl:'lateral (m)', yl:'elevationM', equal: true, series:[{pts: sh, color: SL, dash: true, label:'shell', lab: 0, dx: 6, dy: -4}, ...sp], marks:[{x: 18, y: 28, t:'burst at 28 m', c: 'var(--ink)', dx: 10, dy: 4}]});
+}).catch(() => { document.querySelectorAll('.fig').forEach(f => f.textContent = 'The curve data did not load.'); });
+
+/* ── the live module ───────────────────────────────────────────── */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), stage = document.getElementById('stage'), tag = document.getElementById('tag');
+const pos = document.getElementById('pos'), playB = document.getElementById('play');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let ex, out, idx = {}, playing = !reduce, p = 40, t0 = performance.now(), clock = 0, trail = [];
+const FW = [['fw_a', '#ff7a2a'], ['fw_b', '#ffd84a'], ['fw_c', '#9db4ff']];
+const size = () => { const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+const sro = new ResizeObserver(size); sro.observe(stage);
+const v = k => out[idx[k]];
+function frame(now) {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (playing) { const dt = Math.min(0.05, (now - t0) / 1000); p += 8 * dt; if (p > 175) { p = -10; ex.$reset(); trail = []; } pos.value = p; }
+  if (playing || !reduce) clock += Math.min(0.05, (now - t0) / 1000); t0 = now;
+  ex.$fill(p, clock);
+  const hz = H * 0.74, F = H * 0.3, cam = 3;
+  const sky = ctx.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#05070f'); sky.addColorStop(1, '#1a2550');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hz); ctx.fillStyle = '#0c1020'; ctx.fillRect(0, hz, W, H - hz);
+  const P = (s, lat, el) => { const z = s - p; return z < 1.2 ? null : [W / 2 + F * lat / z, hz + F * (cam - el) / z, z]; };
+  ctx.fillStyle = '#1b2236'; ctx.beginPath(); const a = P(p + 1.2, -7, 0), b = P(p + 1.2, 7, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(W / 2, hz); ctx.lineTo(b[0], b[1]); ctx.fill();
+  ctx.fillStyle = '#c9d3f2';
+  for (let s = Math.ceil(p / 10) * 10; s < p + 300; s += 10) { const q1 = P(s, -0.15, 0), q2 = P(s + 4, 0.15, 0); if (q1 && q2) { ctx.fillRect(q1[0], q2[1], Math.max(1, q2[0] - q1[0]), q1[1] - q2[1]); } }
+  for (let s = Math.ceil(p / 20) * 20; s < p + 260; s += 20) for (const l of [-10, 10]) { const q = P(s, l, 0), r = P(s, l, 1.2); if (q) { ctx.fillStyle = '#3a4670'; ctx.fillRect(q[0] - 1, r[1], 2, q[1] - r[1]); } }
+  const items = [];
+  const sh = P(v('parcel_shadow.s'), v('parcel_shadow.lateral'), 0); if (sh) items.push([sh[2] + 0.01, () => { const r = v('parcel_shadow.scale') * 0.5 * F / sh[2]; ctx.fillStyle = '#00000088'; ctx.beginPath(); ctx.ellipse(sh[0], sh[1], r, r * 0.25, 0, 0, 7); ctx.fill(); }]);
+  const pc = P(v('parcel.s'), v('parcel.lateral'), v('parcel.elevationM')); if (pc) items.push([pc[2], () => { const r = v('parcel.scale') * 0.5 * F / pc[2]; ctx.fillStyle = '#d98a2b'; ctx.fillRect(pc[0] - r, pc[1] - 2 * r, 2 * r, 2 * r); ctx.fillStyle = '#f2b866'; ctx.fillRect(pc[0] - r, pc[1] - 2 * r, 2 * r, r * 0.35); ctx.fillStyle = '#7a4a12'; ctx.fillRect(pc[0] - r * 0.12, pc[1] - 2 * r, r * 0.24, 2 * r); }]);
+  const cm = P(v('comet.s'), v('comet.lateral'), v('comet.elevationM'));
+  if (cm) { trail.push(cm); if (trail.length > 26) trail.shift(); items.push([cm[2], () => { trail.forEach((q, i) => { ctx.fillStyle = `rgba(127,227,255,${i / trail.length * 0.5})`; ctx.beginPath(); ctx.arc(q[0], q[1], 1 + i / 8, 0, 7); ctx.fill(); }); const r = v('comet.scale') * 0.35 * F / cm[2]; ctx.fillStyle = '#7fe3ff'; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(cm[0], cm[1], Math.max(2, r), 0, 7); ctx.fill(); ctx.shadowBlur = 0; }]); }
+  for (const [n, col] of FW) {
+    const s0 = v(n + '.shell.s'), q = P(s0, v(n + '.shell.lateral'), v(n + '.shell.elevationM')), k = v(n + '.shell.scale');
+    if (q && k > 0) items.push([q[2], () => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffffff55'; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] + 22); ctx.stroke(); }]);
+    for (let i = 0; i < 8; i++) { const m = `${n}.spark_${i}`, sc = v(m + '.scale'); if (sc <= 0) continue; const r = P(v(m + '.s'), v(m + '.lateral'), v(m + '.elevationM')); if (!r) continue;
+      items.push([r[2], () => { ctx.globalAlpha = Math.min(1, 0.35 + sc / 1.6); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(r[0], r[1], Math.max(2.5, sc * 1.1 * F / r[2]), 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }]); }
+  }
+  items.sort((x, y) => y[0] - x[0]).forEach(it => it[1]());
+  document.getElementById('r0').textContent = v('parcel.elevationM').toFixed(3);
+  document.getElementById('r1').textContent = v('fw_b.shell.elevationM').toFixed(2);
+  document.getElementById('r2').textContent = `${p.toFixed(0)} m · ${clock.toFixed(1)} s`;
+  requestAnimationFrame(frame);
+}
+playB.onclick = () => { playing = !playing; playB.textContent = playing ? 'Pause' : 'Play'; };
+document.getElementById('restart').onclick = () => { p = -10; ex.$reset(); trail = []; playing = true; playB.textContent = 'Pause'; };
+pos.oninput = () => { p = +pos.value; if (playing) { playing = false; playB.textContent = 'Play'; } };
+if (!playing) playB.textContent = 'Play';
+Promise.all([fetch('launch-night.wasm').then(r => r.arrayBuffer()), fetch('curves.json').then(r => r.json())]).then(async ([bytes, {table}]) => {
+  const inst = await WebAssembly.instantiate(await WebAssembly.compile(bytes), {});
+  ex = inst.exports;
+  for (const o of table.objects) for (let i = 0; i < o.leafCount; i++) idx[table.leaves[o.firstLeaf + i]] = o.firstLeaf + i;
+  out = new Float32Array(ex.$memory.buffer, table.outOffset, table.leaves.length);
+  ex.$init(0);
+  for (let i = 0; i <= 234; i++) { clock = i / 60; p = 40 + 8 * clock; ex.$fill(p, clock); }
+  tag.textContent = `launch-night.wasm · ${(bytes.byteLength / 1000).toFixed(0)} kB · ${table.leaves.length} outputs per frame`;
+  t0 = performance.now(); requestAnimationFrame(frame);
+}).catch(e => { tag.textContent = 'The module did not load: ' + e.message; });
+}
+</script>

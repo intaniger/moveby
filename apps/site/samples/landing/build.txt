@@ -1,0 +1,2 @@
+$ npx moveby build scene.moveby road.json atlas.json
+# writes track.bin, scene.wasm and track.d.ts

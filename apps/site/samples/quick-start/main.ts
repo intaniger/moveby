@@ -5,7 +5,7 @@ import type { SceneDynamic } from "./track"; // track.d.ts, written by moveby bu
 
 const bytes = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
 const track = await loadTrack(await bytes("/track.bin"), await bytes("/scene.wasm"), {
-  assets: [asset("tree", { cell: 0, width: 2, height: 3 })],
+  assets: [asset("tree", { cell: 0, width: 6, height: 9 })],
 });
 
 const scene = createScene<SceneDynamic>(document.querySelector("canvas")!, track, [
@@ -19,11 +19,8 @@ const scene = createScene<SceneDynamic>(document.querySelector("canvas")!, track
 
 await scene.ready; // the atlases are URLs: they arrive after createScene returns
 
-function frame(now: number) {
-  scene.draw({
-    position: 120,
-    time: now / 1000,
-  });
+function frame() {
+  scene.draw({ position: 25 }); // 25 m along the road: past 20, so the sign shows
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

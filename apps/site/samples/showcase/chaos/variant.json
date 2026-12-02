@@ -1,0 +1,6 @@
+{
+  "title": "Chaos you can reproduce",
+  "summary": "Three boxes rise from below the road and swerve across it at \"random\" moments. The same position gives the same swerve on every reload. Drag the position from 0 to 90.",
+  "assets": [{ "name": "deploy", "cell": 3, "width": 3, "height": 3 }],
+  "inputs": [{ "name": "position", "kind": "position" }]
+}

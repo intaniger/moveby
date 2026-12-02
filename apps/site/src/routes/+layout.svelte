@@ -1,9 +1,13 @@
 <script lang="ts">
   import '$lib/site.css';
   import { page } from '$app/state';
-  import { NAV } from '$lib/nav';
+  import { NAV, TOP } from '$lib/nav';
 
   let { children } = $props();
+  /// The home page is a landing page: it has no side navigation, and the top bar carries the sections.
+  const home = $derived(page.url.pathname === '/');
+  /// A top-bar link marks its whole section: `Reference` stays marked on each page under `/reference/`.
+  const inSection = (href: string) => page.url.pathname.startsWith(`/${href.split('/')[1]}/`);
 </script>
 
 <header class="topbar">
@@ -15,22 +19,29 @@
       </svg>
       moveby
     </a>
+    <nav class="toplinks" aria-label="Sections">
+      {#each TOP as entry}
+        <a href={entry.href} aria-current={inSection(entry.href) ? 'true' : undefined}>{entry.title}</a>
+      {/each}
+    </nav>
     <span class="topbar-note">@i7r.tech/moveby</span>
   </div>
 </header>
 
-<div class="shell">
-  <nav class="sidenav" aria-label="Documentation">
-    <details class="mobile-nav">
-      <summary>Menu</summary>
-      <div class="inner">
+<div class="shell" class:home>
+  {#if !home}
+    <nav class="sidenav" aria-label="Documentation">
+      <details class="mobile-nav">
+        <summary>Menu</summary>
+        <div class="inner">
+          {@render links()}
+        </div>
+      </details>
+      <div class="sidenav-full">
         {@render links()}
       </div>
-    </details>
-    <div class="sidenav-full">
-      {@render links()}
-    </div>
-  </nav>
+    </nav>
+  {/if}
   {@render children()}
 </div>
 

@@ -1,0 +1,28 @@
+// Gravity on a spring-driven clock. The formulas are the production ride's (18.architecture.moveby, lines 581-600).
+// Three names differ from the ride's: x is its `lateral`, y is its `elevationM`, z is its `s`.
+dynamic { position }
+using { moveby { asset { log } } }
+
+import { spring, motion_linear, motion_projectile } from "../curves/lib/fn.moveby"
+import { gentle } from "../curves/lib/engine.moveby"
+
+let anchor = 0
+
+object log_1 = image(moveby.asset.log) {
+    z = anchor + 250.01,
+    x =
+        let t = interpolate position: z - 40.01 .. z - 40.01 + 10 -> 0 .. 3 in
+        motion_linear(30, -60, spring(1, 4, t)),
+    y =
+        let t = interpolate position: z - 40.01 .. z - 40.01 + 10 -> 0 .. 3 in
+        motion_projectile(10, 0, spring(1.4285714286, 4, t)),
+    scale = interpolate position: z - 45.01 .. z - 45.01 + 5 * 2.273 -> 0 .. 30 [gentle],
+    yaw = 0, pitch = 0, roll = 0,
+    origin_x = 0.5, origin_y = 0.5
+}
+
+// A sign over the road. It is a text object, so the scene holds content for every layer.
+object sign = text("LOG") {
+    x = 0, y = 7, z = 235, yaw = 0, alpha = 1, height = 3,
+    color_r = 1, color_g = 0.85, color_b = 0
+}

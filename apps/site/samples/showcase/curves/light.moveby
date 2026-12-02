@@ -1,0 +1,41 @@
+// Excerpt of the production ride (the beats-corpus scenes): 2.academy-objectives.moveby lines 99-105, 107-131. The text below the imports is unchanged.
+// The header and the imports are cut to what this excerpt uses.
+dynamic { position, time }
+using { anchor }
+
+import { motion_linear, motion_projectile } from "./lib/fn.moveby"
+import { wobbly, spring_settle, spring_carry_b, spring_carry_v } from "./lib/engine.moveby"
+
+// AT 25m: elevationM BY EXPR(…) OVER 20m RANGE 0 .. 4.08163265306
+// AT 28m: light_showstime TO 5   (@keyframes light_showstime: SPRING OVER 8m PRESET wobbly)
+// AT 45m: light_showstime TO 0   (@keyframes light_showstime: SPRING OVER 8m PRESET wobbly)
+// ALWAYS: s BY EXPR(…)
+// `light.s` is animated, so the declared place (30 m) has its own name: every trigger is
+// measured from it, as the engine measures from the declared `s`.
+let light_declared = anchor + 30
+
+object light = cell(50) {
+    s =
+        anchor + (if position - anchor < 35 then position - anchor + 10
+            else motion_linear(45, 2, position - anchor - 35)),
+    lateral = 30,
+    elevationM =
+        let t = interpolate position: light_declared - 5 .. light_declared - 5 + 20 -> 0 .. 4.08163265306 in
+        if t < 2.04081632653 then motion_projectile(-4, 20, t)
+        else motion_projectile(16.4082, 20, t - 2.04081632653),
+    scale =
+        let d = position - light_declared in
+        if d <= -2 then 0
+        else if d <= 15 then spring_settle(0, 0, 5, wobbly, (d + 2) / 8)
+        else
+            let b1 = spring_carry_b(0, 0, 5, wobbly, (15 + 2) / 8) in
+            let v1 = spring_carry_v(0, 0, 5, wobbly, (15 + 2) / 8) in
+            spring_settle(b1, v1, 0, wobbly, (d - 15) / 8),
+    rotationDeg = 0,
+    pitchDeg = 0,
+    rollDeg = 0,
+    worldW = 2,
+    worldH = 2,
+    rotationOriginX = 0.5,
+    rotationOriginY = 0
+}
