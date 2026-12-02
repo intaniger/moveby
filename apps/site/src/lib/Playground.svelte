@@ -2,10 +2,10 @@
   // The playground (docs-site Phase 3): a prebuilt track drawn with createScene. The reader picks a variant,
   // changes the scene's dynamic inputs, and changes the layer list. It runs in the browser only: the
   // package loads in onMount, and the page prerenders as an empty frame.
-  import { onMount, untrack } from 'svelte';
-  import { analytics } from './analytics';
-  import { faultEvent, playgroundLayersEvent, playgroundVariantEvent } from './analytics-core';
-  import { LAYERS, VARIANTS, type LayerName, type Variant } from './variants';
+  import { onMount, untrack } from "svelte";
+  import { analytics } from "./analytics";
+  import { faultEvent, playgroundLayersEvent, playgroundVariantEvent } from "./analytics-core";
+  import { LAYERS, VARIANTS, type LayerName, type Variant } from "./variants";
 
   // `autoplay` runs the position input along the track by itself, and loops at the end. The reader can still
   // drag the slider: the drawing follows the thumb while the pointer is down, then runs on from there.
@@ -19,19 +19,29 @@
     to: number;
     seconds: number;
   }
+  //
+  // `layers` names the layers that a track starts with. The default is every layer. A compact playground has no
+  // layer list for the reader, so this prop is its only way to leave a layer out.
   let {
     variant: first = VARIANTS[0]!.id,
     compact = false,
     autoplay = false,
-    drive
-  }: { variant?: string; compact?: boolean; autoplay?: boolean; drive?: Drive } = $props();
+    drive,
+    layers = [...LAYERS],
+  }: {
+    variant?: string;
+    compact?: boolean;
+    autoplay?: boolean;
+    drive?: Drive;
+    layers?: readonly LayerName[];
+  } = $props();
 
   /// Metres per second of the autoplay: a walking pace for a rider, slow enough to read the number.
   const AUTOPLAY_SPEED = 12;
 
-  type Moveby = typeof import('@i7r.tech/moveby');
-  type Scene = import('@i7r.tech/moveby').Scene<Record<string, number>>;
-  type Track = import('@i7r.tech/moveby').Track;
+  type Moveby = typeof import("@i7r.tech/moveby");
+  type Scene = import("@i7r.tech/moveby").Scene<Record<string, number>>;
+  type Track = import("@i7r.tech/moveby").Track;
 
   // The prop names the variant to start with. Later the reader's pick owns the value.
   let variantId = $state(untrack(() => first));
@@ -42,11 +52,11 @@
     field: true,
     sky: true,
     scenery: true,
-    text: true
+    text: true,
   });
   let values = $state<Record<string, number>>({});
   let playing = $state(true);
-  let status = $state<'loading' | 'ready' | 'failed'>('loading');
+  let status = $state<"loading" | "ready" | "failed">("loading");
   /// True while a toggle builds its scene.
   let busy = $state(false);
   let fault = $state<{ code: string; message: string } | null>(null);
@@ -83,27 +93,32 @@
     const next =
       error instanceof moveby.MovebyError
         ? { code: error.code, message: error.message }
-        : { code: 'PLAYGROUND', message: String(error) };
+        : { code: "PLAYGROUND", message: String(error) };
     // A fault that the frame loop meets again in every frame is one event: it is sent when the code changes, and from a
     // timer, so no analytics call runs on the frame's own stack.
-    if (fault?.code !== next.code) setTimeout(() => analytics.capture(faultEvent(next)), 0);
+    if (fault?.code !== next.code)
+      setTimeout(() => analytics.capture(faultEvent(next)), 0);
     fault = next;
   }
 
-  const factories = (): Record<LayerName, () => ReturnType<Moveby['road']>> => ({
-    backdrop: () => moveby.backdrop({ ground: [0.35, 0.5, 0.2], sky: [0.53, 0.81, 0.98] }),
+  const factories = (): Record<
+    LayerName,
+    () => ReturnType<Moveby["road"]>
+  > => ({
+    backdrop: () =>
+      moveby.backdrop({ ground: [0.35, 0.5, 0.2], sky: [0.53, 0.81, 0.98] }),
     road: () => moveby.road(),
-    field: () => moveby.field({ atlas: '/fields.png' }),
+    field: () => moveby.field({ atlas: "/fields.png" }),
     sky: () => moveby.sky(),
-    scenery: () => moveby.scenery({ atlas: '/sprites.png' }),
-    text: () => moveby.text({ atlas: '/glyphs.png' })
+    scenery: () => moveby.scenery({ atlas: "/sprites.png" }),
+    text: () => moveby.text({ atlas: "/glyphs.png" }),
   });
 
   /// Free the GPU objects of a scene that the reader replaced. A scene has no dispose of its own, so the
   /// whole canvas goes: its context is released, and the element leaves the page.
   function release(old: HTMLCanvasElement | undefined) {
     if (!old) return;
-    old.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+    old.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext();
     old.remove();
   }
 
@@ -111,15 +126,24 @@
   /// it was. The new scene replaces the old one only after `scene.ready`: until the atlases that it names
   /// as URLs have arrived, a frame can be refused (the field layer throws `FIELD_IMAGE_MISSING`), so no
   /// frame is drawn before then.
-  async function buildScene(source: Track, list: Record<LayerName, boolean>): Promise<boolean> {
-    const next = document.createElement('canvas');
+  async function buildScene(
+    source: Track,
+    list: Record<LayerName, boolean>,
+  ): Promise<boolean> {
+    const next = document.createElement("canvas");
     next.width = 800;
     next.height = 450;
-    next.setAttribute('aria-label', 'The drawn track');
+    next.setAttribute("aria-label", "The drawn track");
     try {
       const make = factories();
-      const layers = LAYERS.filter((name) => list[name]).map((name) => make[name]());
-      const created = moveby.createScene<Record<string, number>>(next, source, layers);
+      const layers = LAYERS.filter((name) => list[name]).map((name) =>
+        make[name](),
+      );
+      const created = moveby.createScene<Record<string, number>>(
+        next,
+        source,
+        layers,
+      );
       await created.ready;
       host.append(next);
       release(canvas);
@@ -137,38 +161,43 @@
 
   /// Load a variant's track, and draw it with every layer.
   async function select(id: string) {
-    status = 'loading';
+    status = "loading";
     fault = null;
     const chosen = VARIANTS.find((entry) => entry.id === id) as Variant;
     let loaded: Track;
     try {
       const [trackBytes, sceneBytes] = await Promise.all([
         bytes(`/tracks/${id}/track.bin`),
-        bytes(`/tracks/${id}/scene.wasm`)
+        bytes(`/tracks/${id}/scene.wasm`),
       ]);
       loaded = await moveby.loadTrack(trackBytes, sceneBytes, {
-        assets: chosen.assets.map((entry) => moveby.asset(entry.name, entry))
+        assets: chosen.assets.map((entry) => moveby.asset(entry.name, entry)),
       });
     } catch (error) {
-      status = scene ? 'ready' : 'failed';
+      status = scene ? "ready" : "failed";
       report(error);
       return;
     }
-    // A new track starts with every layer: a list that suited the last track can leave out content of this one.
-    const every = { backdrop: true, road: true, field: true, sky: true, scenery: true, text: true };
-    if (!(await buildScene(loaded, every))) {
-      status = scene ? 'ready' : 'failed';
+    // A new track starts with the `layers` prop (every layer by default), not with the reader's last list: a list
+    // that suited the last track can leave out content of this one.
+    const initial = Object.fromEntries(
+      LAYERS.map((name) => [name, layers.includes(name)]),
+    ) as Record<LayerName, boolean>;
+    if (!(await buildScene(loaded, initial))) {
+      status = scene ? "ready" : "failed";
       return;
     }
-    enabled = every;
+    enabled = initial;
     variantId = id;
     trackLength = loaded.engine.track_length();
     names = chosen.inputs.map((input) => input.name);
     const next: Record<string, number> = {};
-    for (const input of chosen.inputs) next[input.name] = input.kind === 'slider' ? (input.initial ?? 0) : 0;
+    for (const input of chosen.inputs)
+      next[input.name] = input.kind === "slider" ? (input.initial ?? 0) : 0;
     if (drive) {
       // The sweep starts where its range starts. Under reduced motion it stays there, with the clock paused.
-      for (const input of chosen.inputs) if (input.kind === 'position') next[input.name] = drive.from;
+      for (const input of chosen.inputs)
+        if (input.kind === "position") next[input.name] = drive.from;
       driving = !reducedMotion;
       driveClock = 0;
       if (reducedMotion) playing = false;
@@ -177,7 +206,7 @@
     frameInput = {};
     for (const name of names) frameInput[name] = next[name]!;
     clock = 0;
-    status = 'ready';
+    status = "ready";
   }
 
   async function toggle(name: LayerName, on: boolean) {
@@ -197,27 +226,30 @@
     }
     if (playing) clock += (now - last) / 1000;
     if (autoplay && playing && !scrubbing) {
-      const driven = variant.inputs.find((input) => input.kind === 'position');
+      const driven = variant.inputs.find((input) => input.kind === "position");
       // A long pause (a hidden tab) must not throw the position far ahead: one frame moves at most 0.1 s.
       if (driven) {
-        const next = (values[driven.name] ?? 0) + (Math.min(now - last, 100) / 1000) * AUTOPLAY_SPEED;
+        const next =
+          (values[driven.name] ?? 0) +
+          (Math.min(now - last, 100) / 1000) * AUTOPLAY_SPEED;
         values[driven.name] = next >= trackLength ? 0 : next;
       }
     }
     if (drive && driving) {
-      const driven = variant.inputs.find((input) => input.kind === 'position');
+      const driven = variant.inputs.find((input) => input.kind === "position");
       if (driven) {
         // The same cap as above. The fraction of the pass is the clock over the period, and it starts again at 0.
         driveClock += Math.min(now - last, 100) / 1000;
         const to = Math.min(drive.to, trackLength);
-        values[driven.name] = drive.from + (to - drive.from) * ((driveClock / drive.seconds) % 1);
+        values[driven.name] =
+          drive.from + (to - drive.from) * ((driveClock / drive.seconds) % 1);
       }
     }
     last = now;
     for (let at = 0; at < names.length; at++) {
       const name = names[at]!;
       const input = variant.inputs[at]!;
-      frameInput[name] = input.kind === 'clock' ? clock : values[name]!;
+      frameInput[name] = input.kind === "clock" ? clock : values[name]!;
     }
     seconds = Math.round(clock * 10) / 10;
     try {
@@ -231,14 +263,16 @@
 
   onMount(() => {
     let alive = true;
-    reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Which part of the screen the canvas is on: the callback arrives with the first layout, and after each scroll.
     const watcher = drive
-      ? new IntersectionObserver((entries) => (visible = entries[entries.length - 1]!.isIntersecting))
+      ? new IntersectionObserver(
+          (entries) => (visible = entries[entries.length - 1]!.isIntersecting),
+        )
       : undefined;
     watcher?.observe(host);
     (async () => {
-      moveby = await import('@i7r.tech/moveby');
+      moveby = await import("@i7r.tech/moveby");
       if (!alive) return;
       await select(first);
       if (!alive) return;
@@ -254,7 +288,12 @@
   });
 </script>
 
-<div class="playground" data-status={status} data-variant={variantId} data-driving={drive ? String(driving) : undefined}>
+<div
+  class="playground"
+  data-status={status}
+  data-variant={variantId}
+  data-driving={drive ? String(driving) : undefined}
+>
   {#if !compact}
     <div class="pg-row">
       <label>
@@ -265,7 +304,7 @@
             analytics.capture(playgroundVariantEvent(event.currentTarget.value));
             select(event.currentTarget.value);
           }}
-          disabled={status === 'loading' || busy}
+          disabled={status === "loading" || busy}
         >
           {#each VARIANTS as entry (entry.id)}
             <option value={entry.id}>{entry.title}</option>
@@ -277,7 +316,7 @@
   {/if}
 
   <div class="pg-stage" bind:this={host}>
-    {#if status === 'loading'}<p class="pg-note">Loading the track…</p>{/if}
+    {#if status === "loading"}<p class="pg-note">Loading the track…</p>{/if}
   </div>
 
   {#if fault}
@@ -289,12 +328,14 @@
 
   <div class="pg-controls">
     {#each variant.inputs as input (input.name)}
-      {#if input.kind === 'clock'}
+      {#if input.kind === "clock"}
         <div class="pg-input">
           <span><code>{input.name}</code> {seconds.toFixed(1)} s</span>
-          <button type="button" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Run'}</button>
+          <button type="button" onclick={() => (playing = !playing)}
+            >{playing ? "Pause" : "Run"}</button
+          >
         </div>
-      {:else if autoplay && input.kind === 'position'}
+      {:else if autoplay && input.kind === "position"}
         <div class="pg-live">
           <div class="pg-big" aria-live="off">
             <code>{input.name}</code>
@@ -302,7 +343,9 @@
             <span>m</span>
           </div>
           <div class="pg-scrub">
-            <button type="button" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Play'}</button>
+            <button type="button" onclick={() => (playing = !playing)}
+              >{playing ? "Pause" : "Play"}</button
+            >
             <input
               type="range"
               name={input.name}
@@ -313,8 +356,16 @@
               bind:value={values[input.name]}
               onpointerdown={() => {
                 scrubbing = true;
-                window.addEventListener('pointerup', () => (scrubbing = false), { once: true });
-                window.addEventListener('pointercancel', () => (scrubbing = false), { once: true });
+                window.addEventListener(
+                  "pointerup",
+                  () => (scrubbing = false),
+                  { once: true },
+                );
+                window.addEventListener(
+                  "pointercancel",
+                  () => (scrubbing = false),
+                  { once: true },
+                );
               }}
               onkeydown={() => (playing = false)}
             />
@@ -322,16 +373,29 @@
         </div>
       {:else}
         <label class="pg-input">
-          <span><code>{input.name}</code> {(values[input.name] ?? 0).toFixed(input.kind === 'position' && !drive ? 0 : 1)}</span>
+          <span
+            ><code>{input.name}</code>
+            {(values[input.name] ?? 0).toFixed(
+              input.kind === "position" && !drive ? 0 : 1,
+            )}</span
+          >
           <input
             type="range"
             name={input.name}
-            min={input.kind === 'position' ? (drive?.from ?? 0) : input.min}
-            max={input.kind === 'position' ? (drive ? Math.min(drive.to, trackLength) : trackLength) : input.max}
-            step={input.kind === 'position' ? (drive ? 0.1 : 1) : input.step}
+            min={input.kind === "position" ? (drive?.from ?? 0) : input.min}
+            max={input.kind === "position"
+              ? drive
+                ? Math.min(drive.to, trackLength)
+                : trackLength
+              : input.max}
+            step={input.kind === "position" ? (drive ? 0.1 : 1) : input.step}
             bind:value={values[input.name]}
-            onpointerdown={input.kind === 'position' ? () => (driving = false) : undefined}
-            oninput={input.kind === 'position' ? () => (driving = false) : undefined}
+            onpointerdown={input.kind === "position"
+              ? () => (driving = false)
+              : undefined}
+            oninput={input.kind === "position"
+              ? () => (driving = false)
+              : undefined}
           />
         </label>
       {/if}
@@ -345,16 +409,19 @@
         <label>
           <input
             type="checkbox"
-            name={name}
+            {name}
             checked={enabled[name]}
             onchange={async (event) => {
               const box = event.currentTarget;
               await toggle(name, box.checked);
               // A list the library refused: the box goes back to what the scene draws, and nothing is sent.
-              if (enabled[name] === box.checked) analytics.capture(playgroundLayersEvent(LAYERS.filter((layer) => enabled[layer])));
+              if (enabled[name] === box.checked)
+                analytics.capture(
+                  playgroundLayersEvent(LAYERS.filter((layer) => enabled[layer])),
+                );
               box.checked = enabled[name];
             }}
-            disabled={status !== 'ready' || busy}
+            disabled={status !== "ready" || busy}
           />
           <code>{name}()</code>
         </label>
@@ -364,24 +431,121 @@
 </div>
 
 <style>
-  .playground { display: grid; gap: 12px; margin: 16px 0 24px; }
-  .pg-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-  .pg-summary { color: var(--muted); font-size: 14px; }
-  .pg-stage { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--code-bg); border: 1px solid var(--rule); }
-  .pg-stage :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .pg-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
-  .pg-controls { display: grid; gap: 8px; }
-  .pg-input { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14px; }
-  .pg-input input[type='range'] { width: 100%; }
-  .pg-live { display: grid; gap: 8px; }
-  .pg-big { display: flex; align-items: baseline; gap: 10px; }
-  .pg-big code { background: none; padding: 0; color: var(--muted); font-size: 16px; }
-  .pg-big strong { font-family: var(--font-mono); font-size: 56px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
-  .pg-big span { font-size: 22px; color: var(--muted); }
-  .pg-scrub { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-  .pg-layers { border: 1px solid var(--rule); border-radius: 10px; display: flex; gap: 8px 18px; flex-wrap: wrap; padding: 8px 14px 12px; }
-  .pg-layers legend { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0 6px; }
-  .pg-layers label { display: inline-flex; gap: 6px; align-items: center; }
-  select, button { font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--surface); color: var(--fg); }
-  button { cursor: pointer; }
+  .playground {
+    display: grid;
+    gap: 12px;
+    margin: 16px 0 24px;
+  }
+  .pg-row {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pg-summary {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .pg-stage {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--code-bg);
+    border: 1px solid var(--rule);
+  }
+  .pg-stage :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .pg-note {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    color: var(--muted);
+  }
+  .pg-controls {
+    display: grid;
+    gap: 8px;
+  }
+  .pg-input {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    font-size: 14px;
+  }
+  .pg-input input[type="range"] {
+    width: 100%;
+  }
+  .pg-live {
+    display: grid;
+    gap: 8px;
+  }
+  .pg-big {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .pg-big code {
+    background: none;
+    padding: 0;
+    color: var(--muted);
+    font-size: 16px;
+  }
+  .pg-big strong {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    min-width: 3ch;
+    text-align: right;
+  }
+  .pg-big span {
+    font-size: 22px;
+    color: var(--muted);
+  }
+  .pg-scrub {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .pg-layers {
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    display: flex;
+    gap: 8px 18px;
+    flex-wrap: wrap;
+    padding: 8px 14px 12px;
+  }
+  .pg-layers legend {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 6px;
+  }
+  .pg-layers label {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+  select,
+  button {
+    font: inherit;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    color: var(--fg);
+  }
+  button {
+    cursor: pointer;
+  }
 </style>

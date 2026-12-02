@@ -3,7 +3,7 @@
 export interface VariantInput {
   name: string;
   /// `position`: a slider over the track's length. `clock`: seconds, run or paused. `slider`: a range of its own.
-  kind: 'position' | 'clock' | 'slider';
+  kind: "position" | "clock" | "slider";
   min?: number;
   max?: number;
   step?: number;
@@ -25,14 +25,27 @@ export interface Variant {
   inputs: VariantInput[];
 }
 
-const MANIFESTS = import.meta.glob('/samples/**/variant.json', { eager: true, import: 'default' }) as Record<
-  string,
-  Omit<Variant, 'id'>
->;
+const MANIFESTS = import.meta.glob("/samples/**/variant.json", {
+  eager: true,
+  import: "default",
+}) as Record<string, Omit<Variant, "id">>;
 
 export const VARIANTS: Variant[] = Object.entries(MANIFESTS)
-  .map(([path, manifest]) => ({ id: path.split('/').at(-2)!, ...manifest }))
-  .sort((a, b) => (a.id === 'quick-start' ? -1 : b.id === 'quick-start' ? 1 : a.id.localeCompare(b.id)));
+  .map(([path, manifest]) => ({ id: path.split("/").at(-2)!, ...manifest }))
+  .sort((a, b) =>
+    a.id === "quick-start"
+      ? -1
+      : b.id === "quick-start"
+        ? 1
+        : a.id.localeCompare(b.id),
+  );
 
-export const LAYERS = ['backdrop', 'road', 'field', 'sky', 'scenery', 'text'] as const;
+export const LAYERS = [
+  "backdrop",
+  "road",
+  "field",
+  "sky",
+  "scenery",
+  "text",
+] as const;
 export type LayerName = (typeof LAYERS)[number];
