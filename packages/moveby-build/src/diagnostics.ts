@@ -5,8 +5,8 @@
  *
  * The code is one of decision 11's (`SCENE_COMPILE`, `SCENE_DEPTH`, `SCENE_LIMIT`, `SCENE_VERIFY`,
  * `SCENE_INTERNAL`), one of `checkScene` (`SCENE_*`), one of `readRoad` (`RoadErrorCode`), one of
- * `ATLAS_SCHEMA`, `ATLAS_MISSING` and `FONT_SCHEMA`, or an engine code (`WIRE_*`): the engine can
- * refuse a number that the build's own checks let through.
+ * `ATLAS_SCHEMA`, `ATLAS_CELLS`, `ATLAS_IMAGE`, `ATLAS_MISSING` and `FONT_SCHEMA`, or an engine code
+ * (`WIRE_*`): the engine can refuse a number that the build's own checks let through.
  */
 export interface Diagnostic {
   readonly code: string;

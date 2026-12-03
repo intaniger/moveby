@@ -30,7 +30,30 @@
         "cols": { "type": "integer", "minimum": 1, "maximum": 65536 },
         "rows": { "type": "integer", "minimum": 1, "maximum": 65536 },
         "pxWidth": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
-        "pxHeight": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+        "pxHeight": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "cells": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/cell" },
+          "description": "The images that the build packs into this atlas, one per entry. With this key, `moveby build` writes the atlas image itself, `pxWidth` by `pxHeight` pixels, beside the track: `sprites.png` for `sprites`, `fields.png` for `fields`. A cell with no entry is transparent. A cell is a whole number of pixels: `pxWidth` is a multiple of `cols`, and `pxHeight` of `rows`. Neither side of an atlas that the build writes is past 16384 pixels."
+        }
+      }
+    },
+    "cell": {
+      "description": "One image in one cell of an atlas.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell", "image"],
+      "properties": {
+        "cell": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of the cell, counted from 0, row by row from the top left. It is the number that `asset()` and road.json take. Each cell has one entry at most."
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A PNG file with 8 bits per channel, not interlaced. The path is relative to the folder of this file. The image scales to fit the cell, keeps its aspect, and sits at the bottom centre. An image of `fields` has the aspect of its cell, because the ground is opaque."
+        }
       }
     }
   }

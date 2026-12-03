@@ -1,5 +1,5 @@
 // The shell around the core (decision 3): the thin shell of ONE build. It reads the files, it calls
-// `build`, it prints one line, and it writes the three outputs, each to a temporary name in its folder
+// `build`, it prints one line, and it writes the outputs, each to a temporary name in its folder
 // and then by a rename (decision 6). A dev server never reads half a file. When an input has a fault,
 // it prints the lines and it writes nothing: the last good files stay. The single command runs it once
 // (`command.ts`). The watch runs it after each save (`watch.ts`).
@@ -7,7 +7,8 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Resolver } from "moveby-lang";
-import { build, type BuildInputs, type BuildResult, type InputFile } from "./build";
+import { SHEET_FILES, build, type BuildInputs, type BuildResult, type InputFile } from "./build";
+import type { SheetName } from "./atlas";
 import { diagnosticLine } from "./diagnostics";
 import type { SceneCompiler } from "./scene";
 
@@ -39,8 +40,8 @@ export interface Built {
   /// The exit code that the single command gives for this build: 0, 1, or 2 for a file that cannot be
   /// read.
   readonly code: number;
-  /// The files that the build asked for, as absolute paths: the named files, the font file, and each
-  /// file of the scene that its resolver looked for. A file that was not there is among them. They are
+  /// The files that the build asked for, as absolute paths: the named files, the font file, each
+  /// image of the atlas, and each file of the scene that its resolver looked for. A file that was not there is among them. They are
   /// the files of interest of the watch. A build that failed asked for them too.
   readonly read: readonly string[];
 }
@@ -48,9 +49,10 @@ export interface Built {
 /// One build. It reads the files, it builds, it prints one line, and it writes when the build holds.
 export async function buildOnce(command: Command, io: Io, compiler: SceneCompiler): Promise<Built> {
   const started = performance.now();
+  const folder = command.out ?? dirname(command.paths.scene);
   let read: { inputs: BuildInputs; files: string[] };
   try {
-    read = await readInputs(command.paths, io.cwd);
+    read = await readInputs(command.paths, folder, io.cwd);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     io.err(error.message);
@@ -64,19 +66,18 @@ export async function buildOnce(command: Command, io: Io, compiler: SceneCompile
   const sceneFiles = result.read.flatMap((uri) => (uri.startsWith("file:") ? [fileURLToPath(uri)] : []));
   if (!result.ok) return { code: 1, read: [...read.files, ...sceneFiles] };
 
-  // Three renames, not one. A page that loads between two of them can get a new file beside an old
-  // one. One more reload fixes it (decision 6).
-  const folder = command.out ?? dirname(command.paths.scene);
+  // One rename per file, not one for all: the track first, then each atlas image. A page that loads
+  // between two of them can get a new file beside an old one. One more reload fixes it (decision 6).
   await mkdir(folder, { recursive: true });
-  await writeAtomically(join(folder, "track.bin"), result.files["track.bin"]);
-  await writeAtomically(join(folder, "scene.wasm"), result.files["scene.wasm"]);
-  await writeAtomically(join(folder, "track.d.ts"), result.files["track.d.ts"]);
+  for (const [name, content] of Object.entries(result.files)) {
+    await writeAtomically(join(folder, name), content);
+  }
   return { code: 0, read: [...read.files, ...sceneFiles] };
 }
 
 /// A file of the command that cannot be used. The message is the line to print. The exit code is 2 for
-/// a file that the command line names, and 1 for the font file: the author did not name that one, so
-/// its fault is a fault of the data (decision 5). `files` are the files that were asked for up to the
+/// a file that the command line names, and 1 for the font file and for an image of the atlas: the
+/// author did not name those there, so their fault is a fault of the data (decision 5). `files` are the files that were asked for up to the
 /// fault, the one that is missing among them: the watch keeps watching them.
 class UsageError extends Error {
   constructor(message: string, readonly exit: 1 | 2, readonly files: readonly string[]) {
@@ -87,10 +88,14 @@ class UsageError extends Error {
 /// Read the files into the inputs of the core. `files` holds the absolute path of every file that was
 /// asked for.
 ///
-/// The scene's resolver reads the files that the scene names (`import`, `move`). The one key of
-/// `atlas.json` that the shell reads itself is `font`: it needs the path to read the file. The core
-/// checks that file against its schema.
-async function readInputs(paths: Paths, cwd: string): Promise<{ inputs: BuildInputs; files: string[] }> {
+/// The scene's resolver reads the files that the scene names (`import`, `move`). The shell reads two
+/// things of `atlas.json` itself, because it needs their paths to read the files: `font`, and the
+/// `image` of each entry of `cells`. The core checks what they hold. `folder` is where the outputs go.
+async function readInputs(
+  paths: Paths,
+  folder: string,
+  cwd: string,
+): Promise<{ inputs: BuildInputs; files: string[] }> {
   const named = [paths.scene, paths.road, paths.atlas].filter((path) => path !== undefined);
   const texts = new Map<string, string>();
   for (const path of named) {
@@ -121,6 +126,12 @@ async function readInputs(paths: Paths, cwd: string): Promise<{ inputs: BuildInp
       );
     }
   }
+  const beforeImages = [...named, ...(fontFile === undefined ? [] : [fontFile])];
+  const { images, files: imageFiles } =
+    paths.atlas === undefined
+      ? { images: new Map<string, Uint8Array>(), files: [] }
+      : await readImages(texts.get(paths.atlas)!, paths.atlas, folder, cwd, beforeImages);
+
   return {
     inputs: {
       scene: {
@@ -131,9 +142,71 @@ async function readInputs(paths: Paths, cwd: string): Promise<{ inputs: BuildInp
       road: file(paths.road),
       atlas: paths.atlas === undefined ? undefined : file(paths.atlas),
       font,
+      images,
     },
-    files: [...named, ...(fontFile === undefined ? [] : [fontFile])],
+    files: [...beforeImages, ...imageFiles],
   };
+}
+
+/// Read each image that `atlas.json` names in `cells`, from the folder of that file. `images` is keyed
+/// by the path as `atlas.json` writes it, and `files` holds the absolute paths. `before` is every file
+/// asked for so far.
+///
+/// An image that cannot be read is a fault of the data. So is an image that the build would write: the
+/// build would replace the author's file with the atlas, and a watch would then build without end.
+async function readImages(
+  atlasText: string,
+  atlasPath: string,
+  folder: string,
+  cwd: string,
+  before: readonly string[],
+): Promise<{ images: Map<string, Uint8Array>; files: string[] }> {
+  const { written, named } = cellsOf(atlasText);
+  const files = named.map((image) => resolve(dirname(atlasPath), image));
+  // The compare ignores case: on macOS `Sprites.png` and `sprites.png` are one file.
+  const outputs = new Set(written.map((sheet) => join(folder, SHEET_FILES[sheet]).toLowerCase()));
+  const images = new Map<string, Uint8Array>();
+  for (const [index, image] of named.entries()) {
+    const path = files[index]!;
+    const fault = (message: string): UsageError =>
+      new UsageError(
+        diagnosticLine({ code: "ATLAS_IMAGE", file: shown(path, cwd), message }),
+        1,
+        [...before, ...files],
+      );
+    if (outputs.has(path.toLowerCase())) {
+      throw fault("the build writes this file: give the source image another name, or use --out");
+    }
+    try {
+      images.set(image, await readFile(path));
+    } catch (error) {
+      throw fault(`cannot read the file: ${reasonOf(error)}`);
+    }
+  }
+  return { images, files };
+}
+
+/// What the shell needs of the `cells` of `atlas.json`. `written`: the grids that have the key, so the
+/// build writes their atlas, also when the list is empty. `named`: each image that an entry names with
+/// a string. A file of another shape gives nothing here: the core reports it (`ATLAS_SCHEMA`).
+function cellsOf(atlasText: string): { written: SheetName[]; named: string[] } {
+  let atlas: Partial<Record<SheetName, { cells?: unknown } | null>> | null;
+  try {
+    atlas = JSON.parse(atlasText);
+  } catch {
+    return { written: [], named: [] };
+  }
+  const written: SheetName[] = [];
+  const named: string[] = [];
+  for (const sheet of Object.keys(SHEET_FILES) as SheetName[]) {
+    const cells = atlas?.[sheet]?.cells;
+    if (!Array.isArray(cells)) continue;
+    written.push(sheet);
+    for (const entry of cells as ({ image?: unknown } | null)[]) {
+      if (typeof entry?.image === "string" && entry.image !== "") named.push(entry.image);
+    }
+  }
+  return { written, named };
 }
 
 /// The path of the font that `atlas.json` names, when it names one with a string.

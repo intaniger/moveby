@@ -9,7 +9,7 @@
 //      └─────────────────────────────────────────────────────────┘
 //
 // The files of interest are the files that the last build asked for: the named inputs, the font file,
-// and each file that the scene's resolver looked for. A file that was not there is among them, so that
+// each image of the atlas, and each file that the scene's resolver looked for. A file that was not there is among them, so that
 // the watch sees it appear. The set changes after each build. The watch is on folders, not on files: an
 // editor that saves by a temporary file and a rename replaces the file, and a watch on the file would
 // follow the old one away (Node.js documentation, `fs.watch`, "Caveats", "Inodes").
@@ -32,8 +32,10 @@ import type { SceneCompiler } from "./scene";
 /// window are one build.
 export const DEBOUNCE_MS = 50;
 
-/// The files that the watch never reacts to, in whatever folder they are: the three outputs, and the
-/// temporary file of each (decision 6, ST1).
+/// The files that the watch never reacts to, in whatever folder they are: the three outputs of every
+/// build, and the temporary file of each (decision 6, ST1). The atlas images that a build writes are
+/// not here: a source image may have the same name in another folder. The shell refuses a source that
+/// is a file it writes, so a written atlas is never a file of interest.
 const OUTPUT = /^(track\.bin|scene\.wasm|track\.d\.ts)(\.\d+\.tmp)?$/;
 
 /**

@@ -812,6 +812,7 @@ surfaces it writes. The files are as of commit `878ceca`. A plan that moves a fi
 | `scenery` | the object model, its rules, its emit, and its pass | `layers/scenery.rs` + `layers/scenery/{schema,wire}.rs`, `engine-binding/src/passes/scenery.ts`, `engine-binding/src/shaders/scenery.*.glsl` |
 | `text` | the glyph model, its rules, its emit, and its pass | `layers/text.rs` + `layers/text/{schema,wire,layout}.rs`, `engine-binding/src/passes/text.ts`, `engine-binding/src/shaders/text.*.glsl` |
 | `packaging` | the published package: its build, its manifest, its shipped docs, its tests | `packages/moveby/**` |
+| `build` | the build command: its schemas, its readers, its encoder, its CLI, its tests | `packages/moveby-build/**` |
 | `site` | the documentation and playground site: its pages, its samples, its build and its tests | `apps/site/**`, `bunfig.toml` (`[test] root`). It reads `packages/moveby-build/*.schema.json` and writes nothing outside `apps/site/` |
 
 A path with no directory is in `packages/wasm-engine/src/`. A path that starts with `engine-binding/` is

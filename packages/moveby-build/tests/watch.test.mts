@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { afterEach, afterAll, expect, it } from 'bun:test'
 import { run } from '../src/command'
+import { encodePng } from '../src/png'
 
 const ENTRY = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const GUIDE = fileURLToPath(new URL('./fixtures/build/', import.meta.url))
@@ -326,4 +327,73 @@ it('a named file that is not there at the start is a usage error, also with --wa
   })
   expect(code).toBe(2)
   expect(err[0]).toBe('moveby build: cannot read no-road.json: ENOENT')
+})
+
+// ── The images of the atlas (atlas-pack) ──────────────────────────────────────────────────────────
+
+/// A PNG of 2 × 2 pixels of one grey.
+const grey = (level: number): Uint8Array =>
+  encodePng(2, 2, Uint8Array.from({ length: 16 }, (_, at) => (at % 4 === 3 ? 255 : level)))
+
+const WITH_SHEET = /^\d\d:\d\d:\d\d  track\.bin \d+ B, scene\.wasm \d+ B, track\.d\.ts \d+ B, sprites\.png \d+ B  /
+
+/// Start a watch on a copy of the guide scene whose sprite grid has one cell, from `image`. `write`
+/// says whether the image is there at the start.
+async function startWithCell(image: string, write: boolean): Promise<Running> {
+  const folder = mkdtempSync(join(SCRATCH, 'scene-'))
+  cpSync(GUIDE, folder, { recursive: true })
+  const atlas = JSON.parse(readFileSync(join(folder, 'atlas.json'), 'utf8'))
+  atlas.sprites.cells = [{ cell: 0, image }]
+  writeFileSync(join(folder, 'atlas.json'), JSON.stringify(atlas))
+  mkdirSync(join(folder, 'art'))
+  if (write) writeFileSync(join(folder, image), grey(10))
+  const watch = new Running(folder, ['main.moveby', 'road.json', 'atlas.json'])
+  running.push(watch)
+  await watch.built(1)
+  await sleep(SETTLE_MS)
+  return watch
+}
+
+it('a save of one image gives one rebuild, and the sheet it writes gives none', async () => {
+  const watch = await startWithCell('art/tree.png', true)
+  expect(watch.lines[0]).toMatch(WITH_SHEET)
+  const before = readFileSync(join(watch.folder, 'sprites.png'))
+  writeFileSync(join(watch.folder, 'art', 'tree.png'), grey(200))
+  await watch.built(2)
+  expect(watch.lines[1]).toMatch(WITH_SHEET)
+  expect(await watch.settled()).toBe(2)
+  expect(readFileSync(join(watch.folder, 'sprites.png')).equals(before)).toBe(false)
+  expect(readdirSync(watch.folder).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  expect(watch.errors).toEqual([])
+})
+
+it('an image that was not there builds when it appears', async () => {
+  const watch = await startWithCell('art/tree.png', false)
+  expect(watch.errors[0]).toBe('art/tree.png  ATLAS_IMAGE  cannot read the file: ENOENT')
+  writeFileSync(join(watch.folder, 'art', 'tree.png'), grey(10))
+  await watch.built(2)
+  expect(watch.lines[1]).toMatch(WITH_SHEET)
+  expect(await watch.settled()).toBe(2)
+})
+
+it('a source image with the name of an output, in another folder, is watched', async () => {
+  // `art/sprites.png` is the author's file. The build writes `sprites.png` beside the scene.
+  const watch = await startWithCell('art/sprites.png', true)
+  writeFileSync(join(watch.folder, 'art', 'sprites.png'), grey(200))
+  await watch.built(2)
+  expect(await watch.settled()).toBe(2)
+})
+
+it('an image that the build would write is refused once, with no loop', async () => {
+  const folder = mkdtempSync(join(SCRATCH, 'scene-'))
+  cpSync(GUIDE, folder, { recursive: true })
+  const atlas = JSON.parse(readFileSync(join(folder, 'atlas.json'), 'utf8'))
+  atlas.sprites.cells = [{ cell: 0, image: 'sprites.png' }]
+  writeFileSync(join(folder, 'atlas.json'), JSON.stringify(atlas))
+  writeFileSync(join(folder, 'sprites.png'), grey(10))
+  const watch = new Running(folder, ['main.moveby', 'road.json', 'atlas.json'])
+  running.push(watch)
+  await watch.built(1)
+  expect(await watch.settled()).toBe(1)
+  expect(watch.errors[0]).toContain('the build writes this file')
 })

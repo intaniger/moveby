@@ -3,8 +3,8 @@
 import { encode_track_bytes } from "@repo/wasm-engine/tooling";
 import type { Road } from "./road";
 
-/// The grid of an atlas, as `atlas.json` holds it: the field tiles' grid (`fields`), or the sprites'
-/// (`sprites`).
+/// The four numbers of the grid of an atlas, as the track file holds them: the field tiles' grid
+/// (`fields`), or the sprites' (`sprites`).
 export interface AtlasGrid {
   cols: number;
   rows: number;
