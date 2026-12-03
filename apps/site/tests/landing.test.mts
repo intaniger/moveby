@@ -223,7 +223,7 @@ describe("landing: the showcase route", () => {
     const source = join(SAMPLES, "quick-start");
     const folder = mkdtempSync(join(tmpdir(), "moveby-dialect-"));
     try {
-      for (const name of ["road.json", "atlas.json", "minecraft_fnt.json"]) copyFileSync(join(source, name), join(folder, name));
+      for (const name of ["road.json", "atlas.json", "kenpixel_square_fnt.json"]) copyFileSync(join(source, name), join(folder, name));
       const scene = readFileSync(join(source, "scene.moveby"), "utf8");
       const tree = /object tree = image\(moveby\.asset\.tree\) \{[^}]*\}/;
       expect(tree.test(scene)).toBe(true);

@@ -5,7 +5,7 @@
     "": {
       "name": "site",
       "dependencies": {
-        "@i7r.tech/moveby": "0.0.21-ywc",
+        "@i7r.tech/moveby": "0.21.2-ywc",
         "posthog-js": "1.417.1",
       },
       "devDependencies": {
@@ -27,7 +27,7 @@
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@1.2.1", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-uTII7OYF+/Mes/MrcIOYp5yOtSMLBWSIoLPpcgwipoiKbli6k322tcoFsxoIIxPDqW01SQGAgko4EzZi2BNv2w=="],
 
-    "@i7r.tech/moveby": ["@i7r.tech/moveby@0.0.21-ywc", "", { "bin": { "moveby": "bin/moveby.js" } }, "sha512-GK+WQKjT9q4zfQtJpdBS+DcS7JVpIfTWkKUDAaCba+yx2XLVbbf73n1dnxTq+S7aTHBmkUxlQaAy7SBYeqP0GA=="],
+    "@i7r.tech/moveby": ["@i7r.tech/moveby@0.21.2-ywc", "", { "bin": { "moveby": "bin/moveby.js" } }, "sha512-iI/HcVXeMpiOz4k8NioKPXi1IFvSA5Zvxdav6TDKIkfcJfFQ/ruthTGY+AsXPU9XT7JaSHZ/T0k4kYg0mX4dag=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

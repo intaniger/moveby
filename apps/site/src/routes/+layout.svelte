@@ -4,6 +4,8 @@
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import ConsentBanner from '$lib/ConsentBanner.svelte';
+  // The version of the installed package, from its own package.json at build time. It is typed on no page.
+  import { version } from '../../node_modules/@i7r.tech/moveby/package.json';
   import { analytics } from '$lib/analytics';
   import type { Status } from '$lib/analytics-core';
   import { NAV, TOP } from '$lib/nav';
@@ -107,6 +109,8 @@
   {/if}
   {@render children()}
 </div>
+
+<footer class="site-version">These pages document <code>@i7r.tech/moveby</code> <code data-version>{version}</code>.</footer>
 
 {#snippet links()}
   {#each NAV as section}

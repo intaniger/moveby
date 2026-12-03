@@ -1,0 +1,4 @@
+# Written by moveby build
+src/scene/track.bin
+src/scene/scene.wasm
+src/scene/track.d.ts

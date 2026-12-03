@@ -1,0 +1,4 @@
+// The smallest scene: the camera rides the road, 2 m above it.
+dynamic { position }
+out field camera_x = 0
+out field camera_y = 2
