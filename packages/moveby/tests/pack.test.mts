@@ -45,7 +45,7 @@ describe("pack", () => {
       engines?: { node?: string };
     };
     expect(facts.license).toBe("Apache-2.0");
-    expect(facts.version).toBe("0.0.21-ywc");
+    expect(facts.version).toBe("0.21.1-ywc");
     expect(facts.engines?.node).toBe(">=22");
   });
 
