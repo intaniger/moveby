@@ -111,7 +111,7 @@ export const META: Record<string, PageMeta> = {
   '/language/': {
     title: 'moveby-lang: write a scene as plain math',
     description:
-      'A scene is a small program over numbers, with no clock, no state and no loop of its own. Learn its inputs, its camera, its objects and WHEN.',
+      'A scene is a small program over numbers, with no clock and no loop. See its life cycle, inputs, camera, objects, WHEN and files.',
     card: {
       file: 'language.jpg',
       eyebrow: 'moveby-lang',

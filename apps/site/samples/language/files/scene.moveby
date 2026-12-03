@@ -1,0 +1,9 @@
+dynamic { position }
+using { moveby { asset { tree } } }
+
+out field camera_x = 0
+out field camera_y = 2
+
+// One file, two times, each with its own name and its own anchor.
+move "./tree.moveby" as first with { moveby, anchor = 40 }
+move "./tree.moveby" as second with { moveby, anchor = 70 }

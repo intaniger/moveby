@@ -1,0 +1,8 @@
+dynamic { position }                    // the root's position, by the same name
+using { moveby { asset { tree } }, anchor }   // the root gives these in `with`
+
+object board = image(moveby.asset.tree) {
+    x = 8, y = 0, z = anchor, yaw = 0, pitch = 0, roll = 0,
+    scale = if position < anchor then 1 else 0,
+    origin_x = 0.5, origin_y = 0
+}
