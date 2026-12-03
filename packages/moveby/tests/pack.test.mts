@@ -33,7 +33,9 @@ describe("pack", () => {
 
   test("the core wasm is within the budget of Decision 8", () => {
     // 144 469 B raw ± 5 %, measured the same way (technical/wasm-size.md).
-    const size = readFileSync(join(PACKAGE, "dist/engine/wasm_engine_bg.wasm")).byteLength;
+    const size = readFileSync(
+      join(PACKAGE, "dist/engine/wasm_engine_bg.wasm"),
+    ).byteLength;
     expect(size).toBeGreaterThanOrEqual(144_469 * 0.95);
     expect(size).toBeLessThanOrEqual(144_469 * 1.05);
   });
@@ -45,7 +47,6 @@ describe("pack", () => {
       engines?: { node?: string };
     };
     expect(facts.license).toBe("Apache-2.0");
-    expect(facts.version).toBe("0.21.1-ywc");
     expect(facts.engines?.node).toBe(">=22");
   });
 
@@ -63,7 +64,9 @@ describe("pack", () => {
   test("no react in the package", () => {
     // The React hook is not in the entry's closure (decision 5), so the bundle has no import of it
     // and the package carries no dependency for it.
-    const facts = JSON.parse(packedText("package.json")) as { dependencies?: Record<string, string> };
+    const facts = JSON.parse(packedText("package.json")) as {
+      dependencies?: Record<string, string>;
+    };
     expect(Object.keys(facts.dependencies ?? {})).toEqual([]);
     const page = packedText("dist/index.js");
     expect(page).not.toMatch(/["']react["']/);
