@@ -10,7 +10,7 @@
 
 All three phases are built. Each passed its test gate. The three comprehension questions are on the
 board as D76–D78 and are not answered. The owner ordered the commit before review. The work is on
-the branch `rfc/docs-integrator-gaps`, in a pull request to `main`. It is not merged. The same branch
+the branch `rfc/docs-integrator-gaps`, in PR #6 to `main`. It is not merged. The same branch
 holds a rewrite of the `/language/` page that this plan does not cover.
 
 **The installed package.** The site pins `0.21.2-ywc`, not `0.0.21-ywc`. The pages read the installed
