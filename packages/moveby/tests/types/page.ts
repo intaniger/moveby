@@ -40,6 +40,7 @@ const inputs: LoadInputs<{ lamp: { start: number } }> = {
 const track: Track = await loadTrack(new Uint8Array(0), new Uint8Array(0), inputs);
 
 const sheet = document.createElement("canvas");
+const ground: Rgb = [0.2, 0.2, 0.2];
 const layers: readonly Layer[] = [
   backdrop({ ground: [0, 0, 0], sky: [1, 1, 1] }),
   road(),
@@ -48,6 +49,18 @@ const layers: readonly Layer[] = [
   scenery({ atlas: "/sprites.png" }),
   text({ atlas: "/glyphs.png" }),
 ];
+// The four forms of the sky: a colour, an image, a URL, and the sky object with either.
+const skies: readonly Layer[] = [
+  backdrop({ sky: ground }),
+  backdrop({ sky: sheet }),
+  backdrop({ sky: "/hills.png" }),
+  backdrop({ sky: { image: "/hills.png", color: [0, 0, 0], share: 0.4 } }),
+  backdrop({ sky: { image: sheet } }),
+];
+// @ts-expect-error — a sky object needs its image
+backdrop({ sky: { color: [0, 0, 0] } });
+// @ts-expect-error — the share is a number
+backdrop({ sky: { image: sheet, share: "0.5" } });
 const scene: Scene<{ position: number; time: number }> = createScene<{ position: number; time: number }>(
   canvas,
   track,
@@ -60,7 +73,6 @@ await scene.ready;
 // The error surface: a stable code, its message, and the tables that hold every one.
 const fault = new MovebyError("SCENE_ATLAS", "the sheet did not load");
 const message: string | undefined = ERROR_MESSAGES[fault.code];
-const ground: Rgb = [0.2, 0.2, 0.2];
 const everyTable: readonly string[][] = [
   Object.keys(CORE_ERRORS),
   Object.keys(SCENE_ERRORS),
@@ -75,4 +87,4 @@ const everyTable: readonly string[][] = [
 declare const hostTable: Parameters<typeof trackTypes>[0];
 const declarations: string = trackTypes(hostTable);
 
-export { declarations, everyTable, ground, message, scene, track };
+export { declarations, everyTable, ground, message, scene, skies, track };

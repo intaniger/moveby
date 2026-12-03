@@ -44,30 +44,20 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/// The sprite sheet: `cells` × `cells` cells of `cell` pixels, every cell one deterministic colour.
-/// Cell 0 — the guide scene's tree — is the strongest green. The sheet is POT-sized, which the text
-/// pass needs of its own sheet and the grid atlases accept.
-function spritesSheet(cells: number, cell: number): Uint8Array {
-  const size = cells * cell;
-  const pixels = new Uint8Array(size * (size * 4 + 1));
-  for (let y = 0; y < size; y++) {
-    const row = y * (size * 4 + 1);
+/// An 8-bit RGBA PNG whose pixel (x, y), from the top left, is `colourAt(x, y)`.
+function png(width: number, height: number, colourAt: (x: number, y: number) => number[]): Uint8Array {
+  const pixels = new Uint8Array(height * (width * 4 + 1));
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 4 + 1);
     pixels[row] = 0; // no filter
-    for (let x = 0; x < size; x++) {
-      const at = row + 1 + x * 4;
-      const index = Math.floor(y / cell) * cells + Math.floor(x / cell);
-      if (index === 0) {
-        pixels.set([46, 168, 42, 255], at); // the tree: a strong green
-      } else {
-        const hue = (index * 37) % 256;
-        pixels.set([hue, (hue * 3) % 256, (255 - hue) % 256, 255], at);
-      }
+    for (let x = 0; x < width; x++) {
+      pixels.set(colourAt(x, y), row + 1 + x * 4);
     }
   }
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
-  view.setUint32(0, size);
-  view.setUint32(4, size);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
   header.set([8, 6, 0, 0, 0], 8); // 8-bit RGBA, deflate, adaptive, no interlace
   return new Uint8Array([
     ...new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -77,11 +67,28 @@ function spritesSheet(cells: number, cell: number): Uint8Array {
   ]);
 }
 
+/// The sprite sheet: `cells` × `cells` cells of `cell` pixels, every cell one deterministic colour.
+/// Cell 0 — the guide scene's tree — is the strongest green. The sheet is POT-sized, which the text
+/// pass needs of its own sheet and the grid atlases accept.
+function spritesSheet(cells: number, cell: number): Uint8Array {
+  const size = cells * cell;
+  return png(size, size, (x, y) => {
+    const index = Math.floor(y / cell) * cells + Math.floor(x / cell);
+    if (index === 0) return [46, 168, 42, 255]; // the tree: a strong green
+    const hue = (index * 37) % 256;
+    return [hue, (hue * 3) % 256, (255 - hue) % 256, 255];
+  });
+}
+
+/// The sky image: one opaque colour that no layer's colour is near, so a pixel that has it came from the
+/// image. 4 : 1, wide enough for no edge on the page's 800 × 600 canvas at the default share.
+const SKY_TEXEL = [200, 40, 160, 255];
+
 // ── The page both projects draw ────────────────────────────────────────────────
 
 /// The first program, as a module's text. It records what the harness checks (the console's errors
 /// and three pixel rows of the canvas) and posts it. The atlas layers take URLs, so the frame drawn
-/// after `scene.ready` is the one with the sheets in.
+/// after `scene.ready` is the one with the sheets and the sky image in.
 function pageModule(run: string): string {
   return `
 import { asset, backdrop, createScene, loadTrack, road, scenery, text } from "@i7r.tech/moveby";
@@ -100,7 +107,7 @@ const track = await loadTrack(new Uint8Array(trackBytes), new Uint8Array(sceneBy
   assets: [asset("tree", { cell: 0, width: 6, height: 3 })],
 });
 const scene = createScene(canvas, track, [
-  backdrop({ ground: [0.25, 0.22, 0.16], sky: [0.5, 0.8, 0.95] }),
+  backdrop({ ground: [0.25, 0.22, 0.16], sky: { image: "./sky.png", color: [0.5, 0.8, 0.95] } }),
   road(),
   scenery({ atlas: "./sprites.png" }),
   text({ atlas: "./glyphs.png" }),
@@ -143,6 +150,11 @@ function accept(result: PageResult): string | undefined {
   }
   const flat = result.samples.every((sample) => sample.join() === result.samples[0]!.join());
   if (flat) return `the canvas is one colour everywhere: ${result.samples[0]}`;
+  // The third row is above the horizon and inside the sky image: its texel, not the colour under it.
+  const above = result.samples[2]!;
+  if (SKY_TEXEL.some((part, at) => Math.abs(part - above[at]!) > 2)) {
+    return `the canvas above the horizon is not the sky image's texel: ${above}`;
+  }
   return undefined;
 }
 
@@ -258,13 +270,14 @@ function movebyBuild(cwd: string, where: string): void {
   }
 }
 
-/// The guide fixtures and the two sheets, copied into a project: the files `moveby build` reads
-/// (the scene, the road, `atlas.json`, the font it names) and the two sheets the page's layers fetch.
+/// The guide fixtures, the two sheets and the sky image, copied into a project: the files `moveby build`
+/// reads (the scene, the road, `atlas.json`, the font it names) and the three images the page's layers fetch.
 function copyFixtures(folder: string): void {
   for (const name of ["main.moveby", "road.json", "atlas.json", "minecraft_fnt.json", "glyphs.png"]) {
     cpSync(join(FIXTURES, name), join(folder, name));
   }
   writeFileSync(join(folder, "sprites.png"), spritesSheet(8, 16));
+  writeFileSync(join(folder, "sky.png"), png(1024, 256, () => SKY_TEXEL));
 }
 
 async function viteProject(root: string, tarball: string): Promise<void> {
