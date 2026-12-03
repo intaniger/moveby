@@ -1,7 +1,7 @@
 // ── Sky pass (sky-cloud.md) ───────────────────────────────────────────────────
-// A screen-space analytic cloud above the horizon, blended over what is there: the sky colour when the
-// scene lists backdrop(). No atlas — the shape is procedural GLSL. Drawn AFTER the backdrop's sky fill and
-// BEFORE scenery, so scenery/text still land on top of it.
+// A screen-space analytic cloud above the horizon, blended over what is there: the sky colour, or the sky
+// image, when the scene lists backdrop(). No atlas — the shape is procedural GLSL. Drawn AFTER the
+// backdrop's sky fill and sky image and BEFORE scenery, so scenery/text still land on top of it.
 //
 // This pass does NOT project (sky-cloud.md §1/§2 hook): the vertex buffer carries a static [-1,1]² NDC
 // quad, uploaded ONCE at construction (STATIC_DRAW) — unlike road/field/scenery's per-frame refill.

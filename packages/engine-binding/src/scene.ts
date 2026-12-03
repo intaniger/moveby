@@ -14,7 +14,7 @@ import {
   TextPass,
 } from "./passes";
 import { SCENE_MODULE_ERRORS, Track } from "./scene-module";
-import { CameraViews, decodeAtlas } from "./utils";
+import { CameraViews, decodeImage } from "./utils";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
@@ -28,7 +28,7 @@ export { SCENE_MODULE_ERRORS, asset, loadTrack, trackTypes, type Asset, type Loa
 // A layer is a plain description: its kind and its inputs. Nothing happens until createScene.
 
 export type Layer =
-  | { kind: "backdrop"; ground: Rgb; sky: Rgb }
+  | { kind: "backdrop"; ground: Rgb; sky: SkyInput }
   | { kind: "road"; asphalt: Rgb }
   | { kind: "field"; atlas?: TexImageSource | string; textures?: Readonly<Record<number, TexImageSource>> }
   | { kind: "sky" }
@@ -37,12 +37,36 @@ export type Layer =
 
 type LayerKind = Layer["kind"];
 
-/// The ground colour below the horizon and the sky colour above it. Neutral when left out (decision 33).
+/// The sky of `backdrop()`: a colour, an image, a URL the library fetches and decodes itself, or the sky
+/// object — an image or a URL with the colour under it (`color`) and the part of the canvas height that the
+/// image takes (`share`).
+type SkyInput =
+  | Rgb
+  | TexImageSource
+  | string
+  | { image: TexImageSource | string; color?: Rgb; share?: number };
+
+/// The ground colour below the horizon and the sky above it. Neutral when left out (decision 33). An image
+/// sky stands on the horizon, `share` of the canvas height tall (0.5 when left out), over `color` (white
+/// when left out). Its width follows its aspect, and it moves with the heading as the clouds do: no edge
+/// shows while it is drawn at least 1.25 canvas widths wide.
 export function backdrop({
   ground = [0, 0, 0],
-  sky: skyColor = [1, 1, 1],
-}: { ground?: Rgb; sky?: Rgb } = {}): Layer {
-  return { kind: "backdrop", ground, sky: skyColor };
+  sky: above = [1, 1, 1],
+}: { ground?: Rgb; sky?: SkyInput } = {}): Layer {
+  return { kind: "backdrop", ground, sky: above };
+}
+
+/// The forms of `sky` read as one shape: the colour of the band, the image or URL if the form has one, and
+/// the image's share. An array is a colour. An object with an `image` key is the sky object. Everything else
+/// — a string too — is the image itself. `checkSky` rejects what this reads wrong, before the canvas is
+/// touched.
+function readSky(input: SkyInput): { color: Rgb; share: number; image?: TexImageSource | string } {
+  if (Array.isArray(input)) return { color: input as Rgb, share: 0.5 };
+  const form =
+    typeof input === "object" && input !== null && "image" in input ? input : { image: input as TexImageSource | string };
+  const { image, color = [1, 1, 1] as const, share = 0.5 } = form;
+  return { color, share, image };
 }
 
 /// The road surface along the route, with the track's lanes. `asphalt` is the colour of the surface, each
@@ -82,7 +106,7 @@ export function text({ atlas }: { atlas: TexImageSource | string }): Layer {
 // All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
 
 /// The scene's own codes: its layer list, its canvas, its source (an engine, or a track), and its
-/// atlases.
+/// images (the atlases and the sky image).
 export const SCENE_ERRORS = {
   LAYER_DUPLICATE: "The scene lists the same layer twice.",
   LAYER_UNLISTED: "The track declares a layer that the scene does not list.",
@@ -90,7 +114,10 @@ export const SCENE_ERRORS = {
   WEBGL_UNSUPPORTED: "This browser gave no WebGL context for the canvas.",
   SCENE_NO_TRACK:
     "This scene draws an engine the page moves itself, so it takes no dynamic inputs: scene.draw({ … }) needs a track from loadTrack.",
-  SCENE_ATLAS: "An atlas the scene names as a URL could not be fetched or decoded.",
+  SCENE_ATLAS: "An image the scene names as a URL could not be fetched or decoded.",
+  SCENE_IMAGE_SIZE: "An image the scene names is larger than the largest texture of this device.",
+  SCENE_IMAGE_MISSING: "The sky of backdrop() is not a colour and holds no image.",
+  SCENE_IMAGE_SHARE: "The share of a sky image is a number above 0 and at most 1.",
 } as const;
 
 /// Every code the library and its engine raise, with its message. An engine error arrives as an `Error`
@@ -161,6 +188,23 @@ function checkImages(listed: Listed): void {
   if (labels && !labels.atlas) {
     throw imageError("TEXT_IMAGE_MISSING", TEXT_ERRORS.TEXT_IMAGE_MISSING, "text() needs atlas");
   }
+  checkSky(listed);
+}
+
+/// A `sky` that is not a colour must hold an image, and its share must be a part of the canvas height. A
+/// plain object is never a browser image, so `{ img: … }` is a sky object with its key misspelled.
+function checkSky(listed: Listed): void {
+  const input: unknown = listed.backdrop?.sky;
+  if (input === undefined || Array.isArray(input)) return;
+  const { image, share } = readSky(input as SkyInput);
+  const prototype: unknown = image ? Object.getPrototypeOf(image) : null;
+  if (!image || prototype === Object.prototype || prototype === null) {
+    throw sceneError("SCENE_IMAGE_MISSING", "backdrop({ sky })");
+  }
+  // Written as "is a number inside the range": NaN fails both comparisons.
+  if (!(typeof share === "number" && share > 0 && share <= 1)) {
+    throw sceneError("SCENE_IMAGE_SHARE", "backdrop({ sky: { share } })");
+  }
 }
 
 /// The asphalt colour is three numbers, each from 0 to 1. GL clamps a part out of range when it writes
@@ -193,10 +237,11 @@ export interface Scene<Dynamic = never> {
   /// Drop every `delta` snapshot of the scene module, for a replay from the start. Nothing to drop
   /// over an engine alone.
   reset(): void;
-  /// Resolves when every atlas the scene names as a URL has been fetched, decoded and uploaded
-  /// (decision 6: the passes draw nothing until then, so a page may draw while a sheet loads).
-  /// Rejects with a `SCENE_ATLAS` `MovebyError` when one cannot be fetched or decoded. A scene of
-  /// images only is ready at once.
+  /// Resolves when every image the scene names as a URL — an atlas, or the sky image — has been fetched,
+  /// decoded and uploaded (decision 6: the passes draw nothing of it until then, so a page may draw while
+  /// it loads; the sky shows its colour). Rejects with a `SCENE_ATLAS` `MovebyError` when one cannot be
+  /// fetched or decoded, and with `SCENE_IMAGE_SIZE` when the sky image is larger than the device takes. A
+  /// scene with no URL is ready at once.
   readonly ready: Promise<void>;
 }
 
@@ -216,7 +261,7 @@ class LayeredScene implements Scene<object> {
   private text: TextPass | null = null;
   /// The camera of the frame, as views over the engine's scratch: made once, filled once per frame.
   private camera: CameraViews;
-  /// The late parts of the scene: one promise per atlas given as a URL. `scene.ready` is all of them.
+  /// The late parts of the scene: one promise per image given as a URL. `scene.ready` is all of them.
   readonly ready: Promise<void>;
 
   constructor(gl: WebGLRenderingContext, engine: Engine, listed: Listed, track: Track | null) {
@@ -226,7 +271,17 @@ class LayeredScene implements Scene<object> {
     this.camera = new CameraViews(engine);
     const late: Promise<void>[] = [];
     if (listed.backdrop) {
-      this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
+      const { color, share, image } = readSky(listed.backdrop.sky);
+      const backdrop = new BackdropPass(gl, listed.backdrop.ground, color, share);
+      this.backdrop = backdrop;
+      const upload = (source: TexImageSource) =>
+        backdrop.setSkyImage(source, "SCENE_IMAGE_SIZE", SCENE_ERRORS.SCENE_IMAGE_SIZE);
+      if (typeof image === "string") {
+        // Premultiplied at the decode: the unpack flag of the upload does not apply to an ImageBitmap.
+        late.push(this.lateImage(image, upload, "premultiply"));
+      } else if (image !== undefined) {
+        upload(image);
+      }
     }
     if (listed.road) this.road = new RoadPass(gl, engine, listed.road.asphalt);
     if (listed.sky) this.sky = new SkyPass(gl);
@@ -235,7 +290,7 @@ class LayeredScene implements Scene<object> {
       this.field = field;
       const atlas = listed.field.atlas;
       if (typeof atlas === "string") {
-        late.push(this.lateAtlas(atlas, (bitmap) => field.setFieldAtlas(bitmap)));
+        late.push(this.lateImage(atlas, (bitmap) => field.setFieldAtlas(bitmap)));
       } else if (atlas !== undefined) {
         field.setFieldAtlas(atlas);
       }
@@ -248,7 +303,7 @@ class LayeredScene implements Scene<object> {
       this.scenery = scenery;
       const atlas = listed.scenery.atlas;
       if (typeof atlas === "string") {
-        late.push(this.lateAtlas(atlas, (bitmap) => scenery.setSceneryAtlas(bitmap)));
+        late.push(this.lateImage(atlas, (bitmap) => scenery.setSceneryAtlas(bitmap)));
       } else {
         scenery.setSceneryAtlas(atlas);
       }
@@ -258,7 +313,7 @@ class LayeredScene implements Scene<object> {
       this.text = text;
       const atlas = listed.text.atlas;
       if (typeof atlas === "string") {
-        late.push(this.lateAtlas(atlas, (bitmap) => text.setTextAtlas(bitmap)));
+        late.push(this.lateImage(atlas, (bitmap) => text.setTextAtlas(bitmap)));
       } else {
         text.setTextAtlas(atlas);
       }
@@ -267,11 +322,16 @@ class LayeredScene implements Scene<object> {
     this.ready = Promise.all(late).then(() => undefined);
   }
 
-  /// One URL atlas: fetch and decode it with the texture contract's options, then upload it when it
-  /// arrives — the pass draws nothing before that. A fault is the scene's `SCENE_ATLAS`, naming the
-  /// URL and the reason (decision 102).
-  private lateAtlas(url: string, upload: (bitmap: ImageBitmap) => void): Promise<void> {
-    return decodeAtlas(url).then(upload, (reason) => {
+  /// One URL image: fetch and decode it, then upload it when it arrives — the pass draws nothing of it
+  /// before that. A fetch or decode fault is the scene's `SCENE_ATLAS`, naming the URL and the reason
+  /// (decision 102). A fault that the upload throws rejects as itself: it is not caught here. An atlas
+  /// decodes straight (`"none"`); the sky image decodes premultiplied.
+  private lateImage(
+    url: string,
+    upload: (bitmap: ImageBitmap) => void,
+    premultiplyAlpha: PremultiplyAlpha = "none",
+  ): Promise<void> {
+    return decodeImage(url, premultiplyAlpha).then(upload, (reason) => {
       throw sceneError("SCENE_ATLAS", `${url}: ${reason instanceof Error ? reason.message : String(reason)}`);
     });
   }
@@ -324,6 +384,7 @@ class LayeredScene implements Scene<object> {
     this.road?.draw(this.camera);
     this.field?.draw(this.camera);
     this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height);
+    this.backdrop?.drawSkyImage(horizonRow, canvas.width, canvas.height, engine.sky_parallax());
     this.sky?.draw(engine, horizonRow, canvas.width, canvas.height);
     this.scenery?.draw(this.camera);
     this.text?.draw();

@@ -1,8 +1,8 @@
 // ── Sky pass — fragment shader ────────────────────────────────────────────────
 //
 // The whole cloud shape lives here (sky-cloud.md §4/§7): a small union of overlapping circular lobes,
-// combined with `max` — no `if`/`else` (feedback_shader_branching.md). Blended over the existing
-// sky-blue clear with the standard `over` operator; this shader never writes depth (depthMask(false),
+// combined with `max` — no `if`/`else` (feedback_shader_branching.md). Blended over what the band
+// holds (the sky colour or the sky image of backdrop()) with the standard `over` operator; this shader never writes depth (depthMask(false),
 // set by passes/sky.ts).
 
 precision mediump float;

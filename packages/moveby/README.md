@@ -56,6 +56,37 @@ const scene = createScene(canvas, track, [backdrop(), road(), scenery({ atlas: "
 await scene.ready; // rejects with a SCENE_ATLAS MovebyError if the fetch or the decode fails
 ```
 
+## A sky image
+
+`backdrop()` takes a ground colour and a sky. The sky is a colour, an image (`TexImageSource`), a URL,
+or an object that holds one of the two:
+
+```ts
+const scene = createScene(canvas, track, [
+  backdrop({ ground: [0.25, 0.22, 0.16], sky: { image: "/hills.png", color: [0.5, 0.8, 0.95], share: 0.4 } }),
+  road(),
+]);
+await scene.ready; // a URL: SCENE_ATLAS if the fetch or the decode fails
+```
+
+The image stands on the horizon and moves sideways with the heading of the road.
+
+- `share` is the part of the canvas height that the image takes, above 0 and at most 1. The default is
+  0.5. The width follows the image's shape.
+- `color` is the colour under the image. The default is white. It shows above the image, beside it,
+  through its transparent parts, and until a URL image arrives.
+- No edge shows while the image is drawn at least 1.25 canvas widths wide. So its width divided by its
+  height must be at least `1.25 × canvasWidth / (share × canvasHeight)`. At the default share that is
+  about 4.2 : 1 on a 1000 × 600 canvas, and 1.4 : 1 on a 390 × 700 canvas. A narrower image is not
+  stretched: the colour shows beside it, on a bend or, if it is narrower than the canvas, always.
+- The image is filtered `LINEAR` and has no mipmaps. Pixel art goes soft, and an image much larger than
+  its drawn size shimmers when it moves.
+- Transparency blends with premultiplied alpha. The library premultiplies a URL, an `<img>`, a canvas and
+  `ImageData`. The browser cannot do it for an `ImageBitmap` at the upload: make your own one with
+  `createImageBitmap(source, { premultiplyAlpha: "premultiply" })`.
+- An image larger than the device's largest texture is a `SCENE_IMAGE_SIZE` error: `createScene` throws
+  it for an image, and `scene.ready` rejects with it for a URL.
+
 ## Errors
 
 Every fault the library raises is a `MovebyError` with a stable `code` and a readable message.

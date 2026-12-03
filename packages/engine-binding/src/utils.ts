@@ -43,7 +43,7 @@ export function assertQuadCapacity(pass: string, maxQuads: number, code: string,
 /// The pixel size of an image, in its own pixels: an `<img>` reports its natural size (its CSS size can
 /// differ, and a broken or not-yet-loaded image is 0 × 0), a video its media size, a VideoFrame its
 /// display size.
-function pixelSize(bitmap: TexImageSource): { width: number; height: number } {
+export function pixelSize(bitmap: TexImageSource): { width: number; height: number } {
   if ("naturalWidth" in bitmap) return { width: bitmap.naturalWidth, height: bitmap.naturalHeight };
   if ("videoWidth" in bitmap) return { width: bitmap.videoWidth, height: bitmap.videoHeight };
   if ("displayWidth" in bitmap) return { width: bitmap.displayWidth, height: bitmap.displayHeight };
@@ -179,17 +179,17 @@ export function uploadGridAtlas(
   return tex;
 }
 
-/// Fetch an atlas by URL and decode it the texture contract's way (Foundations §12: the atlas is
-/// not premultiplied, and its texels must reach the GPU as authored): no premultiplication and no
-/// colour-space conversion. A fetch or decode fault rejects; the scene layer names it with its own
-/// code (decision 102).
-export async function decodeAtlas(url: string): Promise<ImageBitmap> {
+/// Fetch an image by URL and decode it with no colour-space conversion: its texels must reach the GPU as
+/// authored. The caller says whether the decode premultiplies: `"none"` for an atlas (Foundations §12: its
+/// blend is straight alpha), `"premultiply"` for the sky image, which is filtered LINEAR. A fetch or decode
+/// fault rejects; the scene layer names it with its own code (decision 102).
+export async function decodeImage(url: string, premultiplyAlpha: PremultiplyAlpha): Promise<ImageBitmap> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} ${response.statusText}`);
   }
   return await createImageBitmap(await response.blob(), {
-    premultiplyAlpha: "none",
+    premultiplyAlpha,
     colorSpaceConversion: "none",
   });
 }

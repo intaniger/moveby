@@ -8,6 +8,8 @@
 //
 // Names can arrive after the first call that uses an object (a buffer is bound before it is filled), so
 // the lines are rendered at the end, not as the calls happen.
+import backdropFrag from '../src/shaders/backdrop.frag.glsl'
+import backdropVert from '../src/shaders/backdrop.vert.glsl'
 import fieldAtlasFrag from '../src/shaders/field-atlas.frag.glsl'
 import fieldFrag from '../src/shaders/field.frag.glsl'
 import fieldVert from '../src/shaders/field.vert.glsl'
@@ -24,7 +26,7 @@ const SHADER_FILES = new Map<string, string>([
   [fieldAtlasFrag, 'field-atlas.frag'], [fieldFrag, 'field.frag'], [fieldVert, 'field.vert'],
   [roadFrag, 'road.frag'], [roadVert, 'road.vert'], [sceneryFrag, 'scenery.frag'],
   [sceneryVert, 'scenery.vert'], [skyFrag, 'sky.frag'], [skyVert, 'sky.vert'],
-  [textFrag, 'text.frag'], [textVert, 'text.vert'],
+  [textFrag, 'text.frag'], [textVert, 'text.vert'], [backdropFrag, 'backdrop.frag'], [backdropVert, 'backdrop.vert'],
 ])
 
 // The real WebGL 1 values, so every constant is distinct and bit masks still combine.
@@ -37,6 +39,7 @@ const CONSTANTS = {
   TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0, RGB: 0x1907, RGBA: 0x1908, ALPHA: 0x1906,
   TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800,
   REPEAT: 0x2901, CLAMP_TO_EDGE: 0x812f, NEAREST: 0x2600, LINEAR_MIPMAP_LINEAR: 0x2703,
+  ONE: 1, LINEAR: 0x2601, MAX_TEXTURE_SIZE: 0x0d33, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
 } as const
 
 /// Calls with no effect on naming: recorded as they come.
@@ -44,7 +47,7 @@ const PLAIN_CALLS = [
   'viewport', 'clearColor', 'clear', 'enable', 'disable', 'scissor', 'depthMask', 'blendFunc',
   'depthFunc', 'uniform1f', 'uniform1i', 'uniform3f', 'uniform3fv', 'uniform4f',
   'vertexAttribPointer', 'compileShader', 'linkProgram', 'deleteShader',
-  'generateMipmap', 'texParameteri', 'activeTexture', 'bufferSubData',
+  'generateMipmap', 'texParameteri', 'activeTexture', 'bufferSubData', 'uniform4fv', 'pixelStorei',
 ] as const
 
 /// A stand-in image whose name labels the texture it is uploaded into. 256 × 256: a LOADED,
@@ -53,13 +56,23 @@ export function image(name: string): TexImageSource {
   return { imageName: name, width: 256, height: 256 } as unknown as TexImageSource
 }
 
+class SkyBitmap {
+  constructor(readonly imageName: string, readonly width: number, readonly height: number) {}
+}
+
+/// A stand-in sky image. `createScene` rejects a plain object as a sky, because a browser image never is
+/// one, so this one is a class instance.
+export function skyImage(name: string, width = 2048, height = 512): TexImageSource {
+  return new SkyBitmap(name, width, height) as unknown as TexImageSource
+}
+
 function digest(text: string): string {
   let hash = 0x811c9dc5 // FNV-1a
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0
   return hash.toString(16).padStart(8, '0')
 }
 
-export function makeRecordingGl(canvas: unknown) {
+export function makeRecordingGl(canvas: unknown, { maxTextureSize = 4096 } = {}) {
   const calls: Array<{ name: string; args: unknown[] }> = []
   const names = new Map<unknown, string>()
   const enabledArrays = new Set<number>()
@@ -162,6 +175,10 @@ export function makeRecordingGl(canvas: unknown) {
       log('texImage2D', ...args)
     },
     getExtension: () => null,
+    getParameter: (name: number) => {
+      if (name !== CONSTANTS.MAX_TEXTURE_SIZE) throw new Error(`a parameter this spy does not know: ${name}`)
+      return maxTextureSize
+    },
   })
 
   return { gl, calls, render, enabledArrays, draws }

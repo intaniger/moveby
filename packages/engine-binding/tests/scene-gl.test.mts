@@ -18,14 +18,14 @@ import {
 } from '@repo/engine-binding/scene'
 import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from '../src/passes'
 import { FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES, makeFakeEngine } from './fake-engine.mts'
-import { image, makeRecordingGl } from './recording-gl.mts'
+import { image, makeRecordingGl, skyImage } from './recording-gl.mts'
 
 const GOLDEN = new URL('./fixtures/scene-gl-calls.golden.json', import.meta.url)
 
-function makeCanvas() {
+function makeCanvas(limits?: { maxTextureSize: number }) {
   // The sizes already match, so a frame does not resize.
   const canvas = { width: 800, height: 600, clientWidth: 800, clientHeight: 600 } as Record<string, unknown>
-  const spy = makeRecordingGl(canvas)
+  const spy = makeRecordingGl(canvas, limits)
   const contexts: unknown[][] = [] // the arguments of every getContext call
   canvas.getContext = (...args: unknown[]) => {
     contexts.push(args)
@@ -150,6 +150,135 @@ describe('road({ asphalt })', () => {
   })
 })
 
+// The constants of the spy, as its log prints them.
+const DEPTH_TEST = 2929
+const BLEND = 3042
+const SCISSOR_TEST = 3089
+const IMAGE_PROGRAM = 'useProgram(program<backdrop.vert+backdrop.frag>)'
+const PREMULTIPLY = 'pixelStorei(37441, '
+
+/// The state that the calls before `end` leave: the three switches, the depth write and the blend function.
+function stateAt(frame: string[], end: number) {
+  const state = { depthTest: false, blend: false, scissor: false, depthWrite: true, blendFunc: '' }
+  const switches = { [DEPTH_TEST]: 'depthTest', [BLEND]: 'blend', [SCISSOR_TEST]: 'scissor' } as const
+  for (const line of frame.slice(0, end)) {
+    const [, call, argument] = /^(\w+)\((.*)\)$/.exec(line) ?? []
+    if (call === 'enable' || call === 'disable') {
+      state[switches[Number(argument) as keyof typeof switches]] = call === 'enable'
+    }
+    if (call === 'depthMask') state.depthWrite = argument === 'true'
+    if (call === 'blendFunc') state.blendFunc = argument!
+  }
+  return state
+}
+
+describe('backdrop({ sky: image })', () => {
+  /// The calls of setting up and of one frame, in order, with a sky image and the clouds over it.
+  const withImage = (above: Parameters<typeof backdrop>[0], engine: unknown = makeFakeEngine(0)) => {
+    const { canvas, spy } = makeCanvas()
+    const scene = createScene(canvas, engine as never, [backdrop(above), road(), sky()])
+    const setupCalls = spy.calls.length
+    scene.draw()
+    const lines = spy.render()
+    return { setup: lines.slice(0, setupCalls), frame: lines.slice(setupCalls) }
+  }
+  const rectOf = (frame: string[]) => {
+    const line = frame.find((call) => call.includes('backdrop.vert+backdrop.frag>.u_rect'))!
+    return /Float32Array\[(.*)\]/.exec(line)![1]!.split(',').map(Number)
+  }
+
+  it('a backdrop image draws after the sky fill and before the clouds, with depth off', () => {
+    const { frame } = withImage({ sky: { image: skyImage('hills'), color: [0.2, 0.4, 0.6] } })
+    const fill = frame.indexOf('clearColor(0.2, 0.4, 0.6, 1)')
+    const program = frame.indexOf(IMAGE_PROGRAM)
+    const clouds = frame.indexOf('useProgram(program<sky.vert+sky.frag>)')
+    expect(fill).toBeGreaterThan(-1)
+    expect(program).toBeGreaterThan(fill)
+    expect(clouds).toBeGreaterThan(program)
+    const draw = frame.findIndex((line, at) => at > program && line.startsWith('drawElements('))
+    expect(draw).toBeLessThan(clouds)
+    expect(stateAt(frame, draw)).toEqual({
+      depthTest: false, blend: true, scissor: true, depthWrite: false, blendFunc: '1, 771', // ONE, ONE_MINUS_SRC_ALPHA
+    })
+    expect(frame).toContain('bindTexture(3553, texture<hills>)')
+    // The same band as the fill: the fake horizon is row 306 of 600.
+    expect(frame.slice(program - 8, draw)).toContain('scissor(0, 306, 800, 294)')
+    // Everything is back before the clouds: the depth test on for scenery and text, no blend, no scissor.
+    const after = frame.findIndex((line, at) => at > draw && line === `disable(${SCISSOR_TEST})`)
+    expect(after).toBeLessThan(clouds)
+    expect(stateAt(frame, after + 1)).toMatchObject({ depthTest: true, blend: false, scissor: false, depthWrite: true })
+  })
+
+  it('a bare image is cleared to white under it', () => {
+    const { frame } = withImage({ sky: skyImage('hills') })
+    expect(callsOf(frame, 'clearColor')).toEqual(['clearColor(0, 0, 0, 1)', 'clearColor(1, 1, 1, 1)'])
+    expect(frame).toContain(IMAGE_PROGRAM)
+  })
+
+  it('a backdrop image sets the premultiply flag for its upload and resets it', () => {
+    const { setup } = withImage({ sky: skyImage('hills') })
+    const upload = setup.findIndex((line) => line.startsWith('texImage2D(') && line.endsWith('hills)'))
+    expect(upload).toBeGreaterThan(-1)
+    const flags = setup.flatMap((line, at) => (line.startsWith(PREMULTIPLY) ? [{ line, before: at < upload }] : []))
+    expect(flags).toEqual([
+      { line: `${PREMULTIPLY}true)`, before: true },
+      { line: `${PREMULTIPLY}false)`, before: false },
+    ])
+    // A colour sets neither, and makes no program for an image.
+    const colour = withImage({ sky: [1, 1, 1] })
+    expect([...colour.setup, ...colour.frame].filter((line) => line.startsWith(PREMULTIPLY))).toEqual([])
+    expect(colour.frame).not.toContain(IMAGE_PROGRAM)
+  })
+
+  it('a backdrop image above MAX_TEXTURE_SIZE throws before the upload', () => {
+    for (const [width, height] of [[1025, 8], [8, 1025]] as const) {
+      const { canvas, spy } = makeCanvas({ maxTextureSize: 1024 })
+      const layers = [backdrop({ sky: skyImage('wide', width, height) }), road()]
+      let thrown: unknown
+      try {
+        createScene(canvas, makeFakeEngine(0) as never, layers)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(MovebyError)
+      expect((thrown as MovebyError).code).toBe('SCENE_IMAGE_SIZE')
+      expect((thrown as Error).message).toContain(`${width} × ${height}`)
+      expect(spy.calls.filter((call) => call.name === 'texImage2D')).toEqual([])
+    }
+    // The limit itself is a legal size.
+    const { canvas } = makeCanvas({ maxTextureSize: 1024 })
+    createScene(canvas, makeFakeEngine(0) as never, [backdrop({ sky: skyImage('edge', 1024, 1024) }), road()])
+  })
+
+  it('a sky image with no share is drawn at half the canvas height', () => {
+    const height = (above: Parameters<typeof backdrop>[0]) => {
+      const [, bottom, , top] = rectOf(withImage(above).frame)
+      return top! - bottom!
+    }
+    expect(height({ sky: skyImage('hills') })).toBeCloseTo(1.0) // 2 NDC units are the whole canvas
+    expect(height({ sky: { image: skyImage('hills') } })).toBeCloseTo(1.0)
+    expect(height({ sky: { image: skyImage('hills'), share: 0.3 } })).toBeCloseTo(0.6)
+    expect(height({ sky: { image: skyImage('hills'), share: 1 } })).toBeCloseTo(2.0)
+  })
+
+  it('the image moves by the parallax of the engine', () => {
+    const centre = (parallax: number) => {
+      const engine = { ...makeFakeEngine(0), sky_parallax: () => parallax }
+      const [left, , right] = rectOf(withImage({ sky: skyImage('hills') }, engine).frame)
+      return (left! + right!) / 2
+    }
+    expect(centre(0)).toBeCloseTo(0)
+    expect(centre(-0.2)).toBeCloseTo(-0.2)
+    expect(centre(0.25)).toBeCloseTo(0.25)
+  })
+
+  it('a horizon at the top of the canvas draws no image', () => {
+    const engine = { ...makeFakeEngine(0), horizon_ndc_y: () => 1 }
+    const { frame } = withImage({ sky: skyImage('hills') }, engine)
+    expect(frame).not.toContain(IMAGE_PROGRAM)
+  })
+})
+
 describe('the scene and the page', () => {
   it('asks for an opaque canvas', () => {
     const { canvas, contexts } = makeCanvas()
@@ -240,6 +369,30 @@ describe('createScene rejects a list before it touches the canvas', () => {
     for (const asphalt of bad) {
       const layers = [road({ asphalt: asphalt as never })]
       expect(rejection(makeFakeEngine(0), layers)).toEqual(rejects('ROAD_ASPHALT'))
+    }
+  })
+
+  it('a sky object with no image', () => {
+    const bad: unknown[] = [
+      { color: [0, 0, 0] },
+      { img: skyImage('hills') },
+      { image: undefined },
+      { image: '' },
+      '',
+      { image: { img: skyImage('hills') } },
+      {},
+      null,
+    ]
+    for (const above of bad) {
+      const layers = [backdrop({ sky: above as never }), road()]
+      expect(rejection(makeFakeEngine(0), layers)).toEqual(rejects('SCENE_IMAGE_MISSING'))
+    }
+  })
+
+  it('a sky share out of range', () => {
+    for (const share of [0, 1.5, -0.5, Number.NaN, Number.POSITIVE_INFINITY, '0.5', null]) {
+      const layers = [backdrop({ sky: { image: skyImage('hills'), share: share as never } }), road()]
+      expect(rejection(makeFakeEngine(0), layers)).toEqual(rejects('SCENE_IMAGE_SHARE'))
     }
   })
 
