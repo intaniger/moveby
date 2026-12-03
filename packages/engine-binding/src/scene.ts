@@ -29,7 +29,7 @@ export { SCENE_MODULE_ERRORS, asset, loadTrack, trackTypes, type Asset, type Loa
 
 export type Layer =
   | { kind: "backdrop"; ground: Rgb; sky: Rgb }
-  | { kind: "road" }
+  | { kind: "road"; asphalt: Rgb }
   | { kind: "field"; atlas?: TexImageSource | string; textures?: Readonly<Record<number, TexImageSource>> }
   | { kind: "sky" }
   | { kind: "scenery"; atlas: TexImageSource | string }
@@ -45,9 +45,10 @@ export function backdrop({
   return { kind: "backdrop", ground, sky: skyColor };
 }
 
-/// The road surface along the route, with the track's lanes.
-export function road(): Layer {
-  return { kind: "road" };
+/// The road surface along the route, with the track's lanes. `asphalt` is the colour of the surface, each
+/// part from 0 to 1: grey when left out. One colour for the whole road, set when the scene is made.
+export function road({ asphalt = [0.43, 0.43, 0.43] }: { asphalt?: Rgb } = {}): Layer {
+  return { kind: "road", asphalt };
 }
 
 /// The textured ground. `atlas` is the sheet for atlas-cell spans — an image, or a URL the library
@@ -162,6 +163,21 @@ function checkImages(listed: Listed): void {
   }
 }
 
+/// The asphalt colour is three numbers, each from 0 to 1. GL clamps a part out of range when it writes
+/// the pixel, so a bad colour would draw wrong with no error.
+function checkAsphalt(listed: Listed): void {
+  if (!listed.road) return;
+  const asphalt: unknown = listed.road.asphalt;
+  const ok =
+    Array.isArray(asphalt) &&
+    asphalt.length === 3 &&
+    // Array.from first: `every` skips a hole, so an array with a missing part would pass.
+    Array.from(asphalt).every((part) => typeof part === "number" && part >= 0 && part <= 1);
+  if (!ok) {
+    throw new MovebyError("ROAD_ASPHALT", `${ROAD_ERRORS.ROAD_ASPHALT} (road({ asphalt }))`);
+  }
+}
+
 // ── The scene ─────────────────────────────────────────────────────────────────
 
 /// A scene: a canvas, an engine or a track, and the listed layers.
@@ -212,7 +228,7 @@ class LayeredScene implements Scene<object> {
     if (listed.backdrop) {
       this.backdrop = new BackdropPass(gl, listed.backdrop.ground, listed.backdrop.sky);
     }
-    if (listed.road) this.road = new RoadPass(gl, engine);
+    if (listed.road) this.road = new RoadPass(gl, engine, listed.road.asphalt);
     if (listed.sky) this.sky = new SkyPass(gl);
     if (listed.field) {
       const field = new FieldPass(gl, engine);
@@ -341,6 +357,7 @@ export function createScene(
   const listed = listByKind(layers);
   checkDeclared(listed, engine.layers());
   checkImages(listed);
+  checkAsphalt(listed);
 
   // { alpha: false }: the canvas is opaque. With WebGL's default, the browser composites the canvas's own
   // alpha channel, and a blended layer writes an alpha below 1 there: the page behind shows through.

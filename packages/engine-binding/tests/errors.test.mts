@@ -14,13 +14,13 @@ const TABLES: Array<Record<string, string>> = [
 // Raised by the binding, not by the engine. The scene module's codes are the binding's: the check of
 // a module's host table, its inputs, and the values it names for the engine (which sends an index
 // only). SCENE_TRACK is the engine's own. SCENE_NO_TRACK is the composed scene's. SCENE_ATLAS is the
-// URL atlas fetch (lib-package, decision 102).
+// URL atlas fetch (lib-package, decision 102). ROAD_ASPHALT is the check of the road() option.
 const NOT_FROM_THE_ENGINE = [
   'LAYER_DUPLICATE', 'LAYER_UNLISTED', 'LAYER_MISSING', 'WEBGL_UNSUPPORTED', 'FIELD_IMAGE_MISSING',
   'SCENERY_IMAGE_MISSING', 'TEXT_IMAGE_MISSING', 'SCENERY_CAPACITY', 'TEXT_CAPACITY',
   'ROAD_CAPACITY', 'FIELD_CAPACITY', 'FIELD_IMAGE_SIZE', 'TEXT_IMAGE_SIZE', 'SCENE_NO_TRACK',
   'SCENE_HOST', 'SCENE_POSITION', 'SCENE_KIND', 'SCENE_PROPERTY', 'SCENE_NAME', 'SCENE_ASSET',
-  'SCENE_USING', 'SCENE_DYNAMIC', 'SCENE_VALUE', 'SCENE_ATLAS',
+  'SCENE_USING', 'SCENE_DYNAMIC', 'SCENE_VALUE', 'SCENE_ATLAS', 'ROAD_ASPHALT',
 ]
 
 /// Every code in the engine's source: the `=> "CODE"` arms of its `code()` functions and the codes it
