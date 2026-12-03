@@ -9,6 +9,10 @@ varying float v_dashOn; // PER-QUAD dash painted length (m) — the per-span das
 varying float v_dashGap; // PER-QUAD dash gap length (m)
 varying vec3 v_color; // PER-QUAD divider colour (RGB 0..1)
 
+// The colour of the road surface (RGB 0..1), one value for the whole road. passes/road.ts sets it once, when
+// the pass is made. GL starts a uniform at 0, so a pass that did not set it would draw a black road.
+uniform vec3 u_asphalt;
+
 // Lane grid: a boundary every LANE_WIDTH m across the road. DOUBLE_GAP = the offset (m) of each of a Double
 // line's two parallel stripes from the boundary (each is the single-line band shifted ±DOUBLE_GAP). Both MUST
 // equal the Rust consts.rs values (LANE_WIDTH / DOUBLE_GAP) — duplicated across Rust + GLSL, kept in sync by
@@ -28,7 +32,7 @@ const float HALF_BAND_W = 0.1;
 // floor()/mod()/min() are likewise branchless. Combining them avoids warp divergence.
 
 void main() {
-  gl_FragColor = vec4(0.43, 0.43, 0.43, 1.0); // asphalt grey
+  gl_FragColor = vec4(u_asphalt, 1.0); // the asphalt; the divider paints over it at the end
 
   // Recover surface arc-length AND signed lateral, both perspective-correct: v_sScaled ∝ s/cz,
   // v_lateralScaled ∝ L/cz, and v_scale ∝ 1/cz are ALL affine in screen space, so each ratio is the

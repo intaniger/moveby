@@ -6,8 +6,9 @@
 //   setup  every call before the first frame, SORTED: what is set up, not the order it is set up in
 //   frame  every call of one frame, in order
 //
-// The file is as it was recorded. Each pass now also turns its attribute arrays off, which the copied
-// renderer did not, so those calls are taken out before the comparison: nothing else may differ.
+// Each pass now also turns its attribute arrays off, which the copied renderer did not, so those calls are
+// taken out before the comparison: nothing else may differ from the file. A later change of the calls by
+// design is blessed into it, as `road({ asphalt })` did with its one `setup` line (u_asphalt).
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
@@ -129,6 +130,26 @@ describe('a scene with layers left out', () => {
   })
 })
 
+describe('road({ asphalt })', () => {
+  /// Every call that names the road's colour uniform, from setting the scene up and from one frame.
+  const asphaltCalls = (layer: Layer) => {
+    const { setup, frame } = record(composed([layer], makeFakeEngine(0) as never))
+    const named = (calls: string[]) => calls.filter((line) => line.includes('u_asphalt'))
+    return { setup: named(setup), frame: named(frame) }
+  }
+  const set = (colour: string) => `uniform3f(program<road.vert+road.frag>.u_asphalt, ${colour})`
+
+  it('road() sets the default asphalt once, at construction', () => {
+    expect(asphaltCalls(road())).toEqual({ setup: [set('0.43, 0.43, 0.43')], frame: [] })
+  })
+
+  it('road({ asphalt }) sets that colour', () => {
+    expect(asphaltCalls(road({ asphalt: [0.2, 0.3, 0.4] }))).toEqual({ setup: [set('0.2, 0.3, 0.4')], frame: [] })
+    // Both ends of the range are colours.
+    expect(asphaltCalls(road({ asphalt: [0, 1, 0] })).setup).toEqual([set('0, 1, 0')])
+  })
+})
+
 describe('the scene and the page', () => {
   it('asks for an opaque canvas', () => {
     const { canvas, contexts } = makeCanvas()
@@ -204,6 +225,24 @@ describe('createScene rejects a list before it touches the canvas', () => {
     )
   })
 
+  it('refuses a bad asphalt colour before any GL call', () => {
+    const bad: unknown[] = [
+      [1.2, 0, 0],
+      [0, -0.1, 0],
+      [Number.NaN, 0, 0],
+      [0, 0],
+      [0, 0, 0, 0],
+      ['0.5', 0, 0],
+      new Array(3), // three holes: no part is there
+      null,
+      new Float32Array(3),
+    ]
+    for (const asphalt of bad) {
+      const layers = [road({ asphalt: asphalt as never })]
+      expect(rejection(makeFakeEngine(0), layers)).toEqual(rejects('ROAD_ASPHALT'))
+    }
+  })
+
   it('a canvas that gives no WebGL context', () => {
     const canvas = { getContext: () => null } as unknown as HTMLCanvasElement
     expect(() => createScene(canvas, makeFakeEngine(0) as never, [road()])).toThrow(/no WebGL context/)
@@ -255,10 +294,11 @@ describe('attribute arrays', () => {
 
 // ── The GL log of 60 frames (frame-static-memory) ───────────────────────────────────────────────────────
 // The golden above is one frame of a FAKE engine. This one is 60 frames of the REAL engine, with every layer
-// listed, moving along the route: the camera, the draw ranges and every upload change from frame to frame. It
-// was recorded from the code of the base commit (before the allocation work of `frame-static-memory`), so a
-// change that removes an allocation from the frame must leave the GL calls equal, byte for byte. Do not bless
-// it for such a change: GL_GOLDEN_BLESS=1 rewrites it, and a rewrite means the frames changed.
+// listed, moving along the route: the camera, the draw ranges and every upload change from frame to frame. Its
+// frames were recorded from the code before the allocation work of `frame-static-memory`, so a change that
+// removes an allocation from the frame must leave the GL calls equal, byte for byte. Do not bless it for such a
+// change. GL_GOLDEN_BLESS=1 rewrites the file: bless only for a change of the calls by design, and read the
+// diff. `road({ asphalt })` added one `setup` line (the u_asphalt call) and changed no frame.
 //
 //   setup   every call before the first frame, SORTED
 //   first   every call of frame 0, in order: a failure can be read against it

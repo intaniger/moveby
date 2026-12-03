@@ -95,6 +95,7 @@
   "uniform1i(program<field.vert+field.frag>.u_field, 0)",
   "uniform1i(program<scenery.vert+scenery.frag>.u_atlas, 0)",
   "uniform1i(program<text.vert+text.frag>.u_atlas, 0)",
+  "uniform3f(program<road.vert+road.frag>.u_asphalt, 0.43, 0.43, 0.43)",
   "useProgram(program<field.vert+field-atlas.frag>)",
   "useProgram(program<field.vert+field.frag>)",
   "useProgram(program<road.vert+road.frag>)",

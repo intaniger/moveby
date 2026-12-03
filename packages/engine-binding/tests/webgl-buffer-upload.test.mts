@@ -82,7 +82,7 @@ function makeSpyGl(canvas: unknown) {
     depthMask: (flag: boolean) => depthMaskCalls.push(flag), // the load-bearing scenery state-restore
     blendFunc: (sf: unknown, df: unknown) => blendFuncCalls.push([sf, df]),
     depthFunc: () => {}, useProgram: () => {}, uniform1f: () => {}, uniform1i: () => {},
-    uniform3f: () => {}, // no pass calls it since the text pass's u_color went vec4 (v2) — kept as the method's no-op
+    uniform3f: () => {}, // the road pass sets u_asphalt with it, once, when the pass is made
     // project-in-shader (scenery slice): the per-frame camera uniforms (u_camPos/u_camForward) use
     // uniform3fv (a Float32Array), NOT uniform4f — deliberately, so they land in a SEPARATE GL call
     // and never pollute uniform4fCalls (per-label u_color in the text-pass test, u_cellRect in the field ones).

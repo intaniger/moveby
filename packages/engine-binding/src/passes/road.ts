@@ -18,6 +18,7 @@ import {
   buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity, VERTS_PER_QUAD_INDEXED,
   type CameraViews,
 } from "../utils";
+import type { Rgb } from "./backdrop";
 
 // Buffer layout (12 floats/vertex): per-corner WORLD-SPACE [cornerX, cornerY, cornerZ, lateral, half, s]
 //                                                   0        1        2        3       4     5
@@ -35,7 +36,7 @@ const FLOAT = 4; // bytes per f32
 const FLOATS_PER_VERTEX = 12; // MUST match Rust consts.rs (hand-synced stride, the DASH-const twin idiom)
 const STRIDE = FLOATS_PER_VERTEX * FLOAT; // 48 bytes per vertex
 
-/// The road's codes: the lane spans, and the road quads of one frame.
+/// The road's codes: the lane spans, the road quads of one frame, and the asphalt colour.
 export const ROAD_ERRORS = {
   LANE_COUNT: "A lane span's lane count must be from 1 to 8.",
   LANE_BOUNDS: "A lane span has a bad range: 0 ≤ start < end ≤ track length.",
@@ -44,6 +45,7 @@ export const ROAD_ERRORS = {
   LANE_DASH: "A dashed divider needs dashOn and dashGap above 0.",
   LANE_COLOR: "A divider colour needs each part from 0 to 1.",
   ROAD_CAPACITY: "The track has more road quads in one frame than one draw can index.",
+  ROAD_ASPHALT: "The asphalt colour needs three parts, each from 0 to 1.",
 } as const;
 
 /// Point one attribute at its field of the interleaved vertex, and turn it on. A module function, not a closure
@@ -90,8 +92,8 @@ export class RoadPass {
   private locList: readonly number[];
 
   // Uniform locations. u_scaleNear/u_scaleFar (depth-map bounds) and u_cameraDepth are STATIC for this
-  // engine — set once in the constructor. u_camPos/u_camForward/u_aspect/u_dashAnchor are PER-FRAME (the
-  // camera moves every frame) — set in draw().
+  // engine, and u_asphalt is STATIC for this scene — set once in the constructor.
+  // u_camPos/u_camForward/u_aspect/u_dashAnchor are PER-FRAME (the camera moves every frame) — set in draw().
   private uni: {
     u_scaleNear: WebGLUniformLocation | null;
     u_scaleFar: WebGLUniformLocation | null;
@@ -100,9 +102,10 @@ export class RoadPass {
     u_aspect: WebGLUniformLocation | null;
     u_cameraDepth: WebGLUniformLocation | null;
     u_dashAnchor: WebGLUniformLocation | null;
+    u_asphalt: WebGLUniformLocation | null;
   };
 
-  constructor(gl: WebGLRenderingContext, engine: Engine) {
+  constructor(gl: WebGLRenderingContext, engine: Engine, asphalt: Rgb) {
     this.gl = gl;
 
     // Compile + link our shader pair.
@@ -133,6 +136,7 @@ export class RoadPass {
       u_aspect: gl.getUniformLocation(this.program, "u_aspect"),
       u_cameraDepth: gl.getUniformLocation(this.program, "u_cameraDepth"),
       u_dashAnchor: gl.getUniformLocation(this.program, "u_dashAnchor"),
+      u_asphalt: gl.getUniformLocation(this.program, "u_asphalt"),
     };
 
     // One-time GPU setup — we now have BOTH the program and the engine (bound for this renderer's life):
@@ -145,6 +149,9 @@ export class RoadPass {
     // ONCE here rather than every frame (OQ4, project-in-shader.md: sent as a uniform, not a GLSL literal,
     // so a FOV change in Rust can't silently desync from a hardcoded shader constant).
     gl.uniform1f(this.uni.u_cameraDepth, engine.camera_depth());
+    // The page's road colour, road({ asphalt }), which createScene has checked. Fixed for the life of the
+    // scene, so no frame sets it again.
+    gl.uniform3f(this.uni.u_asphalt, asphalt[0], asphalt[1], asphalt[2]);
     // Size the GL vertex store to THIS engine's worst-case window, ONCE, with null data; each frame then
     // bufferSubData a sized sub-range into it — no per-frame bufferData realloc. max_draw_bytes() already
     // reflects the deduped 4-verts/quad size (Rust Phase 1 sized max_floats off VERTS_PER_QUAD_INDEXED).
