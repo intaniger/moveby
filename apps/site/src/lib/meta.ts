@@ -72,6 +72,18 @@ export const META: Record<string, PageMeta> = {
       alt: 'The Quick Start share card: "Draw your first 3D road", beside a road with a sign that reads HELLO.'
     }
   },
+  '/vite/': {
+    title: 'moveby in a Vite app: serve the track',
+    description:
+      'Where the scene and the three build outputs go in a Vite app with plain TypeScript, how to get their URLs, and how --watch works with the dev server.',
+    card: {
+      file: 'vite.jpg',
+      eyebrow: 'moveby in a Vite app',
+      headline: 'Put the road in your app.',
+      picture: quickStart(180),
+      alt: 'The Vite app share card: "Put the road in your app.", beside a road with white lanes through grass.'
+    }
+  },
   '/playground/': {
     title: 'Playground: drive a 3D scene in your browser',
     description:
@@ -142,6 +154,18 @@ export const META: Record<string, PageMeta> = {
       headline: 'Cut your images, set your font.',
       picture: play('chaos', 15),
       alt: 'The atlas file share card: "Cut your images, set your font.", beside a road with boxes and a yellow sign that reads CHAOS.'
+    }
+  },
+  '/reference/api/': {
+    title: 'JavaScript API: every export of moveby',
+    description:
+      'The exports of the package with their signatures, read from its type declarations, and how a scene treats the size and the context of its canvas.',
+    card: {
+      file: 'api.jpg',
+      eyebrow: 'Reference · JavaScript API',
+      headline: 'Load a track, draw a scene.',
+      picture: play('switchbacks', 120),
+      alt: 'The JavaScript API share card: "Load a track, draw a scene.", beside a mountain road with yellow centre lines.'
     }
   },
   '/reference/errors/': {

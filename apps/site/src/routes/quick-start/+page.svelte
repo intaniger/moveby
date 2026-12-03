@@ -338,6 +338,21 @@
     Leave the file out when your page has no image, no field and no sign.
   </p>
   <Sample path="quick-start/atlas.json" name="atlas.json" />
+  <p>The samples on this page also use four files that are not code. Save them to follow along:</p>
+  <ul>
+    <li><a href="/sprites.png" download>sprites.png</a>, the sprite sheet. Its first cell is the tree.</li>
+    <li><a href="/fields.png" download>fields.png</a>, the field tiles.</li>
+    <li><a href="/glyphs.png" download>glyphs.png</a>, the letters of the signs.</li>
+    <li>
+      <a href="/kenpixel_square_fnt.json" download>kenpixel_square_fnt.json</a>, the font file that says where each
+      letter is in <code>glyphs.png</code>. Put it beside <code>atlas.json</code>.
+    </li>
+  </ul>
+  <p>
+    The page serves the three images at <code>/sprites.png</code>, <code>/fields.png</code> and
+    <code>/glyphs.png</code>. <a href="/reference/atlas-file/#making-font">The atlas reference</a> shows how to make a
+    font file of your own.
+  </p>
   <p>
     The field tiles' grid is in this file, not in <code>road.json</code>. The
     road names a tile by its cell, and the atlas says how many cells there are.
@@ -483,6 +498,10 @@
     <code>scene.draw()</code> once per animation frame.
   </p>
   <Sample path="quick-start/main.ts" name="main.ts" />
+  <p>
+    In an app with a bundler, the files sit in your source tree and have other URLs.
+    <a href="/vite/">moveby in a Vite app</a> shows where they go.
+  </p>
   <p>
     The atlases are URLs, so they arrive after <code>createScene</code> returns.
     <code>await scene.ready</code>

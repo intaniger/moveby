@@ -1,0 +1,11 @@
+my-app/
+├─ index.html            has the <canvas>, and loads src/main.ts
+└─ src/
+   ├─ main.ts            you write
+   ├─ vite-env.d.ts      types the ?url imports (skip it if your tsconfig lists vite/client)
+   └─ scene/
+      ├─ scene.moveby    you write
+      ├─ road.json       you write
+      ├─ track.bin       moveby build writes: Vite serves it
+      ├─ scene.wasm      moveby build writes: Vite serves it
+      └─ track.d.ts      moveby build writes: main.ts imports its type

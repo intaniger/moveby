@@ -1,0 +1,9 @@
+{
+  "scripts": {
+    "scene": "moveby build src/scene/scene.moveby src/scene/road.json",
+    "predev": "npm run scene",
+    "dev": "vite",
+    "prebuild": "npm run scene",
+    "build": "vite build"
+  }
+}

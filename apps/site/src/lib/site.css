@@ -781,6 +781,15 @@ tr:last-child td {
 td code {
   white-space: nowrap;
 }
+/* The line under every page that names the package version the pages document. */
+.site-version {
+  max-width: 1360px;
+  margin: 40px auto 0;
+  padding: 18px max(16px, env(safe-area-inset-left)) 24px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 14px;
+}
 .footer-next {
   margin-top: 56px;
   padding-top: 18px;

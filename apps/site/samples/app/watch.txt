@@ -1,0 +1,2 @@
+$ npm run scene -- --watch    # terminal 1: build again on each save
+$ npm run dev                 # terminal 2: serve the app

@@ -1,9 +1,9 @@
-// Writes the three images the samples draw with: the sprite sheet (`sprites.png`), the field tile sheet
-// (`fields.png`) and a copy of the font's glyph page (`glyphs.png`, from the package's own fixtures).
-// The pixels are a pure function of the cell numbers, so a rerun writes the same bytes.
+// Writes two of the images the samples draw with: the sprite sheet (`sprites.png`) and the field tile sheet
+// (`fields.png`). The glyph sheet is `make-font.mts`'s. The pixels are a pure function of the cell numbers, so a
+// rerun writes the same bytes.
 //
 //   bun run scripts/make-atlases.mts
-import { copyFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -156,5 +156,4 @@ function fields(x: number, y: number): Rgba {
 
 writeFileSync(join(SITE, "static/sprites.png"), png(SPRITE_CELL * SPRITE_CELLS, sprites));
 writeFileSync(join(SITE, "static/fields.png"), png(FIELD_CELL * 2, fields));
-copyFileSync(join(SITE, "../../packages/moveby/fixtures/glyphs.png"), join(SITE, "static/glyphs.png"));
-console.log("static/sprites.png, static/fields.png, static/glyphs.png written");
+console.log("static/sprites.png, static/fields.png written");

@@ -57,4 +57,14 @@
   <p>
     The runtime has its own codes. <a href="/reference/errors/">The error page</a> lists every one of them.
   </p>
+
+  <h2 id="troubleshooting"><a class="anchor" href="#troubleshooting">Troubleshooting</a></h2>
+  <h3>SCENE_INTERNAL: Object.groupBy is not a function</h3>
+  <p>With an old Node, here 18.17.1, a build of a good scene prints this:</p>
+  <Code name="Terminal" code={`$ npx moveby build scene.moveby road.json\n${sampleText('cli/node18.txt')}`} language="sh" />
+  <p>
+    The fault is not in your scene. The compiler uses <code>Object.groupBy</code>, which that Node does not have. The
+    command still exits with status 1, the status of a fault in a file. Run <code>node --version</code>, and use Node 22
+    or later.
+  </p>
 </article>

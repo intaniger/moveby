@@ -17,7 +17,13 @@ export const TOP: NavPage[] = [
 ];
 
 export const NAV: NavSection[] = [
-  { heading: 'Get started', pages: [{ title: 'Quick Start', href: '/quick-start/' }] },
+  {
+    heading: 'Get started',
+    pages: [
+      { title: 'Quick Start', href: '/quick-start/' },
+      { title: 'moveby in a Vite app', href: '/vite/' }
+    ]
+  },
   {
     heading: 'Try it',
     pages: [
@@ -30,6 +36,7 @@ export const NAV: NavSection[] = [
     heading: 'Reference',
     pages: [
       { title: 'The moveby command', href: '/reference/cli/' },
+      { title: 'The JavaScript API', href: '/reference/api/' },
       { title: 'The road file', href: '/reference/road-file/' },
       { title: 'The atlas file and the font', href: '/reference/atlas-file/' },
       { title: 'Error codes', href: '/reference/errors/' }
