@@ -140,7 +140,7 @@ impl SceneryLayer {
         for (index, placed) in scenery.placed.iter().enumerate() {
             let record_at = assets * 2 + index * 9;
             let record = &values[record_at..record_at + 9];
-            let [x, y, z, yaw_deg, pitch_deg, roll_deg, scale, origin_x, origin_y] = *record else {
+            let [x, y, z, yaw, pitch, roll, scale, origin_x, origin_y] = *record else {
                 unreachable!("a placed record is exactly 9 f32 (Decision 7's stride)");
             };
             if scale == 0.0 {
@@ -168,11 +168,11 @@ impl SceneryLayer {
             order.push(SceneryOrderEntry::Placed {
                 cz,
                 pose: CardPose {
-                    // Decision 34: the record's yaw is CLOCKWISE world yaw (+90° faces +X); the
+                    // Decision 34: the record's yaw is CLOCKWISE world yaw (+π/2 faces +X); the
                     // rotation code's ψ is today's counter-clockwise sign — negate once (ST1).
-                    yaw_deg: -yaw_deg,
-                    pitch_deg,
-                    roll_deg,
+                    yaw: -yaw,
+                    pitch,
+                    roll,
                     half_width: width * scale * 0.5,
                     height: height * scale,
                     // The pivot is a value of THIS frame (scene-wasm-handoff, decision 75): a pivot
@@ -285,9 +285,9 @@ impl SceneryLayer {
             &Basis::road(lp),
             foot,
             &CardPose {
-                yaw_deg: obj.rotation_deg,
-                pitch_deg: obj.pitch_deg,
-                roll_deg: obj.roll_deg,
+                yaw: obj.rotation_deg.to_radians(),
+                pitch: obj.pitch_deg.to_radians(),
+                roll: obj.roll_deg.to_radians(),
                 half_width: half_w,
                 height,
                 origin: obj.rotation_origin, // [0,1]×[0,1], validated (O11)
@@ -298,7 +298,8 @@ impl SceneryLayer {
 
     /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7; the
     /// record grew to 9 in scene-wasm-handoff, decision 75): 2 per asset (`width`, `height`), then
-    /// 9 per placed object (`x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`).
+    /// 9 per placed object (`x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`; the record's
+    /// `yaw`, `pitch` and `roll` are radians — decision 115).
     pub(crate) fn value_len(&self) -> usize {
         self.config.assets.len() * 2 + self.config.placed.len() * 9
     }
@@ -373,12 +374,13 @@ impl Basis {
     }
 }
 
-/// One card's per-frame pose: its angles, its scaled size, its rotation origin, and the
-/// atlas block's UV rect `[u0, v0, u1, v1]` (top-left, bottom-right; v = 0 is the atlas TOP).
+/// One card's per-frame pose: its angles in RADIANS (decision 115 — the placed record's own unit;
+/// the road path converts its degree fields at its call site), its scaled size, its rotation origin,
+/// and the atlas block's UV rect `[u0, v0, u1, v1]` (top-left, bottom-right; v = 0 is the atlas TOP).
 pub(crate) struct CardPose {
-    yaw_deg: f32,
-    pitch_deg: f32,
-    roll_deg: f32,
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
     half_width: f32,
     height: f32,
     origin: [f32; 2],
@@ -404,9 +406,9 @@ pub(crate) fn emit_card(
     pose: &CardPose,
 ) {
     let CardPose {
-        yaw_deg,
-        pitch_deg,
-        roll_deg,
+        yaw,
+        pitch,
+        roll,
         half_width: half_w,
         height,
         origin,
@@ -420,9 +422,9 @@ pub(crate) fn emit_card(
     // half-width, ly the height), pivoting about the base foot-center. At pitch = roll = 0 this
     // collapses to the v1.1 yaw formula BYTE-for-byte (rotate ⇒ right' = right·cy + facing·sy,
     // up' = world-up).
-    let (sy, cy) = yaw_deg.to_radians().sin_cos();
-    let (sp, cp) = pitch_deg.to_radians().sin_cos();
-    let (sr, cr) = roll_deg.to_radians().sin_cos();
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let (sr, cr) = roll.sin_cos();
     let rotate = |vx: f32, vy: f32, vz: f32| {
         let (x1, y1, z1) = (cr * vx - sr * vy, sr * vx + cr * vy, vz); // roll about ê_z (facing)
         let (x2, y2, z2) = (x1, cp * y1 - sp * z1, sp * y1 + cp * z1); // pitch about ê_x (right)

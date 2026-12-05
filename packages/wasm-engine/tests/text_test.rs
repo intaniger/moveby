@@ -776,7 +776,7 @@ fn placed_label_matches_road_label() {
         lp.center.x + lp.right_x() * 2.0,
         lp.center.y + 0.5,
         lp.center.z + lp.right_z() * 2.0,
-        lp.heading.to_degrees(),
+        lp.heading,
         height_m,
         1.0,
         color[0],

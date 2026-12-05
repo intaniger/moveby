@@ -5,6 +5,7 @@
 
 #![cfg(target_arch = "wasm32")]
 
+use std::f32::consts as math;
 use wasm_bindgen::{JsCast, JsError, JsValue};
 use wasm_bindgen_test::*;
 use wasm_engine::consts::CAMERA_HEIGHT;
@@ -103,7 +104,7 @@ fn frame(engine: &Engine) -> Vec<f32> {
         ahead.center.x + tx * 30.0,
         ahead.center.y,
         ahead.center.z + tz * 30.0,
-        90.0,
+        math::FRAC_PI_2,
         0.0,
         0.0,
         1.0,
