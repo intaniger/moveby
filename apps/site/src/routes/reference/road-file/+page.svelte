@@ -14,6 +14,10 @@
     tables below list every key of its schema, with its type, its default and its meaning. The site reads them from
     the schema file when it builds.
   </p>
+  <p>
+    One key is not about the ground: <code>viewDistance</code> holds how far ahead the road draws, in metres. The
+    default is 200. A page can change it per load with <code>loadTrack</code>'s <code>viewDistance</code>.
+  </p>
   <p>{data.description}</p>
   <Sample path="quick-start/road.json" name="road.json" />
   <p>The <a href="/quick-start/#road-file">Quick Start</a> walks through this file.</p>

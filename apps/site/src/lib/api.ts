@@ -15,7 +15,10 @@ export const SENTENCES: Record<string, string> = {
     '`draw()` draws one frame, `draw(dynamic)` runs the scene module first, `reset()` drops each `delta` clock, and `ready` resolves when every image given as a URL has arrived.',
   Track:
     'What `loadTrack` gives you: the engine and the scene module. `track.engine` is the WebAssembly engine, and `track.engine.track_length()` is the length of the route in metres.',
-  LoadInputs: 'The third argument of `loadTrack`: the asset records, and each `using` input that is not an asset.',
+  // Ahead of the installed version until the pin moves (view-distance is implemented, unpublished):
+  // the signature above shows the members of the installed .d.ts, which has no viewDistance yet.
+  LoadInputs:
+    'The third argument of `loadTrack`: the asset records, each `using` input that is not an asset, and the `viewDistance` in metres — how far ahead the road draws. The page’s value wins over the track’s own; the default is 200.',
   Asset: 'One look record, as `asset()` makes it.',
   Layer: 'One entry of the layer list: what the six layer functions return.',
   backdrop:
