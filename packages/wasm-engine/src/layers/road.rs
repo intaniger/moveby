@@ -2,7 +2,7 @@
 //! reused vertex store. Every track has a route, so this layer is always there. It reads the core and no
 //! other layer (lib-core-and-layers).
 
-use crate::base::consts::{CULL_MIN_CZ, DASH_FULL_PERIOD, FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED};
+use crate::base::consts::{CULL_MIN_CZ, DASH_FULL_PERIOD, FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED, ViewDistance};
 use crate::core::Core;
 use crate::route::sample::{cursor_advance, max_window_quads, sample_between};
 use crate::macros::push_quad4;
@@ -15,7 +15,7 @@ pub struct RoadLayer {
     /// reallocates ⇒ the `Float32Array::view` handed to JS keeps a stable backing pointer.
     /// `pub`: not a JS type; Rust-public so `tests/` can assert against it.
     pub vbuf: Vec<f32>,
-    /// `max_window_floats(samples)` — this track's per-frame worst case, computed ONCE at construction
+    /// `max_window_floats(samples, view)` — this track's per-frame worst case, computed ONCE at construction
     /// (NOT derived on demand: the per-frame fill bound-assert reads it, and recomputing the O(n·log n)
     /// densest-window sweep every frame tanked dev FPS). Sizes both `vbuf` (above) and the GL store
     /// (`max_draw_bytes`), so neither reallocates nor overflows.
@@ -29,7 +29,7 @@ impl RoadLayer {
     /// The store, sized for this route's densest window. `vbuf` ↔ `max_floats` is single-sourced here: if
     /// the two ever diverged, `fill_and_view`'s `unsafe` view could outrun the store.
     pub(crate) fn new(core: &Core) -> RoadLayer {
-        let max_floats = max_window_floats(&core.samples);
+        let max_floats = max_window_floats(&core.samples, core.view_distance);
         RoadLayer {
             vbuf: Vec::with_capacity(max_floats),
             max_floats,
@@ -195,10 +195,11 @@ pub fn dash_anchor(pos: f32) -> f32 {
 }
 
 /// True worst-case float count for one frame's ROAD vertex stream — `max_window_quads` × the road
-/// stride. Sizing `vbuf` AND the GL store to this keeps the zero-copy view's buffer from ever
-/// reallocating and the upload from ever overflowing the store. quad-index-buffer RFC: road emits via
-/// `push_quad4!` (4 unique corners/quad), so this sizes off `VERTS_PER_QUAD_INDEXED`.
-pub(crate) fn max_window_floats(samples: &[TrackPoint]) -> usize {
-    max_window_quads(samples) * VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX
+/// stride, over the engine's own view distance. Sizing `vbuf` AND the GL store to this keeps the
+/// zero-copy view's buffer from ever reallocating and the upload from ever overflowing the store.
+/// quad-index-buffer RFC: road emits via `push_quad4!` (4 unique corners/quad), so this sizes off
+/// `VERTS_PER_QUAD_INDEXED`.
+pub(crate) fn max_window_floats(samples: &[TrackPoint], view: ViewDistance) -> usize {
+    max_window_quads(samples, view) * VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX
 }
 

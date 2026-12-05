@@ -30,6 +30,7 @@ fn build(
         Vec::new(),
         scenery,
         text,
+        None,
     )
 }
 
@@ -101,4 +102,29 @@ fn a_text_fault_is_reported_before_a_field_atlas_fault() {
 fn a_scenery_fault_is_reported_before_a_text_fault() {
     let result = build(None, Some(bad_scenery()), Some(bad_text()));
     assert_eq!(thrown_code(result), "SCENERY_ATLAS");
+}
+
+// ── the view distance's refusal crosses the seam with its code (view-distance.md) ────────────────
+
+#[wasm_bindgen_test]
+fn a_view_distance_that_is_not_a_positive_number_is_refused_with_the_code() {
+    // The native lib_test pins the typed source (`ViewDistance::metres`); this pins the SEAM:
+    // `from_parts` maps the code to the message string, and nothing is built.
+    let route = RouteInput::Segments(vec![wasm_engine::RouteSegment {
+        length: 400.0,
+        turn: 0.0,
+        rise: 0.0,
+    }]);
+    for view in [f32::NAN, f32::INFINITY, 0.0, -1.0] {
+        let result = Engine::from_parts(
+            &route,
+            Vec::new(),
+            None,
+            Vec::new(),
+            None,
+            None,
+            Some(view),
+        );
+        assert_eq!(thrown_code(result), "VIEW_DISTANCE", "view {view}");
+    }
 }

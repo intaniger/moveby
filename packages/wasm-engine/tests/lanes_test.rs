@@ -695,7 +695,7 @@ fn a_lane_span_that_ends_at_the_routes_end_covers_the_last_sample() {
             dash_gap: 9.0,
         };
         // `JsError` is not `Debug` natively, so no `expect` on the `Result`.
-        let Ok(engine) = Engine::from_parts(&route, Vec::new(), None, vec![span], None, None) else {
+        let Ok(engine) = Engine::from_parts(&route, Vec::new(), None, vec![span], None, None, None) else {
             panic!("end {end}: the span is within the route");
         };
         for s in [0.0, 100.0, 199.0, 200.0] {

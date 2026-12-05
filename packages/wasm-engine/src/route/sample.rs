@@ -3,26 +3,26 @@
 //! `cursor_advance` (the forward cursor), `lerp`, and `max_window_quads` (the worst-case
 //! quad budget the road and field stores size from).
 
-use crate::base::consts::VIEW_DISTANCE;
+use crate::base::consts::ViewDistance;
 use crate::base::vec::Vec3;
 use crate::route::track::TrackPoint;
 
-/// The densest VIEW_DISTANCE-wide window's quad count (+ 2 margin) — the per-frame worst-case quad budget
+/// The densest view-distance-wide window's quad count (+ 2 margin) — the per-frame worst-case quad budget
 /// for THIS sample table. `RoadLayer::emit` emits (interior + 1) quads (interior = samples strictly inside the
-/// open window); the two-pointer sweep finds the max. A uniform ⌈VIEW_DISTANCE/SEGMENT_LENGTH⌉ estimate is
+/// open window); the two-pointer sweep finds the max. A uniform ⌈view distance / SEGMENT_LENGTH⌉ estimate is
 /// WRONG for the polyline path of `Engine::from_parts` (one segment per GPS edge packs a dense window
 /// tighter than SEGMENT_LENGTH —
 /// the deployed route peaks at 327 quads vs the uniform 321). `+ 2` covers the near/far boundary slivers
 /// and off-by-one. Shared sizing base for the road (`max_window_floats`) and field (`max_field_floats`),
 /// each scaling it by their stride.
-pub(crate) fn max_window_quads(samples: &[TrackPoint]) -> usize {
+pub(crate) fn max_window_quads(samples: &[TrackPoint], view: ViewDistance) -> usize {
     let mut max_count = 0usize;
     let mut j = 0usize;
     for (i, p) in samples.iter().enumerate() {
         if j < i {
             j = i;
         }
-        while j < samples.len() && samples[j].arc_length < p.arc_length + VIEW_DISTANCE {
+        while j < samples.len() && samples[j].arc_length < p.arc_length + view.metres {
             j += 1;
         }
         max_count = max_count.max(j - i);

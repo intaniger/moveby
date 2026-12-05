@@ -3,9 +3,7 @@
 //! no other layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::base::consts::{
-    CULL_MAX_CZ, NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
-};
+use crate::base::consts::{NEAR_PLANE, SCENERY_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED};
 use crate::layers::scenery::schema::{SceneryConfig, SceneryError, SceneryObject, validate_scenery};
 use crate::core::Core;
 use crate::base::atlas::grid_cell_uv;
@@ -119,7 +117,8 @@ impl SceneryLayer {
     /// height-independent), NOT Euclidean distance, which disagrees at large lateral offset on a bend
     /// (contract guar. 6). `total_cmp` + a STABLE sort ⇒ equal-depth cards keep INSERTION order —
     /// road entries enter first (in `s` order), placed entries second (in track order) ⇒ ties are
-    /// deterministic (§11). A card whose `cz` exceeds `CULL_MAX_CZ` is dropped (object-far-cull.md) —
+    /// deterministic (§11). A card whose `cz` exceeds the engine's far bound (`cull_max_cz`, the
+    /// view distance's) is dropped (object-far-cull.md) —
     /// the `s`-window above is only an arc-length PROXY for camera distance; this is the actual
     /// camera-relative bound, using the SAME `cz` already computed for the sort key. The `s`-window
     /// starts ahead of the player, so a road card behind the player never enters. The PLACED path has
@@ -127,6 +126,8 @@ impl SceneryLayer {
     pub(crate) fn emit(&self, core: &Core, values: &[f32], buf: &mut Vec<f32>) {
         let scenery = &self.config;
         let cam = core.camera_at(&core.sample(core.position));
+        // The engine's own far bound (object-far-cull.md's ONE name, derived from the view distance).
+        let cull_max_cz = core.view_distance.cull_max_cz();
 
         // ── The road-frame part ── (lib-core-and-layers, byte-identical).
         let mut order = self.road_order(core, &cam);
@@ -154,11 +155,11 @@ impl SceneryLayer {
             let foot = Vec3 { x, y, z };
             let cz = cam.depth(foot);
             // The road path's camera-depth filter's twin: NEAR_PLANE guards the shader's
-            // `scale = CAMERA_DEPTH / cz` blow-up (cz→0⁺ ⇒ scale→∞), CULL_MAX_CZ the far side
+            // `scale = CAMERA_DEPTH / cz` blow-up (cz→0⁺ ⇒ scale→∞), `cull_max_cz` the far side
             // (object-far-cull.md). Sound but incomplete — `emit_card`'s per-corner check stays
             // authoritative (a wide/rotated card's corner can dip inside NEAR_PLANE when its foot
             // clears it).
-            if !(NEAR_PLANE..=CULL_MAX_CZ).contains(&cz) {
+            if !(NEAR_PLANE..=cull_max_cz).contains(&cz) {
                 continue;
             }
             // The ½-texel-inset UV rect of the asset's block — the sprite join's UV twin
@@ -209,6 +210,8 @@ impl SceneryLayer {
     /// the same way is a perf change that waits for a profile (the 2026-11-29 review left it, note N1).
     fn road_order<'a>(&'a self, core: &Core, cam: &Camera) -> Vec<SceneryOrderEntry<'a>> {
         let scenery = &self.config;
+        // The engine's own far bound (object-far-cull.md's ONE name, derived from the view distance).
+        let cull_max_cz = core.view_distance.cull_max_cz();
         let Some((w_lo, w_hi, _, _)) = core.visible_window() else {
             return Vec::new(); // player past the track end → nothing visible
         };
@@ -238,7 +241,7 @@ impl SceneryLayer {
             // behind-camera case, far too permissive for this). A sound but INCOMPLETE pre-filter: see
             // the authoritative per-corner check below (a wide/rotated card's corner can dip inside
             // NEAR_PLANE even when its foot clears it — this catches the common case cheaply).
-            .filter(|&(cz, ..)| (NEAR_PLANE..=CULL_MAX_CZ).contains(&cz))
+            .filter(|&(cz, ..)| (NEAR_PLANE..=cull_max_cz).contains(&cz))
             .map(|(cz, obj, lp)| SceneryOrderEntry::Road(cz, obj, lp))
             .collect()
     }

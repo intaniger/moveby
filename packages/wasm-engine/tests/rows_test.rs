@@ -135,6 +135,7 @@ fn rows_draw_what_a_version_2_track_draws() {
     let mut from_rows = Engine::from_config(
         decode_config(&scene_track()).expect("the scene track decodes"),
         scene_rows(),
+        None,
     )
     .expect("the engine builds from the rows");
     let version_2 = track(
@@ -202,6 +203,7 @@ fn the_rows_reach_the_engine() {
     let engine = Engine::from_config(
         decode_config(&scene_track()).expect("the scene track decodes"),
         rows,
+        None,
     )
     .expect("the engine builds from the rows");
 

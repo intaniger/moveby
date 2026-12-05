@@ -5,7 +5,7 @@
 //! corner's depth, hence the perspective scale `CAMERA_DEPTH/cz` that drives BOTH depth-test's
 //! `gl_Position.z` AND the behind-camera cull, is identical at any elevation. The guard also
 //! tripwires a future camera-pitch regression: `forward.y ≠ 0` would fold y into `cz` and z-clip
-//! elevated road out of depth-test's `[SCALE_NEAR, SCALE_FAR]` window.
+//! elevated road out of depth-test's `[SCALE_NEAR, the far scale]` window.
 
 use wasm_engine::camera::Camera;
 use wasm_engine::consts::{CAMERA_HEIGHT, SEGMENT_LENGTH};
