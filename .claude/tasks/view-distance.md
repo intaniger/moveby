@@ -8,6 +8,59 @@
 
 <!-- Scheduling state (status · priority · phase · deps · writes): .claude/tasks/_library-extraction.md (the board). -->
 
+## Status — implemented (2026-12-05)
+
+**T3 + T4 by Tiger's executive order + T5 WAIVER** (R8; OQ = ∅), standing T5 deferral (R3): every
+phase advanced on its test gate alone; its comprehension question is booked into the debt D as
+D83–D86. The row stops at `implemented` — T8 is Tiger's to ask for. Nothing merged, nothing
+published. Branch `rfc/view-distance` off `main` `5c39ccf`, pushed. Tiger committed the RFC's docs
+on the branch mid-session (`50f9689`) and fixed the stray `consts.rs:37` typo himself.
+
+**Base, recorded before the first edit** (rustc 1.94.1): the three golden hashes equal this plan's
+Constraints; 262 Rust ×3 flavors, clippy 0 ×3, test:wasm 74, root bun 307; `.d.ts` full
+`84963be0…` / lean `f16eb298…` / tooling `14986cb2…`. **Final:** 270 Rust ×3 flavors, clippy 0 ×3,
+test:wasm 77, root bun 315, apps/site 94 tests with only the 7 documented base fails, engine
+`.wasm` 142 905 → 144 060 B, the stores on `track.bin` 62 784 → 78 144 B road and 57 440 → 70 240 B
+field — the plan's measured numbers, all of them.
+
+**What shipped, per phase.** Phase 1 (`cec4afd`): the type `ViewDistance`, the value on `Core`, the
+window, the two stores, `clip_lambda` and the four culls read it; the default stayed 160 m and all
+three goldens stayed byte-identical. Phase 2 (`7e73c09`, bless `9d3597b`): the default became
+200 m; every blessed hash equals the plan's measured 200 m files (`8c7c5aa3…`, `7a9edb95…`,
+`7786fde0…`), the calls golden is untouched, `git diff --numstat` printed exactly `81 81`. Phase 3
+(`be90a44`): ROUTE version 3, `road.json`'s `viewDistance` through the schema and
+`encode_track_bytes`' new last parameter; the committed roads and fixtures stayed byte-identical.
+Phase 4 (`90e39bc`): `LoadInputs.viewDistance`, the order rule verified page-beats-track,
+`CORE_ERRORS.VIEW_DISTANCE`, and the README's section.
+
+**Departures from the plan's letter, each reproduced before it landed:**
+
+1. **The refusal test split by layer.** A native `cargo test` cannot construct or read a `JsError`
+   (`JsError::new` itself calls the wasm intrinsics; `lanes_test` documents the same wall). The pin
+   is the typed rule in `lib_test` (`ViewDistance::metres(v) == Err("VIEW_DISTANCE")`) plus the seam
+   message in `absent_layer_wasm_test` — one new `#[wasm_bindgen_test]`, so test:wasm is 77, not
+   the plan's stated 74.
+2. **The order rule landed in Phase 3.** `from_config` holds both values from Phase 3 on, so its
+   one line (`page.or(track)`) landed there; Phase 4's red tests verify it. No intermediate state
+   drops the page's value.
+3. **The `loadTrack` tests live in `scene-draw.test.mts`**, where `loadTrack`'s engine tests live —
+   the plan named `scene-module.test.mts`.
+4. **`errors.test.mts`' scanner learned a raise idiom.** The engine's code now lives in a typed
+   `Err("VIEW_DISTANCE")` return; the scanner's `Err\("CODE"\)` pattern keeps "no code that nothing
+   raises" true.
+5. **The two "unknown ROUTE version" pins moved to version 4** — version 3 is known now, by design.
+6. **Generated `.d.ts` text differs from the plan's prediction:** the glue says
+   `view_distance?: number | null`, and the shipped `scene-module.d.ts` says
+   `readonly viewDistance?: number;` (the generator drops `| undefined`). Optional — the caller
+   semantics the plan named.
+7. **The Phase 4 rejection pins a plain `Error`**, not a `MovebyError` — engine faults are not
+   `MovebyError` (docs-integrator-gaps' finding F6, still open), and the plan's own text says
+   "an `Error`".
+8. **Phase 2's store test flipped its premise:** `None` now means 200 m, so the committed 160 m
+   store sizes are pinned through an explicit `Some(160.0)` and sit beside the default's sizes.
+
+---
+
 ## Summary
 
 > The engine draws nothing farther than 160.25 m ahead of the camera. `VIEW_DISTANCE` is a constant in
