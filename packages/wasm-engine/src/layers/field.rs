@@ -35,7 +35,7 @@ pub struct FieldLayer {
     /// idiom). The renderer sets `u_cellRect = [u0,v0,u1,v1]`, binds the field's OWN atlas, and fract-tiles.
     /// Empty for a file-only scene ⇒ byte-identical (the file `ranges` path is untouched).
     pub atlas_ranges: Vec<f32>,
-    /// `max_field_floats(samples, spans.len())` — the field's per-frame worst case, computed once
+    /// `max_field_floats(samples, spans.len(), view)` — the field's per-frame worst case, computed once
     /// at construction. Sizes `vbuf` AND the GL field store (`max_field_draw_bytes`).
     pub(crate) max_floats: usize,
     /// v1.2 (field-owned atlas) — the grid an ATLAS-CELL field span's `sprite`/`cell_span` index into.
@@ -58,7 +58,7 @@ impl FieldLayer {
         }
         // Store sized at construction — TRUE parity with the road's zero-copy seam, because the spans are
         // construction-known (engine-scenery-field.v1 §2).
-        let max_floats = max_field_floats(&core.samples, spans.len());
+        let max_floats = max_field_floats(&core.samples, spans.len(), core.view_distance);
         Some(FieldLayer {
             vbuf: Vec::with_capacity(max_floats),
             ranges: Vec::new(),
@@ -200,7 +200,7 @@ impl FieldLayer {
             let bottom = materialize(&core.samples, &mut c, cut_b);
             let top = materialize(&core.samples, &mut c, cut_t);
             for &sign in span.side.signs() {
-                emit_field_trapezoid(buf, cam, &bottom, &top, sign, tile_anchor);
+                emit_field_trapezoid(buf, cam, &bottom, &top, sign, tile_anchor, core.view_distance);
             }
         }
     }

@@ -3,9 +3,7 @@
 //! with no text has no text layer. It reads the core and no other layer (lib-core-and-layers).
 
 use crate::camera::Camera;
-use crate::base::consts::{
-    CULL_MAX_CZ, NEAR_PLANE, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED,
-};
+use crate::base::consts::{NEAR_PLANE, TEXT_FLOATS_PER_VERTEX, VERTS_PER_QUAD_INDEXED};
 use crate::layers::text::schema::{TextConfig, TextError, validate_text};
 use crate::core::Core;
 use self::layout::{GlyphQuad, layout};
@@ -162,7 +160,8 @@ impl TextLayer {
     /// — its glyph row runs along its OWN right vector (the record's CLOCKWISE yaw, decision 34), and
     /// its `alpha` rides the per-label ranges tuple (road labels pass 1.0 — the blend is unchanged).
     /// Layout ran at construction (`new`); here we place, project, emit. A label whose `cz`
-    /// leaves `[NEAR_PLANE, CULL_MAX_CZ]` is dropped (object-far-cull.md; the scenery twin).
+    /// leaves `[NEAR_PLANE, cull_max_cz]` — the engine's view distance's far bound — is dropped
+    /// (object-far-cull.md; the scenery twin).
     pub(crate) fn emit(
         &self,
         core: &Core,
@@ -172,6 +171,8 @@ impl TextLayer {
     ) {
         let text = &self.data;
         let cam = core.camera_at(&core.sample(core.position));
+        // The engine's own far bound (object-far-cull.md's ONE name, derived from the view distance).
+        let cull_max_cz = core.view_distance.cull_max_cz();
 
         // ── The road-frame part ── (engine-text.v1, byte-identical): culled by the `s` window —
         // it draws nothing when the player is past the track's end.
@@ -193,9 +194,9 @@ impl TextLayer {
             let base = Vec3 { x, y, z };
             let cz = cam.depth(base);
             // The road path's camera-depth filter's twin (object-far-cull.md): NEAR_PLANE guards
-            // the ÷scale blow-up, CULL_MAX_CZ the far side. Sound but incomplete — `emit_label`'s
+            // the ÷scale blow-up, `cull_max_cz` the far side. Sound but incomplete — `emit_label`'s
             // per-glyph-corner check stays authoritative.
-            if !(NEAR_PLANE..=CULL_MAX_CZ).contains(&cz) {
+            if !(NEAR_PLANE..=cull_max_cz).contains(&cz) {
                 continue;
             }
             // The glyph row's own right vector: right = (cos yaw, 0, −sin yaw) — N(s)'s twin at the
@@ -233,6 +234,8 @@ impl TextLayer {
     /// per-frame Vec over the in-view labels.
     fn road_order<'a>(&'a self, core: &Core, cam: &Camera) -> Vec<TextOrderEntry<'a>> {
         let text = &self.data;
+        // The engine's own far bound (object-far-cull.md's ONE name, derived from the view distance).
+        let cull_max_cz = core.view_distance.cull_max_cz();
         let Some((w_lo, w_hi, _, _)) = core.visible_window() else {
             return Vec::new(); // no road window (player past the track end) ⇒ no road label visible
         };
@@ -258,14 +261,14 @@ impl TextLayer {
                 z: lp.center.z + lp.right_z() * label.lateral,
             };
             // Camera-relative far cull (object-far-cull.md) AND near-clip cull — the scenery
-            // `.filter(cz >= NEAR_PLANE && cz <= CULL_MAX_CZ)` twin, just expressed as a `continue` since
+            // `.filter(cz >= NEAR_PLANE && cz <= cull_max_cz)` twin, just expressed as a `continue` since
             // this loop isn't an iterator chain. The near half guards against `scale = CAMERA_DEPTH / cz`
             // blowing up as cz→0⁺ (a glyph corner splaying into a screen-spanning wedge instead of
             // vanishing) — the vertex shader has no such guard for text (text stayed CPU-projected in the
             // scenery-only project-in-shader cut). Computed before the `r`/push so a dropped label skips
             // the rest of its work too.
             let cz = cam.depth(base);
-            if !(NEAR_PLANE..=CULL_MAX_CZ).contains(&cz) {
+            if !(NEAR_PLANE..=cull_max_cz).contains(&cz) {
                 continue;
             }
             // R = N(s) = right(s) = (cos θ, −sin θ): the scenery sprite frame verbatim (no facing flip —

@@ -6,7 +6,9 @@
 //! each owner's schema + rules beside it, and the test-only API in test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
-use crate::base::consts::{CAMERA_HEIGHT, SEGMENT_LENGTH, VALUES_CAMERA_SLOTS};
+use crate::base::consts::{
+    CAMERA_HEIGHT, SEGMENT_LENGTH, VALUES_CAMERA_SLOTS, ViewDistance,
+};
 use crate::base::atlas::AtlasGrid;
 use crate::contract::EngineConfig;
 use crate::layers::field::schema::{
@@ -185,6 +187,7 @@ impl Engine {
             cfg.lane_spans,
             cfg.scenery,
             cfg.text,
+            cfg.view_distance,
         )
     }
 
@@ -206,6 +209,7 @@ impl Engine {
             cfg.lane_spans,
             cfg.scenery,
             cfg.text,
+            cfg.view_distance,
         )
     }
 
@@ -215,9 +219,15 @@ impl Engine {
     /// track must declare no placed rows of its own, and must hold each section a row needs (the
     /// atlas grid for an asset or an object, the font for a label): else `SCENE_TRACK`. Then the same
     /// rules apply as for `from_config_bytes` (O12, O13, T6). `bytes` is a `Uint8Array`.
-    pub fn from_config_bytes_with_rows(bytes: &[u8], rows: Rows) -> Result<Engine, JsError> {
+    /// `view_distance` is the page's override (view-distance.md): `Some(metres)` replaces what the
+    /// track carries; `None` leaves the track's own value, or the default when the track names none.
+    pub fn from_config_bytes_with_rows(
+        bytes: &[u8],
+        rows: Rows,
+        view_distance: Option<f32>,
+    ) -> Result<Engine, JsError> {
         let config = config_wire::decode(bytes).map_err(|error| JsError::new(error.code()))?;
-        Engine::from_config(config, rows)
+        Engine::from_config(config, rows, view_distance)
     }
 
     /// The first asset of `rows` whose cell block does not fit the atlas grid of the track in
@@ -268,11 +278,13 @@ impl Engine {
         self.core.seek(meters);
     }
 
-    /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, SCALE_FAR]`.
+    /// The two perspective-scale bounds the depth map brackets: `[SCALE_NEAR, the far scale]`.
     /// The renderer feeds these to the vertex shader's `u_scaleNear` / `u_scaleFar` uniforms so
     /// the GLSL depth map reads the SAME source as the Rust `depth_ndc` mirror — no GLSL↔Rust
-    /// constant can drift (unlike the DASH_* duplication). Static (derived from camera consts),
-    /// so the renderer reads this ONCE and caches it — no per-frame marshalling. See depth-test.md.
+    /// constant can drift (unlike the DASH_* duplication). The far scale derives from this
+    /// engine's own view distance (`ViewDistance::scale_far`), set at construction — so the pair
+    /// is static for one engine and the renderer reads this ONCE and caches it — no per-frame
+    /// marshalling. See depth-test.md.
     pub fn depth_bounds(&self) -> Vec<f32> {
         self.core.depth_bounds()
     }
@@ -468,6 +480,11 @@ impl Engine {
     ///   • empty / truncated / <2-point route → an empty table that would underflow `sample()` on the
     ///     first frame — rejected here by the `is_empty` guard.
     /// Plain impl: Rust-`pub` for `tests/`, never exported (`RouteInput` is not a JS type).
+    ///
+    /// `view_distance` is the page's or the track's view distance in metres (view-distance.md);
+    /// `None` = the default. The value is checked HERE, at the one construction core: anything that
+    /// is not a finite number above 0 fails with the short stable code `VIEW_DISTANCE`, and nothing
+    /// is built.
     pub fn from_parts(
         route: &RouteInput,
         fields: Vec<FieldSpan>,
@@ -475,6 +492,7 @@ impl Engine {
         lane_spans: Vec<LaneSpan>,
         scenery: Option<SceneryConfig>,
         text: Option<TextConfig>,
+        view_distance: Option<f32>,
     ) -> Result<Engine, JsError> {
         let segments = route
             .to_segments()
@@ -503,7 +521,12 @@ impl Engine {
             assign_lane_widths(&mut samples, &lane_spans, seg_total_length);
             assign_lane_types(&mut samples, &lane_spans);
         }
-        let core = Core::new(samples);
+        // The view distance, checked once (the type's constructor is the check's ONE home); the
+        // page's or track's value when given, the default otherwise.
+        let view_distance = view_distance
+            .map_or(Ok(ViewDistance::DEFAULT), ViewDistance::metres)
+            .map_err(JsError::new)?;
+        let core = Core::new(samples, view_distance);
         // The checks run atomically and IN THIS ORDER, which decides the code a config with two faults
         // reports: field spans (E1–E4), the scenery config (O-codes), text (T-codes), and the field atlas
         // (E5/E6) last. Each typed error maps to its short stable JS code (apps/studio translates it, like
@@ -532,9 +555,17 @@ impl Engine {
     /// decision 76) — the core of `from_config_bytes_with_rows`, and its `cargo test` seam.
     /// `EngineConfig::fit_scene_rows` puts the rows into the track's placed part; its refusals cross
     /// as `SCENE_TRACK` (the rule itself is a pure fn, tested natively). Then `from_parts` runs, so
-    /// the existing rules apply (O12, O13, T6). Plain impl: Rust-`pub` for `tests/`, never exported
+    /// the existing rules apply (O12, O13, T6). `view_distance` is the page's override; the ORDER
+    /// RULE (view-distance.md, Decision 3) decides in one line: the page's value, else the track's
+    /// own (`config.view_distance`, ROUTE version 3), else the default. Plain impl:
+    /// Rust-`pub` for `tests/`, never exported
     /// (`EngineConfig` is not a JS type).
-    pub fn from_config(mut config: EngineConfig, rows: Rows) -> Result<Engine, JsError> {
+    pub fn from_config(
+        config: EngineConfig,
+        rows: Rows,
+        view_distance: Option<f32>,
+    ) -> Result<Engine, JsError> {
+        let mut config = config;
         config
             .fit_scene_rows(rows)
             .map_err(|error| JsError::new(error.code()))?;
@@ -545,6 +576,8 @@ impl Engine {
             config.lane_spans,
             config.scenery,
             config.text,
+            // The order rule: the page's value, else the track's, else the default (from_parts).
+            view_distance.or(config.view_distance),
         )
     }
 

@@ -57,6 +57,7 @@ fn track(scenery: Option<SceneryConfig>, text: Option<TextConfig>) -> Vec<u8> {
         lane_spans: Vec::new(),
         scenery,
         text,
+        view_distance: None,
     })
     .expect("the track encodes")
 }
@@ -143,7 +144,7 @@ fn first_asset_outside_grid_is_a_number_across_the_seam() {
     let rows = scene_rows();
     let outside = Engine::first_asset_outside_grid(&track, &rows);
     assert_eq!(outside.expect("the scene track decodes"), -1);
-    Engine::from_config_bytes_with_rows(&track, rows).expect("the query consumed no rows");
+    Engine::from_config_bytes_with_rows(&track, rows, None).expect("the query consumed no rows");
 
     let mut rows = Rows::new();
     rows.asset(1, 1, 1);
@@ -154,7 +155,7 @@ fn first_asset_outside_grid_is_a_number_across_the_seam() {
     // The engine's own refusal of the same rows: a code that names no asset — the reason the
     // query exists.
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&track, rows)),
+        thrown_code(Engine::from_config_bytes_with_rows(&track, rows, None)),
         "SCENERY_ASSET"
     );
 
@@ -191,7 +192,7 @@ fn a_degenerate_atlas_is_refused_by_the_construction_not_named_by_the_query() {
     let outside = Engine::first_asset_outside_grid(&track, &rows);
     assert_eq!(outside.expect("the track decodes"), -1);
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&track, rows)),
+        thrown_code(Engine::from_config_bytes_with_rows(&track, rows, None)),
         "SCENERY_ATLAS"
     );
 }
@@ -202,7 +203,7 @@ fn a_degenerate_atlas_is_refused_by_the_construction_not_named_by_the_query() {
 #[wasm_bindgen_test]
 fn the_page_fills_rows_and_the_export_builds_the_engine() {
     let track = scene_track();
-    let mut engine = Engine::from_config_bytes_with_rows(&track, scene_rows())
+    let mut engine = Engine::from_config_bytes_with_rows(&track, scene_rows(), None)
         .expect("the engine builds from the track and the rows");
 
     // ROUTE, SCENERY, TEXT: the section tags, ascending.
@@ -265,7 +266,7 @@ fn a_track_that_does_not_fit_the_rows_throws_scene_track() {
     );
     for bytes in [own_objects, own_labels] {
         assert_eq!(
-            thrown_code(Engine::from_config_bytes_with_rows(&bytes, Rows::new())),
+            thrown_code(Engine::from_config_bytes_with_rows(&bytes, Rows::new(), None)),
             "SCENE_TRACK",
             "the track brings its own rows"
         );
@@ -275,14 +276,14 @@ fn a_track_that_does_not_fit_the_rows_throws_scene_track() {
     let mut label = Rows::new();
     label.text("A".to_owned());
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&bare, label)),
+        thrown_code(Engine::from_config_bytes_with_rows(&bare, label, None)),
         "SCENE_TRACK",
         "a label needs the font"
     );
     let mut asset = Rows::new();
     asset.asset(1, 1, 1);
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&bare, asset)),
+        thrown_code(Engine::from_config_bytes_with_rows(&bare, asset, None)),
         "SCENE_TRACK",
         "an asset needs the atlas grid"
     );
@@ -296,19 +297,19 @@ fn the_rows_pass_the_construction_rules() {
     let mut outside_grid = Rows::new();
     outside_grid.asset(9, 1, 1); // cell 9 is outside the 2×2 grid
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&track, outside_grid)),
+        thrown_code(Engine::from_config_bytes_with_rows(&track, outside_grid, None)),
         "SCENERY_ASSET"
     );
     let mut no_asset = Rows::new();
     no_asset.image(0); // no `asset` call declared asset 0
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&track, no_asset)),
+        thrown_code(Engine::from_config_bytes_with_rows(&track, no_asset, None)),
         "SCENERY_PLACED"
     );
     let mut no_glyph = Rows::new();
     no_glyph.text("Ω".to_owned()); // the font holds `A` only
     assert_eq!(
-        thrown_code(Engine::from_config_bytes_with_rows(&track, no_glyph)),
+        thrown_code(Engine::from_config_bytes_with_rows(&track, no_glyph, None)),
         "TEXT_CODEPOINT"
     );
 }

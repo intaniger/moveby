@@ -412,6 +412,9 @@ impl EngineConfig {
                 .map(AtlasGrid::decode)
                 .transpose()?,
             lane_spans: decode_each(&opt_array(config, "laneSpans")?, LaneSpan::decode)?,
+            // The JS-object path carries no view distance: the studio track has no road file, so
+            // the page's value (or the default) applies (view-distance.md's non-goal).
+            view_distance: None,
             scenery: opt_object(config, "scenery")?
                 .as_ref()
                 .map(SceneryConfig::decode)

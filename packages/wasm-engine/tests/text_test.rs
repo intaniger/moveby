@@ -3,7 +3,7 @@
 //! The road-anchored emit + the cz-sort back-to-front order ride on these and are pinned below.
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, NEAR_PLANE};
+use wasm_engine::consts::{CAMERA_HEIGHT, NEAR_PLANE, ViewDistance};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
     Engine, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel, RoadLabel, TEXT_FLOATS_PER_VERTEX,
@@ -526,12 +526,13 @@ fn static_label_cz(label_s: f32, lateral: f32, player_position: f32) -> f32 {
 fn road_label_is_culled_when_beyond_the_far_bound() {
     // The text twin of scenery's `billboard_is_culled_when_beyond_the_far_bound` — same MOCK-track bend
     // (seg1, Arc curvature 0.05, s∈[50,80]), same mechanism: a label's `s`-anchor can sit inside the
-    // window while a large lateral offset on the bend pushes its true cz past CULL_MAX_CZ.
-    let (label_s, lateral, position) = (100.0, -130.0, 20.0);
+    // window while a large lateral offset on the bend pushes its true cz past the far bound.
+    let far_bound = ViewDistance::DEFAULT.cull_max_cz();
+    let (label_s, lateral, position) = (100.0, -170.0, 20.0);
     let cz = static_label_cz(label_s, lateral, position);
     assert!(
-        cz > CULL_MAX_CZ,
-        "test setup must actually push the label past the far bound (cz={cz}, bound={CULL_MAX_CZ})"
+        cz > far_bound,
+        "test setup must actually push the label past the far bound (cz={cz}, bound={far_bound})"
     );
 
     let mut config = one_road_label(label_s, "A", 17.0);
@@ -540,19 +541,20 @@ fn road_label_is_culled_when_beyond_the_far_bound() {
     engine.core.position = position;
     assert!(
         engine.text_buffer().is_empty(),
-        "a label whose camera-relative depth ({cz}) exceeds CULL_MAX_CZ ({CULL_MAX_CZ}) must be culled, \
+        "a label whose camera-relative depth ({cz}) exceeds the far bound ({far_bound}) must be culled, \
          even with its s-anchor inside the window"
     );
 }
 
 #[test]
 fn road_label_within_the_far_bound_still_renders() {
-    // Control for the test above: a smaller lateral (-100) keeps cz < CULL_MAX_CZ — must still emit.
+    // Control for the test above: a smaller lateral (-100) keeps cz < the far bound — must still emit.
+    let far_bound = ViewDistance::DEFAULT.cull_max_cz();
     let (label_s, lateral, position) = (100.0, -100.0, 20.0);
     let cz = static_label_cz(label_s, lateral, position);
     assert!(
-        cz < CULL_MAX_CZ,
-        "test setup must stay within the far bound (cz={cz}, bound={CULL_MAX_CZ})"
+        cz < far_bound,
+        "test setup must stay within the far bound (cz={cz}, bound={far_bound})"
     );
 
     let mut config = one_road_label(label_s, "A", 17.0);
@@ -561,7 +563,7 @@ fn road_label_within_the_far_bound_still_renders() {
     engine.core.position = position;
     assert!(
         !engine.text_buffer().is_empty(),
-        "a label within CULL_MAX_CZ must still render"
+        "a label within the far bound must still render"
     );
 }
 

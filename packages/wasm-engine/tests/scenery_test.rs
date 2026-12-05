@@ -5,7 +5,7 @@
 
 use wasm_engine::EngineTestExt;
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CAMERA_HEIGHT, CULL_MAX_CZ, NEAR_PLANE, OVERHEAD_CLEARANCE_M};
+use wasm_engine::consts::{CAMERA_HEIGHT, NEAR_PLANE, OVERHEAD_CLEARANCE_M, ViewDistance};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
     AtlasGrid, Engine, RouteInput, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryError, SceneryObject,
@@ -158,16 +158,17 @@ fn static_object_cz(object_s: f32, lateral: f32, player_position: f32) -> f32 {
 #[test]
 fn billboard_is_culled_when_beyond_the_far_bound() {
     // A STATIC (no animation) object, anchor s=100 — comfortably inside the s-window at player s=20
-    // (window ≈ (20.25, 180.25), no margin needed for admission). But s=100 sits just past the MOCK's
+    // (window ≈ (20.25, 220.25), no margin needed for admission). But s=100 sits just past the MOCK's
     // seg1 bend (Arc, curvature 0.05, s∈[50,80], turns ≈85.9°): the bend rotates the card's own
     // right(s) frame away from the camera's forward/right axes, so a LARGE lateral offset — normally
     // ⊥ to forward, contributing nothing to cz — instead projects partly along it, pushing cz past
-    // CULL_MAX_CZ though the anchor's `s` never left the window.
-    let (object_s, lateral, position) = (100.0, -130.0, 20.0);
+    // the far bound though the anchor's `s` never left the window.
+    let far_bound = ViewDistance::DEFAULT.cull_max_cz();
+    let (object_s, lateral, position) = (100.0, -170.0, 20.0);
     let cz = static_object_cz(object_s, lateral, position);
     assert!(
-        cz > CULL_MAX_CZ,
-        "test setup must actually push the card past the far bound (cz={cz}, bound={CULL_MAX_CZ})"
+        cz > far_bound,
+        "test setup must actually push the card past the far bound (cz={cz}, bound={far_bound})"
     );
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, lateral, 1.0))
@@ -175,20 +176,21 @@ fn billboard_is_culled_when_beyond_the_far_bound() {
     engine.core.position = position;
     assert!(
         engine.scenery_buffer().is_empty(),
-        "a card whose camera-relative depth ({cz}) exceeds CULL_MAX_CZ ({CULL_MAX_CZ}) must be culled, \
+        "a card whose camera-relative depth ({cz}) exceeds the far bound ({far_bound}) must be culled, \
          even with its s-anchor inside the window"
     );
 }
 
 #[test]
 fn billboard_within_the_far_bound_still_renders() {
-    // Control for the test above: same shape, a smaller lateral (-100) keeps cz < CULL_MAX_CZ — must
+    // Control for the test above: same shape, a smaller lateral (-100) keeps cz < the far bound — must
     // still emit, proving the new filter doesn't over-cull ordinary in-range content.
+    let far_bound = ViewDistance::DEFAULT.cull_max_cz();
     let (object_s, lateral, position) = (100.0, -100.0, 20.0);
     let cz = static_object_cz(object_s, lateral, position);
     assert!(
-        cz < CULL_MAX_CZ,
-        "test setup must stay within the far bound (cz={cz}, bound={CULL_MAX_CZ})"
+        cz < far_bound,
+        "test setup must stay within the far bound (cz={cz}, bound={far_bound})"
     );
 
     let mut engine = Engine::demo_with_scenery(one_object_scenery(object_s, lateral, 1.0))
@@ -197,7 +199,7 @@ fn billboard_within_the_far_bound_still_renders() {
     assert_eq!(
         engine.scenery_buffer().len(),
         4 * STRIDE,
-        "a card within CULL_MAX_CZ must still render one full quad"
+        "a card within the far bound must still render one full quad"
     );
 }
 
@@ -1282,6 +1284,7 @@ fn from_parts_threads_validated_scenery_onto_the_engine() {
         None,
         Vec::new(),
         Some(valid_scenery()),
+        None,
         None,
     ) {
         Ok(e) => e,

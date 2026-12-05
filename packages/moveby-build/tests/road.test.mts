@@ -60,6 +60,23 @@ describe('readRoad', () => {
     expect(error.path).toBe('/route')
   })
 
+  it('viewDistance reads, and is absent when the file sets none', () => {
+    expect(readRoad(example('valid.view-distance')).viewDistance).toBe(250)
+    expect(readRoad(example('valid.example')).viewDistance).toBeUndefined()
+  })
+
+  it('ROAD_SCHEMA: a viewDistance of 0', () => {
+    const error = fault('invalid.ROAD_SCHEMA.view-distance-0')
+    expect(error.code).toBe('ROAD_SCHEMA')
+    expect(error.path).toBe('/viewDistance')
+  })
+
+  it('ROAD_SCHEMA: a viewDistance that is a string', () => {
+    const error = fault('invalid.ROAD_SCHEMA.view-distance-string')
+    expect(error.code).toBe('ROAD_SCHEMA')
+    expect(error.path).toBe('/viewDistance')
+  })
+
   it('ROUTE_FORM: neither form', () => {
     const error = fault('invalid.ROUTE_FORM.neither-form')
     expect(error.code).toBe('ROUTE_FORM')

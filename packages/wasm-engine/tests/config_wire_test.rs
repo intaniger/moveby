@@ -20,6 +20,18 @@ use wasm_engine::{decode_config, encode_config, encode_track};
 
 // ── Builders ────────────────────────────────────────────────────────────────────────────────────────
 
+/// The `wrap` config with a numeric route (the road file's form): the ROUTE section the view
+/// distance rides, with lanes that fit its length.
+fn numeric_route_config() -> EngineConfig {
+    let mut config = wrap(vec![]);
+    config.route = RouteInput::Segments(vec![RouteSegment {
+        length: 100.0,
+        turn: 0.0,
+        rise: 0.0,
+    }]);
+    config
+}
+
 /// A minimal, valid, DEFAULT-everything scenery object at arc-length `s` (sprite 0). All optional blocks
 /// absent, all elidable scalars at their default ⇒ the header byte is 0.
 fn base_object(s: f32) -> SceneryObject {
@@ -80,6 +92,7 @@ fn wrap(objects: Vec<SceneryObject>) -> EngineConfig {
             placed: vec![],
         }),
         text: None,
+        view_distance: None,
     }
 }
 
@@ -151,6 +164,52 @@ fn roundtrip_all_fields() {
     assert_eq!(
         decoded, config,
         "every v1 field round-trips exactly (grid-aligned)"
+    );
+}
+
+// ── The view distance on the ROUTE section (view-distance.md Ph3) ──────────────────────────────────
+
+#[test]
+fn a_view_distance_writes_route_version_3_and_round_trips() {
+    let mut config = numeric_route_config();
+    config.view_distance = Some(250.0);
+    let bytes = encode_config(&config).expect("a numeric route with a view distance encodes");
+    assert_eq!(bytes[1], 1, "the ROUTE tag");
+    assert_eq!(bytes[2], 3, "the value rides as the ROUTE section's version 3");
+    let decoded = decode_config(&bytes).expect("the blob decodes");
+    assert_eq!(decoded.view_distance, Some(250.0), "the value reads back");
+    // Without the value the section stays version 2 — the committed form, byte for byte.
+    let mut without = numeric_route_config();
+    without.view_distance = None;
+    let plain = encode_config(&without).expect("a numeric route without one encodes");
+    assert_eq!(plain[2], 2, "no value ⇒ version 2");
+    assert_eq!(plain.len(), bytes.len() - 3, "the value is 3 bytes (cm varint)");
+    assert_eq!(
+        decode_config(&plain).expect("decodes").view_distance,
+        None,
+        "absent on the wire ⇒ None off it"
+    );
+}
+
+#[test]
+fn a_version_2_route_decodes_with_no_view_distance() {
+    // A committed v2 track (or a v3 file cut to its v2 payload's length): the decoder gives
+    // `view_distance: None`, and the engine falls to the page's value or the default.
+    let plain = encode_config(&numeric_route_config()).expect("a v2 numeric route encodes");
+    let decoded = decode_config(&plain).expect("the blob decodes");
+    assert_eq!(decoded.view_distance, None);
+    assert_eq!(plain[2], 2, "the committed layout version (base::wire V2)");
+}
+
+#[test]
+fn a_view_distance_on_a_polyline_route_is_refused() {
+    // `wrap()`'s route is a polyline: version 1 has no layout to extend, so the writer refuses
+    // rather than silently dropping the setting (fail loud, PRINCIPLES §7).
+    let mut config = wrap(vec![]);
+    config.view_distance = Some(250.0);
+    assert_eq!(
+        encode_config(&config),
+        Err(WireError::Unsupported("route"))
     );
 }
 
@@ -263,6 +322,7 @@ fn roundtrip_empty_scenery_and_absent() {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     };
     assert_eq!(roundtrip(&config), config);
 
@@ -312,6 +372,7 @@ fn byte_exact_fixture() {
             placed: vec![],
         }),
         text: None,
+        view_distance: None,
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
@@ -376,6 +437,7 @@ fn fields_byte_exact_fixture() {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
@@ -641,6 +703,7 @@ fn text_byte_exact_fixture() {
             labels: vec![base_label(1.0)],
             placed: vec![],
         }),
+        view_distance: None,
     };
     #[rustfmt::skip]
     let expected: &[u8] = &[
@@ -803,6 +866,7 @@ fn valid_track_config() -> EngineConfig {
             placed: vec![],
         }),
         text: None,
+        view_distance: None,
     }
 }
 
@@ -817,6 +881,7 @@ fn bytes_path_converges_with_shared_core() {
         cfg.lane_spans.clone(),
         cfg.scenery.clone(),
         cfg.text.clone(),
+        None,
     )
     .expect("valid config builds via the shared core");
     // The X2 bytes path.
@@ -1075,6 +1140,7 @@ fn v5_route_only_byte_exact() {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     };
     assert_eq!(encode_config(&config).unwrap(), ROUTE_ONLY);
     assert_eq!(decode_config(&ROUTE_ONLY), Ok(config));
@@ -1214,10 +1280,11 @@ fn v5_rejects_a_bad_length() {
 
 #[test]
 fn v5_rejects_an_unknown_version() {
-    // ROUTE reads versions 1 and 2 (road-file); LANES reads version 1 only.
+    // ROUTE reads versions 1–3 (road-file; view-distance.md added 3); LANES reads version 1 only.
+    // Version 4 is the next version this reader does not know.
     assert_eq!(
-        decode_config(&[5, 1, 3, 4, 2, 97, 98, 0]),
-        Err(WireError::Version(3)),
+        decode_config(&[5, 1, 4, 4, 2, 97, 98, 0]),
+        Err(WireError::Version(4)),
         "a section layout this reader does not know"
     );
     assert_eq!(
@@ -1305,6 +1372,7 @@ fn scenery_section_v2_round_trips_the_assets_and_placed_entries() {
             placed: vec![PlacedObject { asset: 0 }],
         }),
         text: None,
+        view_distance: None,
     };
     let bytes = encode_config(&cfg).expect("the v2 scenery config encodes");
     let back = decode_config(&bytes).expect("the v2 bytes decode");
@@ -1379,6 +1447,7 @@ fn text_section_v2_round_trips_the_placed_labels() {
                 text: "HELLO".to_string(),
             }],
         }),
+        view_distance: None,
     };
     let bytes = encode_config(&cfg).expect("the v2 text config encodes");
     let back = decode_config(&bytes).expect("the v2 bytes decode");
@@ -1448,7 +1517,9 @@ fn route_v2_segments_round_trip() {
     assert_eq!(&bytes[..3], &[WIRE_VERSION, 1, 1]);
 }
 
-/// The reader refuses what it does not know, loud: a form byte it has never seen, and ROUTE version 3.
+/// The reader refuses what it does not know, loud: a form byte it has never seen, and a ROUTE
+/// version past the ones it reads. Version 3 is known now (view-distance.md), so the unknown-version
+/// pin rides version 4.
 #[test]
 fn route_v2_refuses_an_unknown_form_and_version() {
     let mut config = wrap(Vec::new());
@@ -1481,9 +1552,9 @@ fn route_v2_refuses_an_unknown_form_and_version() {
         );
     }
 
-    let mut version_3 = bytes.clone();
-    version_3[2] = 3;
-    assert_eq!(decode_config(&version_3), Err(WireError::Version(3)));
+    let mut version_4 = bytes.clone();
+    version_4[2] = 4;
+    assert_eq!(decode_config(&version_4), Err(WireError::Version(4)));
 }
 
 // ── The road file's sections (road-file, decision 8) ─────────────────────────────────────────────────
@@ -1515,7 +1586,7 @@ const EXAMPLE_GRID: AtlasGrid = AtlasGrid {
 };
 
 fn example_road_bytes() -> Vec<u8> {
-    encode_track(&EXAMPLE_ROUTE, &EXAMPLE_LANES, &EXAMPLE_FIELDS, EXAMPLE_GRID, &[], &[])
+    encode_track(&EXAMPLE_ROUTE, &EXAMPLE_LANES, &EXAMPLE_FIELDS, EXAMPLE_GRID, &[], &[], None)
         .expect("the example road encodes")
 }
 
@@ -1570,7 +1641,7 @@ fn road_sections_round_trip() {
 
     // A road with a route alone: points with heights, no LANES and no FIELD section, and no grid.
     let points = [1, 1, 137_000_000, 1_007_672_000, 0, 137_010_000, 1_007_673_000, 150];
-    let bytes = encode_track(&points, &[], &[], EXAMPLE_GRID, &[], &[]).expect("a route alone encodes");
+    let bytes = encode_track(&points, &[], &[], EXAMPLE_GRID, &[], &[], None).expect("a route alone encodes");
     let config = decode_config(&bytes).expect("it decodes");
     assert_eq!(
         config.route,
@@ -1590,7 +1661,7 @@ fn road_sections_round_trip() {
 #[test]
 fn road_numbers_with_a_wrong_layout_are_refused() {
     let refused = |route: &[i32], lanes: &[f32], fields: &[f32]| {
-        encode_track(route, lanes, fields, EXAMPLE_GRID, &[], &[]) == Err(WireError::Unsupported("road"))
+        encode_track(route, lanes, fields, EXAMPLE_GRID, &[], &[], None) == Err(WireError::Unsupported("road"))
     };
     assert!(refused(&[], &[], &[]), "no route");
     assert!(refused(&[3, 0], &[], &[]), "an unknown form");
@@ -1644,6 +1715,7 @@ fn track_bytes(sprite_grid: &[u32], font: &[f32]) -> Result<Vec<u8>, WireError> 
         EXAMPLE_GRID,
         sprite_grid,
         font,
+        None,
     )
 }
 

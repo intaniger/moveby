@@ -36,6 +36,9 @@ function engineCodes(): string[] {
   const found = [
     ...source.matchAll(/=> "([A-Z][A-Z0-9_]+)"/g),
     ...source.matchAll(/JsError::new\("([A-Z][A-Z0-9_]+)"\)/g),
+    // The typed-error idiom: a pure constructor that IS the code's one home returns it as its own
+    // Err (`ViewDistance::metres` — the wasm pin maps it to the seam's message).
+    ...source.matchAll(/Err\("([A-Z][A-Z0-9_]+)"\)/g),
   ].map((match) => match[1]!)
   return [...new Set(found)].sort()
 }

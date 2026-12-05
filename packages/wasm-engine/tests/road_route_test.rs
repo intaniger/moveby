@@ -22,6 +22,7 @@ fn road(segments: Vec<RouteSegment>) -> Engine {
         Vec::new(),
         None,
         None,
+        None,
     )
     .expect("a segments route builds")
 }
@@ -123,6 +124,7 @@ fn points_route_gives_the_segments_of_the_same_polyline() {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     };
     let bytes = encode_config(&config).expect("a points route encodes");
     let route = decode_config(&bytes).expect("it decodes").route;

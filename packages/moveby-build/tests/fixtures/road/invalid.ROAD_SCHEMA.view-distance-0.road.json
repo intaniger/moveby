@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [
+      { "length": 120 }
+    ]
+  },
+  "viewDistance": 0
+}

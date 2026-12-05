@@ -299,6 +299,7 @@ mod field_config {
             Vec::new(),
             None,
             None,
+            None,
         ) {
             Ok(e) => e,
             Err(_) => panic!("a valid whole-track apron must build on the deployed fixture"),
@@ -319,8 +320,7 @@ mod field_emit {
     use std::collections::HashSet;
     use wasm_engine::camera::Camera;
     use wasm_engine::consts::{
-        CAMERA_DEPTH, CULL_MIN_CZ, FIELD_MAX_LATERAL, FIELD_TILE_M, LANE_WIDTH, NEAR_PLANE,
-        VIEW_DISTANCE,
+        CAMERA_DEPTH, CULL_MIN_CZ, FIELD_TILE_M, LANE_WIDTH, NEAR_PLANE, ViewDistance,
     };
     use wasm_engine::vec::Vec3;
     use wasm_engine::{FIELD_FLOATS_PER_VERTEX, FieldSpan, Side, clip_lambda, field_tile_anchor};
@@ -344,6 +344,7 @@ mod field_emit {
             vec![field],
             None,
             Vec::new(),
+            None,
             None,
             None,
         ) {
@@ -435,7 +436,7 @@ mod field_emit {
         // A merged straight (the MOCK's final 1000 m, player at 500) ⇒ ONE field trapezoid per side.
         // With a single LEFT span, field_buffer is exactly 4 unique corners (quad-index-buffer Phase
         // 3: push_quad4!, no BL/TR — here inner_b/outer_t — duplication). Inner-bottom (vert 0, near)
-        // and inner-top (vert 3, far) share lateral but sit ~VIEW_DISTANCE apart in depth, so
+        // and inner-top (vert 3, far) share lateral but sit ~one view distance apart in depth, so
         // recovering v at the screen midpoint via ÷scale must diverge sharply from the naive affine
         // average.
         //
@@ -505,7 +506,7 @@ mod field_emit {
         let v_mid_recovered = (v_scaled_b + v_scaled_t) / (scale_b + scale_t);
         let v_mid_affine = (v_near + v_far) / 2.0; // the WRONG, non-foreshortened midpoint
         // The recovery is the scale-weighted (∝ 1/cz) mean — perspective-correct — pulled toward the
-        // NEAR corner, NOT the arithmetic mean. On a 160 m-deep straight the gap is many tiles wide.
+        // NEAR corner, NOT the arithmetic mean. On a 200 m-deep straight the gap is many tiles wide.
         assert!(
             v_mid_recovered < v_mid_affine,
             "perspective midpoint sits nearer the near corner"
@@ -542,12 +543,12 @@ mod field_emit {
         );
 
         // Re-derive the trapezoid's near/far arc-lengths the SAME way `visible_window` does (w_lo =
-        // player + NEAR_PLANE, w_hi = +VIEW_DISTANCE clamped to the track end) — with NO reference to
+        // player + NEAR_PLANE, w_hi = + the view distance, clamped to the track end) — with NO reference to
         // the emitted bytes. v = (surface_length − tile_anchor)/FIELD_TILE_M, the field's longitudinal
         // ruler (Scope A: SLANT distance, like the dash); computed here straight from the track.
         let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
         let s_near = engine.core.position + NEAR_PLANE;
-        let s_far = (s_near + VIEW_DISTANCE).min(track_end);
+        let s_far = (s_near + ViewDistance::DEFAULT.metres).min(track_end);
         let anchor = field_tile_anchor(engine.sample(engine.core.position).surface_length);
         let v_geom = |s: f32| (engine.sample(s).surface_length - anchor) / FIELD_TILE_M;
 
@@ -584,14 +585,26 @@ mod field_emit {
         // Auto-width ∞ always (width is gone): λ = min(λ_near, λ_cap).max(0).
         // Inside a bend (dot_f < 0). RFC §3 nearest inside row: cz_E ≈ 0.23 ⇒ λ_near = (0.23−0.25)/0.005
         // = −4 ⇒ clamped to 0 (the row drops; the inside ground is behind the camera).
-        assert_eq!(clip_lambda(0.23, -0.005), 0.0);
+        assert_eq!(clip_lambda(0.23, -0.005, ViewDistance::DEFAULT), 0.0);
         // Further along (cz_E > NEAR_PLANE): λ_near positive + finite, below the lateral cap ⇒ it binds.
-        assert!((clip_lambda(0.40, -0.005) - 30.0).abs() < 1e-2); // (0.40−0.25)/0.005 = 30
+        assert!((clip_lambda(0.40, -0.005, ViewDistance::DEFAULT) - 30.0).abs() < 1e-2); // (0.40−0.25)/0.005 = 30
         // Outside a bend (dot_f > 0) with a far-ish row: the depth-window FAR cap binds below
-        // FIELD_MAX_LATERAL ⇒ λ = λ_far. (NEAR_PLANE + VIEW_DISTANCE − 100)/0.5 = (160.25−100)/0.5 = 120.5.
-        assert!((clip_lambda(100.0, 0.5) - 120.5).abs() < 1e-2);
-        // Straight (dot_f = 0): nothing grows/shrinks cz ⇒ the absolute lateral cap (FIELD_MAX_LATERAL).
-        assert!((clip_lambda(0.30, 0.0) - FIELD_MAX_LATERAL).abs() < 1e-2);
+        // the lateral cap ⇒ λ = λ_far. Derived from the view distance: (far bound − 100)/0.5 =
+        // (160.25−100)/0.5 = 120.5 at the default.
+        let lambda_far =
+            (ViewDistance::DEFAULT.cull_max_cz() - 100.0) / 0.5;
+        assert!(
+            (clip_lambda(100.0, 0.5, ViewDistance::DEFAULT) - lambda_far).abs() < 1e-2,
+            "λ_far binds: {lambda_far}"
+        );
+        // Straight (dot_f = 0): nothing grows/shrinks cz ⇒ the absolute lateral cap
+        // (`field_max_lateral`, derived from the same view distance).
+        assert!(
+            (clip_lambda(0.30, 0.0, ViewDistance::DEFAULT)
+                - ViewDistance::DEFAULT.field_max_lateral())
+            .abs()
+                < 1e-2
+        );
     }
 
     #[test]
@@ -622,7 +635,8 @@ mod field_emit {
             if (u_scaled / scale).abs() > ratio_inner + 1e-4 {
                 // an OUTER corner (λ > 0): the λ-clip keeps it inside the depth window
                 assert!(
-                    (NEAR_PLANE - 1e-3..=NEAR_PLANE + VIEW_DISTANCE + 1e-2).contains(&cz),
+                    (NEAR_PLANE - 1e-3..=ViewDistance::DEFAULT.cull_max_cz() + 1e-2)
+                        .contains(&cz),
                     "outer corner cz {cz} escaped the depth window"
                 );
             } else {
@@ -784,11 +798,11 @@ mod zero_copy_seam {
     //! Layer-2 zero-copy upload guards. These drive the DENSE deployed fixture (from_polyline), not
     //! just the mock: a mock-only guard green-lights a capacity bound the real route violates.
     use super::*;
-    use wasm_engine::consts::{NEAR_PLANE, VIEW_DISTANCE};
+    use wasm_engine::consts::{NEAR_PLANE, ViewDistance};
     use wasm_engine::track::TrackPoint;
     use wasm_engine::{FIELD_FLOATS_PER_VERTEX, FieldSpan, Side};
 
-    // The sample index whose [arc(i), arc(i)+VIEW_DISTANCE) window packs the most samples — the same
+    // The sample index whose [arc(i), arc(i)+view distance) window packs the most samples — the same
     // two-pointer sweep `max_window_floats` maximises over, re-derived here (independent of production
     // sizing on purpose, so the store guard stays non-circular). Shared by the road + field guards below.
     fn densest_window_start(samples: &[TrackPoint]) -> usize {
@@ -797,7 +811,7 @@ mod zero_copy_seam {
             if j < i {
                 j = i;
             }
-            while j < samples.len() && samples[j].arc_length < samples[i].arc_length + VIEW_DISTANCE
+            while j < samples.len() && samples[j].arc_length < samples[i].arc_length + ViewDistance::DEFAULT.metres
             {
                 j += 1;
             }
@@ -810,7 +824,7 @@ mod zero_copy_seam {
     }
 
     // The deployed track (same fixtures real_world_test.rs uses): from_polyline emits one segment per
-    // GPS edge, so its densest VIEW_DISTANCE window packs samples tighter than the uniform 0.5 m grid.
+    // GPS edge, so its densest view-distance window packs samples tighter than the uniform 0.5 m grid.
     const POLYLINE: &str = include_str!("fixtures/polyline.txt");
     const ELEVATION: &str = include_str!("fixtures/elevation.txt");
 
@@ -821,6 +835,7 @@ mod zero_copy_seam {
             Vec::new(),
             None,
             Vec::new(),
+            None,
             None,
             None,
         ) {
@@ -857,7 +872,7 @@ mod zero_copy_seam {
     ///  (B) The guard actually BITES — a coarse even-step sweep can stride right over the densest
     ///      cluster, so (A) alone would still pass against the OLD uniform 321-quad bound that the bug
     ///      under-sized (it would simply never emit a >321 frame). So we first locate the densest
-    ///      VIEW_DISTANCE window with the same two-pointer `max_window_floats` uses, then drive the
+    ///      view-distance window with the same two-pointer `max_window_floats` uses, then drive the
     ///      player so that cluster fills the visible window and assert the emitted frame STRICTLY
     ///      exceeds 321 quads — i.e. the test provably exercises the regime the uniform estimate missed
     ///      (the deployed route peaks at ≈ 327), AND that very frame still fits the track-derived store.
@@ -869,7 +884,7 @@ mod zero_copy_seam {
         // quad-index-buffer Phase 1: road emits 4 unique corners/quad (push_quad4!), not 6.
         let floats_per_quad = VERTS_PER_QUAD_INDEXED * FLOATS_PER_VERTEX;
 
-        // Locate the densest window: the sample index i whose [arc(i), arc(i)+VIEW_DISTANCE) span packs
+        // Locate the densest window: the sample index i whose [arc(i), arc(i)+view distance) span packs
         // the most samples — the same two-pointer `max_window_floats` maximises over. `center` is where
         // we'll park the cluster's near edge.
         let argmax_i = densest_window_start(&engine.core.samples);
@@ -919,7 +934,7 @@ mod zero_copy_seam {
             pos += NEAR_PLANE; // 0.25 m — fine enough to land on the peak window
         }
 
-        let uniform = ((VIEW_DISTANCE / SEGMENT_LENGTH) as usize + 1)
+        let uniform = ((ViewDistance::DEFAULT.metres / SEGMENT_LENGTH) as usize + 1)
             * VERTS_PER_QUAD_INDEXED
             * FLOATS_PER_VERTEX;
         let uniform_quads = uniform / floats_per_quad;
@@ -962,6 +977,7 @@ mod zero_copy_seam {
             Vec::new(),
             None,
             None,
+            None,
         ) {
             Ok(e) => e,
             Err(_) => panic!("deployed fixture + whole-track apron must build"),
@@ -970,7 +986,7 @@ mod zero_copy_seam {
         assert!(store_floats > 0, "a declared span ⇒ a non-zero field store");
         let track_end = engine.core.samples[engine.core.samples.len() - 1].arc_length;
 
-        // The densest VIEW_DISTANCE window (same two-pointer `max_window_quads` maximises) — where the
+        // The densest view-distance window (same two-pointer `max_window_quads` maximises) — where the
         // field, riding the same strips, also peaks.
         let center = engine.core.samples[densest_window_start(&engine.core.samples)].arc_length;
 
@@ -1113,6 +1129,7 @@ mod horizon_backstop {
             Vec::new(),
             None,
             Vec::new(),
+            None,
             None,
             None,
         )
@@ -1259,6 +1276,7 @@ mod sky_parallax {
             Vec::new(),
             None,
             None,
+            None,
         )
         .expect("build the shipped route");
         let safe_bound_rad = 60.0_f32.to_radians(); // 60° — well short of the 90° pole
@@ -1378,6 +1396,7 @@ mod field_atlas_cells {
             fields,
             fields_atlas,
             Vec::new(),
+            None,
             None,
             None,
         )
@@ -1550,6 +1569,86 @@ mod field_atlas_cells {
             validate_field_atlas_cells(&[], Some(at_cap)),
             Ok(()),
             "a 256×256 grid (65,536 cells = MAX_ATLAS_CELLS) passes E6"
+        );
+    }
+}
+
+/// The view distance is a setting of the engine (view-distance.md): the road/field window's
+/// reach, the two stores' size and every far bound derive from the one value an engine is built
+/// with. `None` = the default, 200 m; the old 160 m is requested explicitly and keeps the committed
+/// stores' base size.
+mod view_distance_setting {
+    use wasm_engine::consts::ViewDistance;
+    use wasm_engine::{Engine, decode_config};
+
+    /// Two engines from `track.bin`'s own config — route, lanes, fields, scenery and text exactly
+    /// as the committed file declares them — differing in the view distance alone. The lane spans'
+    /// segment splits are part of the sample table, so a store size is a property of the WHOLE
+    /// config, not of its route alone.
+    fn engines(view: Option<f32>) -> (Engine, Engine) {
+        let build = |view: Option<f32>| {
+            let cfg =
+                decode_config(include_bytes!("fixtures/track.bin")).expect("track.bin decodes");
+            Engine::from_parts(
+                &cfg.route,
+                cfg.fields,
+                cfg.fields_atlas,
+                cfg.lane_spans,
+                cfg.scenery,
+                cfg.text,
+                view,
+            )
+            .expect("track.bin's config builds")
+        };
+        (build(Some(160.0)), build(view))
+    }
+
+    #[test]
+    fn the_stores_grow_with_the_view_distance() {
+        // The 160 m sizes are the COMMITTED stores (the baseline gate's `stores` line derives from
+        // them: 62,784 B = 327 quads × 4 × 12 floats × 4 B).
+        let (base, default) = engines(None);
+        assert_eq!(
+            base.max_draw_bytes(),
+            62_784,
+            "the road store at an explicit 160 m"
+        );
+        assert_eq!(
+            base.max_field_draw_bytes(),
+            57_440,
+            "the field store at an explicit 160 m"
+        );
+        // The default (200 m) and the RFC's measured 200 m stores are the same: 327 → 407 road
+        // quads, the field +22.3 %.
+        assert_eq!(
+            default.max_draw_bytes(),
+            78_144,
+            "the road store at the 200 m default"
+        );
+        assert_eq!(
+            default.max_field_draw_bytes(),
+            70_240,
+            "the field store at the 200 m default"
+        );
+    }
+
+    #[test]
+    fn a_view_distance_that_is_not_a_positive_number_is_refused() {
+        // The rule's ONE home is the checked constructor: each refusal IS the stable code, typed.
+        // (The refusal through `from_parts` — nothing is built — is pinned at the SEAM, in
+        // absent_layer_wasm_test: `JsError::new` needs the wasm intrinsics, so a native test cannot
+        // construct or read an error path of the engine at all.)
+        for view in [f32::NAN, f32::INFINITY, 0.0, -1.0] {
+            assert_eq!(
+                ViewDistance::metres(view),
+                Err("VIEW_DISTANCE"),
+                "a view distance of {view} is refused with the code"
+            );
+        }
+        // A finite positive value passes the same constructor.
+        assert_eq!(
+            ViewDistance::metres(200.0),
+            Ok(ViewDistance { metres: 200.0 })
         );
     }
 }

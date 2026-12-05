@@ -146,6 +146,7 @@ fn decodes_full_config_to_expected_structs() {
             ],
             placed: vec![],
         }),
+        view_distance: None,
     };
 
     let decoded = EngineConfig::decode(&parse(json)).expect("a valid full config decodes");
