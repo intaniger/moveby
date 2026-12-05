@@ -2,8 +2,8 @@
 //! count, the strip-range lookup, the λ clip and the trapezoid emit (engine-scenery-field.v1).
 
 use crate::base::consts::{
-    CULL_MAX_CZ, CULL_MIN_CZ, FIELD_FLOATS_PER_VERTEX, FIELD_MAX_LATERAL, FIELD_TILE_M,
-    NEAR_PLANE, VERTS_PER_QUAD_INDEXED,
+    CULL_MIN_CZ, FIELD_FLOATS_PER_VERTEX, FIELD_TILE_M, NEAR_PLANE, VERTS_PER_QUAD_INDEXED,
+    ViewDistance,
 };
 use crate::base::vec::Vec3;
 use crate::camera::Camera;
@@ -18,7 +18,8 @@ use crate::route::track::TrackPoint;
 pub fn field_tile_anchor(pos: f32) -> f32 {
     (pos / FIELD_TILE_M).floor() * FIELD_TILE_M
 }
-/// Worst-case FIELD float count for one frame on a GIVEN sample table + span count. Per side the emit
+/// Worst-case FIELD float count for one frame on a GIVEN sample table + span count, over the engine's
+/// view distance. Per side the emit
 /// produces ≤ one trapezoid per visible strip + one per straddled span boundary: E4 forbids same-side
 /// overlap (≤ 1 span covers a side at any arc point), and a strip straddling a `[start | end)` boundary is
 /// shared by the two abutting spans (≤ 2 per span) — so per side ≤ `max_window_quads + 2·n_spans`, both
@@ -26,12 +27,13 @@ pub fn field_tile_anchor(pos: f32) -> f32 {
 /// (quad-index-buffer RFC). Sizes the field layer's reused `vbuf` + GL field store so neither reallocates nor
 /// overflows (engine-scenery-field.v1 Appendix A).
 /// `n_spans = 0` ⇒ 0 (road-only baseline, byte-identical to today, §6.1).
-pub(crate) fn max_field_floats(samples: &[TrackPoint], n_spans: usize) -> usize {
+pub(crate) fn max_field_floats(samples: &[TrackPoint], n_spans: usize, view: ViewDistance) -> usize {
     if n_spans == 0 {
         return 0;
     }
     // quad-index-buffer Phase 3: field emits via push_quad4! (4 unique corners/quad), not 6.
-    2 * (max_window_quads(samples) + 2 * n_spans) * VERTS_PER_QUAD_INDEXED * FIELD_FLOATS_PER_VERTEX
+    2 * (max_window_quads(samples, view) + 2 * n_spans) * VERTS_PER_QUAD_INDEXED
+        * FIELD_FLOATS_PER_VERTEX
 }
 
 /// The contiguous strip-index range `[qi_lo, qi_hi]` (within `0..=win.len()`) that a span `[a, b)` overlaps,
@@ -52,20 +54,22 @@ pub fn span_strip_range(win: &[TrackPoint], a: f32, b: f32) -> (usize, usize) {
 /// `dot_f = dot(D̂, f̂cam)` (the rate cz changes per metre of λ; D̂ = sign·track-right, f̂cam.y = 0).
 /// `min(λ_near, λ_cap)`, clamped ≥ 0. `λ_near` keeps cz ≥ NEAR_PLANE (binds only when extending
 /// REDUCES cz — the inside of a bend, `dot_f < 0`; a result ≤ 0 ⇒ the row drops). `λ_cap` keeps cz
-/// inside the depth window (the far bound when `dot_f > 0`) and otherwise caps at FIELD_MAX_LATERAL
-/// (over-extend, GPU clips — RFC §3.2). `pub` for the `cargo test` seam; not a JS export. (RFC §3.)
-pub fn clip_lambda(cz_e: f32, dot_f: f32) -> f32 {
+/// inside the depth window — the far bound, `view.cull_max_cz()`, when `dot_f > 0` — and otherwise caps
+/// at `view.field_max_lateral()` (over-extend, GPU clips — RFC §3.2). `view` is the engine's own view
+/// distance, threaded down from the core through `emit_field_trapezoid`. `pub` for the `cargo test`
+/// seam; not a JS export. (RFC §3.)
+pub fn clip_lambda(cz_e: f32, dot_f: f32, view: ViewDistance) -> f32 {
     let lambda_near = if dot_f < 0.0 {
         (cz_e - NEAR_PLANE) / (-dot_f) // ≤ 0 when cz_E < NEAR_PLANE ⇒ the .max(0.0) below drops the row
     } else {
         f32::INFINITY // extending λ never reduces cz ⇒ the near plane cannot bind
     };
     let lambda_far = if dot_f > 0.0 {
-        (CULL_MAX_CZ - cz_e) / dot_f
+        (view.cull_max_cz() - cz_e) / dot_f
     } else {
-        f32::INFINITY // cz never grows with λ ⇒ the far plane cannot bind; FIELD_MAX_LATERAL caps it
+        f32::INFINITY // cz never grows with λ ⇒ the far plane cannot bind; field_max_lateral caps it
     };
-    let lambda_cap = lambda_far.min(FIELD_MAX_LATERAL);
+    let lambda_cap = lambda_far.min(view.field_max_lateral());
     lambda_near.min(lambda_cap).max(0.0)
 }
 
@@ -82,6 +86,7 @@ pub(crate) fn emit_field_trapezoid(
     top: &TrackPoint,
     sign: f32,
     tile_anchor: f32,
+    view: ViewDistance,
 ) {
     // project-in-shader: the FINAL per-vertex projection moved to GLSL, but the λ outward-extension is a
     // cz-DEPENDENT DECISION (how far in WORLD METRES the ground extends) that still has to run here — the
@@ -93,8 +98,8 @@ pub(crate) fn emit_field_trapezoid(
     // Per-row outward extension. dot(D̂, f̂cam) = sign·(R̂·f̂cam); R̂ = track-right, f̂cam.y = 0 (cz⊥y).
     let dot_f_b = sign * (bottom.right_x() * cam.forward.x + bottom.right_z() * cam.forward.z);
     let dot_f_t = sign * (top.right_x() * cam.forward.x + top.right_z() * cam.forward.z);
-    let lambda_b = clip_lambda(cam.depth(inner_b), dot_f_b);
-    let lambda_t = clip_lambda(cam.depth(inner_t), dot_f_t);
+    let lambda_b = clip_lambda(cam.depth(inner_b), dot_f_b, view);
+    let lambda_t = clip_lambda(cam.depth(inner_t), dot_f_t, view);
     if lambda_b <= 0.0 && lambda_t <= 0.0 {
         return; // both rows wrap behind the camera (inside a sharp bend) ⇒ no field on this strip
     }

@@ -817,6 +817,7 @@ fn bytes_path_converges_with_shared_core() {
         cfg.lane_spans.clone(),
         cfg.scenery.clone(),
         cfg.text.clone(),
+        None,
     )
     .expect("valid config builds via the shared core");
     // The X2 bytes path.

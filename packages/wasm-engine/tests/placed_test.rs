@@ -5,12 +5,13 @@
 //! (Decision 4). The riskiest geometry is verified here, not in GL (Core Principle 1).
 
 use wasm_engine::camera::Camera;
-use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, VALUES_CAMERA_SLOTS};
+use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, NEAR_PLANE, VALUES_CAMERA_SLOTS};
 use wasm_engine::test_ext::world_from_road;
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    AtlasGrid, Engine, EngineTestExt, PlacedObject, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
-    SceneryConfig, SceneryObject, Sprite, VERTS_PER_QUAD_INDEXED,
+    AtlasGrid, Engine, EngineTestExt, PlacedObject, RouteInput, RouteSegment,
+    SCENERY_FLOATS_PER_VERTEX, SceneryAsset, SceneryConfig, SceneryObject, Sprite,
+    VERTS_PER_QUAD_INDEXED,
 };
 
 const STRIDE: usize = SCENERY_FLOATS_PER_VERTEX;
@@ -59,6 +60,35 @@ fn placed_engine() -> Engine {
         placed: vec![PlacedObject { asset: 0 }],
     })
     .expect("the placed MOCK engine builds")
+}
+
+/// A placed-only engine over a 400 m straight, built with `view` metres of view distance — the
+/// far-bound tests' engine. A straight keeps the camera's forward axis trivial: a foot at
+/// `eye + forward · d` has cz exactly `d`.
+fn placed_engine_with_view(view: f32) -> Engine {
+    Engine::from_parts(
+        &RouteInput::Segments(vec![RouteSegment {
+            length: 400.0,
+            turn: 0.0,
+            rise: 0.0,
+        }]),
+        Vec::new(),
+        None,
+        Vec::new(),
+        Some(SceneryConfig {
+            atlas: MOCK_ATLAS,
+            sprites: vec![],
+            objects: vec![],
+            assets: vec![SceneryAsset {
+                cell: 1,
+                cell_span: [1, 1],
+            }],
+            placed: vec![PlacedObject { asset: 0 }],
+        }),
+        None,
+        Some(view),
+    )
+    .expect("the placed straight engine builds")
 }
 
 /// The block for one asset + one placed card:
@@ -134,6 +164,7 @@ fn placed_object_matches_road_object() {
             None,
             Vec::new(),
             Some(scenery),
+            None,
             None,
         )
         .expect("the single-card engine builds")
@@ -475,12 +506,90 @@ fn placed_object_draws_past_the_track_end() {
     engine
         .set_value_block(&one_card_block([6.0, 3.0], record))
         .expect("the record passes the value check");
-    engine.seek(end); // w_hi = min(w_lo + VIEW_DISTANCE, track_end) ≤ w_lo ⇒ no road window
+    engine.seek(end); // w_hi = min(w_lo + the view distance, track_end) ≤ w_lo ⇒ no road window
     let quads = engine.scenery_buffer();
     assert_eq!(
         quads.len(),
         4 * STRIDE,
         "the placed card must draw past the track's end"
+    );
+}
+
+/// The view distance is the engine's far bound (view-distance.md): a card at the gacha defect's
+/// peak depth — cz 170.4 m, the capsule_2 number today's 160.25 m bound drops mid-flight —
+/// draws on an engine built with 200 m. The card sits ON the camera's forward axis, so its camera
+/// depth IS the distance.
+#[test]
+fn placed_card_draws_at_170_m() {
+    const VIEW: f32 = 200.0;
+    const DEPTH: f32 = 170.4;
+    let mut engine = placed_engine_with_view(VIEW);
+    // Setup guard: the depth the card sits at is inside THIS engine's bound — the test proves the
+    // bound moved, not that the card is magic.
+    assert!(
+        (NEAR_PLANE..=NEAR_PLANE + VIEW).contains(&DEPTH),
+        "setup must place the card inside the {VIEW} m bound"
+    );
+    let cam = engine.camera_basis();
+    let [px, py, pz, fx, fy, fz] = cam[..] else {
+        unreachable!("camera_basis is six floats")
+    };
+    let record = [
+        px + fx * DEPTH,
+        py + fy * DEPTH,
+        pz + fz * DEPTH,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.5,
+        0.0,
+    ];
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], record))
+        .expect("the record passes the value check");
+    let quads = engine.scenery_buffer();
+    assert_eq!(
+        quads.len(),
+        4 * STRIDE,
+        "a card at cz 170.4 m on a 200 m engine draws one quad"
+    );
+}
+
+/// One metre past the bound — `NEAR_PLANE + view + 1` — the same card draws nothing: the far cull
+/// is the engine's own value, and it fails closed (PRINCIPLES §7's twin: nothing leaks past it).
+#[test]
+fn placed_card_past_the_far_bound_is_dropped() {
+    const VIEW: f32 = 200.0;
+    let depth = NEAR_PLANE + VIEW + 1.0;
+    let mut engine = placed_engine_with_view(VIEW);
+    assert!(
+        depth > NEAR_PLANE + VIEW,
+        "setup must place the card past the {VIEW} m bound"
+    );
+    let cam = engine.camera_basis();
+    let [px, py, pz, fx, fy, fz] = cam[..] else {
+        unreachable!("camera_basis is six floats")
+    };
+    let record = [
+        px + fx * depth,
+        py + fy * depth,
+        pz + fz * depth,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.5,
+        0.0,
+    ];
+    engine
+        .set_value_block(&one_card_block([6.0, 3.0], record))
+        .expect("the record passes the value check");
+    let quads = engine.scenery_buffer();
+    assert_eq!(
+        quads.len(),
+        0,
+        "a card past the 200 m bound draws nothing"
     );
 }
 

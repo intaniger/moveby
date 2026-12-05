@@ -5,8 +5,7 @@
 
 use crate::camera::Camera;
 use crate::base::consts::{
-    CAMERA_DEPTH, CAMERA_HEIGHT, NEAR_PLANE, SCALE_FAR, SCALE_NEAR, SKY_PARALLAX_STRENGTH,
-    VIEW_DISTANCE,
+    CAMERA_DEPTH, CAMERA_HEIGHT, NEAR_PLANE, SCALE_NEAR, SKY_PARALLAX_STRENGTH, ViewDistance,
 };
 use crate::route::sample::sample_between;
 use crate::route::track::TrackPoint;
@@ -30,17 +29,23 @@ pub struct Core {
     /// Precomputed sample table — one TrackPoint every SEGMENT_LENGTH m.
     /// `pub`: not a JS type; Rust-public so `tests/` can read the table.
     pub samples: Vec<TrackPoint>,
+    /// How far ahead the engine draws (`ViewDistance`, base/consts.rs): the window's reach, the two
+    /// stores' size and the far bound of every cull. Given at construction and never changed — the
+    /// output stays a pure function of the track, the position and the aspect.
+    pub view_distance: ViewDistance,
 }
 
 impl Core {
-    /// A core at the start of its route: position 0, square aspect, the centreline camera.
-    pub(crate) fn new(samples: Vec<TrackPoint>) -> Core {
+    /// A core at the start of its route: position 0, square aspect, the centreline camera, and the
+    /// view distance its engine was built with (the checked value, or `ViewDistance::DEFAULT`).
+    pub(crate) fn new(samples: Vec<TrackPoint>, view_distance: ViewDistance) -> Core {
         Core {
             position: 0.0,
             aspect: 1.0, // no aspect correction until the binding reports the live canvasW/canvasH
             camera_x: 0.0,           // on the centreline — today's camera
             camera_y: CAMERA_HEIGHT, // at eye height above the surface — today's camera
             samples,
+            view_distance,
         }
     }
 
@@ -117,11 +122,11 @@ impl Core {
     /// ahead of the player (the camera sits ON the road there, so the surface at the player is at
     /// depth 0 / projects to infinity; one near-plane ahead pins the near edge's cz to NEAR_PLANE,
     /// above the cull threshold — else a merged straight quad culls wholesale → a flash). `w_hi =
-    /// w_lo + VIEW_DISTANCE` clamped to the track end. None when the player is past the track end.
+    /// w_lo + view_distance.metres` clamped to the track end. None when the player is past the track end.
     pub(crate) fn visible_window(&self) -> Option<(f32, f32, usize, usize)> {
         let track_end = self.samples[self.samples.len() - 1].arc_length;
         let w_lo = self.position + NEAR_PLANE;
-        let w_hi = (w_lo + VIEW_DISTANCE).min(track_end);
+        let w_hi = (w_lo + self.view_distance.metres).min(track_end);
         if w_hi <= w_lo {
             return None;
         }
@@ -153,7 +158,7 @@ impl Core {
 
     /// The body of `Engine::depth_bounds`, whose doc states the contract.
     pub(crate) fn depth_bounds(&self) -> Vec<f32> {
-        vec![SCALE_NEAR, SCALE_FAR]
+        vec![SCALE_NEAR, self.view_distance.scale_far()]
     }
 
     /// The body of `Engine::near_plane`, whose doc states the contract.

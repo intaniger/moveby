@@ -22,6 +22,7 @@ fn road(segments: Vec<RouteSegment>) -> Engine {
         Vec::new(),
         None,
         None,
+        None,
     )
     .expect("a segments route builds")
 }

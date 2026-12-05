@@ -38,6 +38,7 @@ fn placed_engine() -> Engine {
             placed: vec![PlacedObject { asset: 0 }],
         }),
         None,
+        None,
     )
     .expect("the placed engine builds")
 }
@@ -113,6 +114,7 @@ fn a_bare_track_hands_js_the_two_camera_slots() {
         Vec::new(),
         None,
         Vec::new(),
+        None,
         None,
         None,
     )

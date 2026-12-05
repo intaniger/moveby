@@ -30,12 +30,71 @@ pub const LANE_WIDTH: f32 = 3.25;
 /// 30 m is a typical real lane-drop taper. adjustable-lanes.md §B / engine-lanes.v1 §1.
 pub const LANE_TAPER_M: f32 = 30.0;
 
-/// How far ahead the road is drawn (m) — the view-distance knob. Bounds the per-frame quad budget:
-/// every quad spans one VIEW_DISTANCE-wide window of the sample table. The capacity is NOT the uniform
-/// ⌈VIEW_DISTANCE / SEGMENT_LENGTH⌉ estimate (that underflows the polyline path of `Engine::from_parts`,
-/// one segment per GPS edge) — it is the densest such window
-/// (`max_window_floats`, layers/road.rs).
-pub const VIEW_DISTANCE: f32 = 160.0;
+/// How far ahead the engine draws (m) — the view-distance setting. ONE value per engine, given at
+/// construction (`Core::new`) and never changed after (Fork 5 of view-distance.md): the stores are
+/// sized once and the depth-map far edge rides the shader's uniforms, so a per-frame change would be
+/// a different design. Three sources give it, in order: the page's `viewDistance` in `loadTrack`, the
+/// track's `viewDistance` in `road.json`, and `DEFAULT`. Every bound derives from it here —
+/// `cull_max_cz` (the objects' far cull), `field_max_lateral` (the ground's outward cap), `scale_far`
+/// (the depth map's far edge) — and the road/field window plus the two store sizes read `metres` raw.
+/// This type replaces the four constants `VIEW_DISTANCE`, `CULL_MAX_CZ`, `FIELD_MAX_LATERAL` and
+/// `SCALE_FAR`; the one-name rule of object-far-cull.md keeps exactly ONE derivation of the far
+/// bound: `cull_max_cz`. A store's capacity is NOT the uniform ⌈metres / SEGMENT_LENGTH⌉ estimate
+/// (that underflows the polyline path of `Engine::from_parts`, one segment per GPS edge) — it is the
+/// densest such window (`max_window_floats`, layers/road.rs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewDistance {
+    /// The value, in metres. Rust-public (a `Core` reads it raw for the window math); not a JS type.
+    pub metres: f32,
+}
+
+impl ViewDistance {
+    /// The engine's default. 160 m through Phase 1 (every frame identical to the base), 200 m from
+    /// Phase 2 — Tiger's answer to view-distance.md's Fork 4, 2026-12-05: it leaves 29.6 m above the
+    /// gacha capsule_2's measured peak (cz 170.4 m).
+    pub const DEFAULT: ViewDistance = ViewDistance { metres: 160.0 };
+
+    /// The checked constructor — the value's ONE home for its rule: a finite number above 0, else
+    /// the short stable code `VIEW_DISTANCE` (fail loud across the seam, PRINCIPLES §7; the JS
+    /// binding owns the sentence). 0 or below is refused because the depth map divides by
+    /// `SCALE_NEAR − scale_far`, whose view-distance term IS the value: at 0 the map inverts.
+    pub fn metres(value: f32) -> Result<ViewDistance, &'static str> {
+        if value.is_finite() && value > 0.0 {
+            Ok(ViewDistance { metres: value })
+        } else {
+            Err("VIEW_DISTANCE")
+        }
+    }
+
+    /// Maximum forward depth cz (m) an OBJECT (scenery card / text glyph) may have and still be
+    /// drawn — `NEAR_PLANE + self.metres`. The camera-relative twin of `CULL_MIN_CZ`, closing the
+    /// far side `Camera::project` leaves open (it culls only `cz < CULL_MIN_CZ`; nothing bounds a
+    /// large cz there — camera.rs). The ROAD needs no such check: its own vertices are never built
+    /// past the window (M4, `visible_window` in core.rs), so cz is already bounded by construction.
+    /// Scenery/text are instead pre-filtered on their `s` — an arc-length proxy for camera distance
+    /// that can diverge from the true cz on a bend (object-far-cull.md). This is the SAME bound the
+    /// depth map's far edge (`scale_far`) and the field's outward clip cap (`field_max_lateral`,
+    /// `clip_lambda`'s far term in layers/field/mesh.rs) sit at — this method is that ONE name, so
+    /// a 4th re-spelling doesn't creep in.
+    pub fn cull_max_cz(&self) -> f32 {
+        NEAR_PLANE + self.metres
+    }
+
+    /// Absolute lateral cap for a roadside-field's outward extension (m) — the extent that fills the
+    /// FAR screen row, `cull_max_cz() / CAMERA_DEPTH` (≈ 598 m at the default). The λ-clip uses it
+    /// when cz does NOT grow with λ (a straight, or the inside of a bend): over-extend to this and
+    /// let the GPU clip `|ndc_x| > 1` (engine-scenery-field.v1 §3.2 — the exact screen-edge solve is
+    /// dead weight for opaque ground).
+    pub fn field_max_lateral(&self) -> f32 {
+        self.cull_max_cz() / CAMERA_DEPTH
+    }
+
+    /// The depth map's far scale — `CAMERA_DEPTH / cull_max_cz()`, the smallest perspective scale
+    /// still drawn (it maps to z = +1). Replaces the `SCALE_FAR` constant.
+    pub fn scale_far(&self) -> f32 {
+        CAMERA_DEPTH / self.cull_max_cz()
+    }
+}
 
 /// Roadside-field ground-texture tile size (m) — the texture repeats every FIELD_TILE_M along BOTH the
 /// longitudinal (surface_length) and lateral road-frame axes (square tiles; sets texel density,
@@ -81,30 +140,12 @@ pub const CULL_MIN_CZ: f32 = 1e-4;
 /// edge stays at/below the screen bottom (no gap).
 pub const NEAR_PLANE: f32 = 0.25;
 
-/// Maximum forward depth cz (m) an OBJECT (scenery card / text glyph) may have and still be drawn —
-/// the camera-relative twin of CULL_MIN_CZ, closing the far side `Camera::project` leaves open (it
-/// culls only `cz < CULL_MIN_CZ`; nothing bounds a large cz there — see camera.rs, `Camera::project`).
-/// The ROAD needs no such check: its own vertices are never built past VIEW_DISTANCE (M4,
-/// `visible_window` in core.rs), so cz is already bounded by construction. Scenery/text are instead
-/// pre-filtered on their `s` — an arc-length proxy for camera distance that can diverge from the true
-/// cz on a bend (object-far-cull.md). This is the SAME bound the depth map's far edge (`SCALE_FAR`) and the field's
-/// outward clip cap (`FIELD_MAX_LATERAL`, `clip_lambda`'s `lambda_far` in layers/field/mesh.rs) sit at — named
-/// once here so a 4th re-spelling doesn't creep in; those three now reference it instead of re-deriving
-/// `NEAR_PLANE + VIEW_DISTANCE` inline.
-pub const CULL_MAX_CZ: f32 = NEAR_PLANE + VIEW_DISTANCE;
-
 // tan(75°) for FOV = 75°, precomputed (f32::sqrt is not const fn). Identity: tan(45°+30°) = 2 + √3.
 // To change FOV: set this to 1/tan(new_fov° · π/180).
 const TAN_75_DEG: f32 = 3.732_051; // 2 + √3
 
 /// Focal length = 1 / tan(75°).  Large = narrow FOV; small = wide FOV.
 pub const CAMERA_DEPTH: f32 = 1.0 / TAN_75_DEG;
-
-/// Absolute lateral cap for a roadside-field's outward extension (m) = the extent that fills the FAR
-/// screen row, `CULL_MAX_CZ / CAMERA_DEPTH` (≈ 598 m). The λ-clip uses it when cz does NOT grow with λ
-/// (a straight, or the inside of a bend): over-extend to this and let the GPU clip `|ndc_x| > 1`
-/// (engine-scenery-field.v1 §3.2 — the exact screen-edge solve is dead weight for opaque ground).
-pub const FIELD_MAX_LATERAL: f32 = CULL_MAX_CZ / CAMERA_DEPTH;
 
 // ── Depth map ───────────────────────────────────────────────────────────────────
 //
@@ -115,18 +156,20 @@ pub const FIELD_MAX_LATERAL: f32 = CULL_MAX_CZ / CAMERA_DEPTH;
 // uniforms (Engine::depth_bounds) so no constant drifts between Rust and GLSL.
 //
 // The bounds bracket the visible cz window so the road fills NDC depth [-1, 1]:
-//   nearest cz = NEAR_PLANE     → a_scale = SCALE_NEAR (largest)  → z = -1
-//   farthest cz = CULL_MAX_CZ   → a_scale = SCALE_FAR  (smallest) → z = +1
+//   nearest cz = NEAR_PLANE            → a_scale = SCALE_NEAR (largest) → z = -1
+//   farthest cz = the far bound — NEAR_PLANE + the engine's view distance
+//                     (`ViewDistance::scale_far`) → a_scale smallest → z = +1
 pub const SCALE_NEAR: f32 = CAMERA_DEPTH / NEAR_PLANE;
-pub const SCALE_FAR: f32 = CAMERA_DEPTH / CULL_MAX_CZ;
 
-/// Map a vertex's perspective scale (CAMERA_DEPTH / cz) to NDC depth z ∈ [-1, 1]. Linear in `scale`, so
-/// under w = 1 it interpolates to the exact perspective depth. Smaller scale (farther) → larger z, so
-/// with clear-to-1.0 + depthFunc LEQUAL the nearest fragment wins. `.clamp(-1, 1)` is a branchless
-/// backstop: a far vertex whose cz rounds a hair past the window maps to exactly +1 instead of being
-/// GPU far-clipped (a one-pixel horizon sliver). Mirrored EXACTLY by GLSL `depthNdc` (each `.vert.glsl`).
-pub fn depth_ndc(scale: f32) -> f32 {
-    (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - SCALE_FAR)).clamp(-1.0, 1.0)
+/// Map a vertex's perspective scale (CAMERA_DEPTH / cz) to NDC depth z ∈ [-1, 1], given the window's
+/// far scale. Linear in `scale`, so under w = 1 it interpolates to the exact perspective depth.
+/// Smaller scale (farther) → larger z, so with clear-to-1.0 + depthFunc LEQUAL the nearest fragment
+/// wins. `.clamp(-1, 1)` is a branchless backstop: a far vertex whose cz rounds a hair past the window
+/// maps to exactly +1 instead of being GPU far-clipped (a one-pixel horizon sliver). Mirrored EXACTLY
+/// by GLSL `depthNdc` (each `.vert.glsl`). The far scale is an argument, as the GLSL takes
+/// `u_scaleFar` as a uniform: the engine's own view distance decides it (`ViewDistance::scale_far`).
+pub fn depth_ndc(scale: f32, scale_far: f32) -> f32 {
+    (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - scale_far)).clamp(-1.0, 1.0)
 }
 
 
