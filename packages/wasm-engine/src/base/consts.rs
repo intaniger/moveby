@@ -49,10 +49,11 @@ pub struct ViewDistance {
 }
 
 impl ViewDistance {
-    /// The engine's default. 160 m through Phase 1 (every frame identical to the base), 200 m from
-    /// Phase 2 — Tiger's answer to view-distance.md's Fork 4, 2026-12-05: it leaves 29.6 m above the
-    /// gacha capsule_2's measured peak (cz 170.4 m).
-    pub const DEFAULT: ViewDistance = ViewDistance { metres: 160.0 };
+    /// The engine's default: 200 m (Tiger's answer to view-distance.md's Fork 4, 2026-12-05). It
+    /// leaves 29.6 m above the gacha capsule_2's measured peak (cz 170.4 m — today's 160 m bound
+    /// dropped it mid-flight). The cost, accepted at T3: every page that sets nothing now draws to
+    /// 200 m, so every frame of the three goldens was re-blessed in Phase 2.
+    pub const DEFAULT: ViewDistance = ViewDistance { metres: 200.0 };
 
     /// The checked constructor — the value's ONE home for its rule: a finite number above 0, else
     /// the short stable code `VIEW_DISTANCE` (fail loud across the seam, PRINCIPLES §7; the JS
@@ -81,7 +82,7 @@ impl ViewDistance {
     }
 
     /// Absolute lateral cap for a roadside-field's outward extension (m) — the extent that fills the
-    /// FAR screen row, `cull_max_cz() / CAMERA_DEPTH` (≈ 598 m at the default). The λ-clip uses it
+    /// FAR screen row, `cull_max_cz() / CAMERA_DEPTH` (≈ 747 m at the default). The λ-clip uses it
     /// when cz does NOT grow with λ (a straight, or the inside of a bend): over-extend to this and
     /// let the GPU clip `|ndc_x| > 1` (engine-scenery-field.v1 §3.2 — the exact screen-edge solve is
     /// dead weight for opaque ground).

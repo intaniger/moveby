@@ -158,13 +158,13 @@ fn static_object_cz(object_s: f32, lateral: f32, player_position: f32) -> f32 {
 #[test]
 fn billboard_is_culled_when_beyond_the_far_bound() {
     // A STATIC (no animation) object, anchor s=100 — comfortably inside the s-window at player s=20
-    // (window ≈ (20.25, 180.25), no margin needed for admission). But s=100 sits just past the MOCK's
+    // (window ≈ (20.25, 220.25), no margin needed for admission). But s=100 sits just past the MOCK's
     // seg1 bend (Arc, curvature 0.05, s∈[50,80], turns ≈85.9°): the bend rotates the card's own
     // right(s) frame away from the camera's forward/right axes, so a LARGE lateral offset — normally
     // ⊥ to forward, contributing nothing to cz — instead projects partly along it, pushing cz past
     // the far bound though the anchor's `s` never left the window.
     let far_bound = ViewDistance::DEFAULT.cull_max_cz();
-    let (object_s, lateral, position) = (100.0, -130.0, 20.0);
+    let (object_s, lateral, position) = (100.0, -170.0, 20.0);
     let cz = static_object_cz(object_s, lateral, position);
     assert!(
         cz > far_bound,
