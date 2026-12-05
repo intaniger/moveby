@@ -506,7 +506,7 @@ mod field_emit {
         let v_mid_recovered = (v_scaled_b + v_scaled_t) / (scale_b + scale_t);
         let v_mid_affine = (v_near + v_far) / 2.0; // the WRONG, non-foreshortened midpoint
         // The recovery is the scale-weighted (∝ 1/cz) mean — perspective-correct — pulled toward the
-        // NEAR corner, NOT the arithmetic mean. On a 160 m-deep straight the gap is many tiles wide.
+        // NEAR corner, NOT the arithmetic mean. On a 200 m-deep straight the gap is many tiles wide.
         assert!(
             v_mid_recovered < v_mid_affine,
             "perspective midpoint sits nearer the near corner"
@@ -1573,10 +1573,10 @@ mod field_atlas_cells {
     }
 }
 
-/// The view distance is a setting of the engine (view-distance.md Phase 1): the road/field window's
+/// The view distance is a setting of the engine (view-distance.md): the road/field window's
 /// reach, the two stores' size and every far bound derive from the one value an engine is built
-/// with. `None` = the default (160 m at this phase) keeps every store at its base size; 200 m —
-/// the RFC's Phase 2 default, pre-measured here on the deployed track — grows them.
+/// with. `None` = the default, 200 m; the old 160 m is requested explicitly and keeps the committed
+/// stores' base size.
 mod view_distance_setting {
     use wasm_engine::consts::ViewDistance;
     use wasm_engine::{Engine, decode_config};
@@ -1585,7 +1585,7 @@ mod view_distance_setting {
     /// as the committed file declares them — differing in the view distance alone. The lane spans'
     /// segment splits are part of the sample table, so a store size is a property of the WHOLE
     /// config, not of its route alone.
-    fn engines() -> (Engine, Engine) {
+    fn engines(view: Option<f32>) -> (Engine, Engine) {
         let build = |view: Option<f32>| {
             let cfg =
                 decode_config(include_bytes!("fixtures/track.bin")).expect("track.bin decodes");
@@ -1600,27 +1600,36 @@ mod view_distance_setting {
             )
             .expect("track.bin's config builds")
         };
-        (build(None), build(Some(200.0)))
+        (build(Some(160.0)), build(view))
     }
 
     #[test]
     fn the_stores_grow_with_the_view_distance() {
-        let (base, wide) = engines();
-        // The base sizes are the committed stores (the baseline gate's `stores` line derives from
+        // The 160 m sizes are the COMMITTED stores (the baseline gate's `stores` line derives from
         // them: 62,784 B = 327 quads × 4 × 12 floats × 4 B).
+        let (base, default) = engines(None);
         assert_eq!(
             base.max_draw_bytes(),
             62_784,
-            "the road store at the 160 m default"
+            "the road store at an explicit 160 m"
         );
         assert_eq!(
             base.max_field_draw_bytes(),
             57_440,
-            "the field store at the 160 m default"
+            "the field store at an explicit 160 m"
         );
-        // The RFC's measured 200 m stores: 327 → 407 road quads, the field +22.3 %.
-        assert_eq!(wide.max_draw_bytes(), 78_144, "the road store at 200 m");
-        assert_eq!(wide.max_field_draw_bytes(), 70_240, "the field store at 200 m");
+        // The default (200 m) and the RFC's measured 200 m stores are the same: 327 → 407 road
+        // quads, the field +22.3 %.
+        assert_eq!(
+            default.max_draw_bytes(),
+            78_144,
+            "the road store at the 200 m default"
+        );
+        assert_eq!(
+            default.max_field_draw_bytes(),
+            70_240,
+            "the field store at the 200 m default"
+        );
     }
 
     #[test]

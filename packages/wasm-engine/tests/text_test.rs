@@ -528,7 +528,7 @@ fn road_label_is_culled_when_beyond_the_far_bound() {
     // (seg1, Arc curvature 0.05, s∈[50,80]), same mechanism: a label's `s`-anchor can sit inside the
     // window while a large lateral offset on the bend pushes its true cz past the far bound.
     let far_bound = ViewDistance::DEFAULT.cull_max_cz();
-    let (label_s, lateral, position) = (100.0, -130.0, 20.0);
+    let (label_s, lateral, position) = (100.0, -170.0, 20.0);
     let cz = static_label_cz(label_s, lateral, position);
     assert!(
         cz > far_bound,
