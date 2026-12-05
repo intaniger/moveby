@@ -72,6 +72,10 @@ position, rotation and size come each frame from the scene, in one flat array: t
             └ VALUES_CAMERA_SLOTS              └──────────── scenery's slice ─────────────┘     └──── text's slice ────┘
 ```
 
+- **The record's angles are radians** (decision 115): a placed object's `yaw`, `pitch` and `roll`, and
+  a placed label's `yaw`. A card at +π/2 faces +X. The road-frame object's `rotationDeg`, `pitchDeg`
+  and `rollDeg` keep their degrees; the road path converts at its call site.
+
 - **Sized once.** `install_layers` sizes it from the declared layers ([`engine.rs:448-459`](https://github.com/intaniger/moveby/blob/1dc9e105ae0c5bf178fbcca7fb6612bdd40912b1/packages/wasm-engine/src/engine.rs#L448-L459)). Both fixtures
   declare no placed data, so their block is 2 long. An engine with one asset and one placed object has a
   block of 11.
