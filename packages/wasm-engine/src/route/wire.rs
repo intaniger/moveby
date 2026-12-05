@@ -5,8 +5,8 @@
 
 use crate::base::varint::{write_svarint, write_uvarint};
 use crate::base::wire::{
-    METRE_SCALE, Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError, qm, whole, write_i32,
-    write_str,
+    METRE_SCALE, Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, SECTION_VERSION_V3, WireError, qm,
+    whole, write_i32, write_str,
 };
 use crate::route::schema::{DividerPattern, LaneSpan, RouteInput, RouteSegment};
 
@@ -16,6 +16,8 @@ use crate::route::schema::{DividerPattern, LaneSpan, RouteInput, RouteSegment};
 //   version 2   form u8 ─ 1 points:   flags u8 (bit 0 = a height per point) · count · per point
 //   │                                lat i32 · lng i32 · [height svarint]
 //   │             └ 2 segments: count · per segment length svarint · turn svarint · rise svarint
+//   version 3   version 2's payload · the track's view distance, centimetres svarint
+//               (written only when the road sets it — view-distance.md)
 //
 // Grains: a latitude and a longitude are `i32` in units of 1e-7°. A height, a length and a rise are
 // centimetres (`qm`). A turn is in thousandths of a degree.
@@ -34,12 +36,22 @@ const UNITS_PER_POLYLINE_UNIT: i32 = 100;
 /// A height on the wire is in centimetres; the polyline's elevation codec counts decimetres, 10 of them.
 const CM_PER_DECIMETRE: i32 = 10;
 
-/// Encode the ROUTE payload in the route's own form, and give the section's layout version back: 1 for
-/// a polyline, 2 for the two numeric forms. A route the wire cannot carry — points whose heights are
-/// not one per point — is refused (`W5`), never written short.
-pub(crate) fn write_route(buf: &mut Vec<u8>, route: &RouteInput) -> Result<u8, WireError> {
+/// Encode the ROUTE payload in the route's own form, and give the section's layout version back: 1
+/// for a polyline, 2 for the two numeric forms, 3 for a numeric form that also carries the track's
+/// view distance (`view_distance: Some`, appended in centimetres — view-distance.md). A route the
+/// wire cannot carry — points whose heights are not one per point, or a value that needs the
+/// version-1 layout a polyline has — is refused (`W5`), never written short.
+pub(crate) fn write_route(
+    buf: &mut Vec<u8>,
+    route: &RouteInput,
+    view_distance: Option<f32>,
+) -> Result<u8, WireError> {
     match route {
         RouteInput::Polyline { encoded, elevation } => {
+            // Version 1 cannot extend: a value here is a silent drop waiting to happen, so refuse.
+            if view_distance.is_some() {
+                return Err(WireError::Unsupported("route"));
+            }
             write_str(buf, encoded);
             write_str(buf, elevation.as_deref().unwrap_or(""));
             Ok(SECTION_VERSION_V1)
@@ -61,7 +73,13 @@ pub(crate) fn write_route(buf: &mut Vec<u8>, route: &RouteInput) -> Result<u8, W
                     qm(buf, heights[index]); // one per point: checked above
                 }
             }
-            Ok(SECTION_VERSION_V2)
+            Ok(match view_distance {
+                None => SECTION_VERSION_V2,
+                Some(view) => {
+                    qm(buf, view);
+                    SECTION_VERSION_V3
+                }
+            })
         }
         RouteInput::Segments(segments) => {
             buf.push(ROUTE_FORM_SEGMENTS);
@@ -71,25 +89,46 @@ pub(crate) fn write_route(buf: &mut Vec<u8>, route: &RouteInput) -> Result<u8, W
                 write_svarint(buf, (segment.turn * TURN_SCALE).round() as i32);
                 qm(buf, segment.rise);
             }
-            Ok(SECTION_VERSION_V2)
+            Ok(match view_distance {
+                None => SECTION_VERSION_V2,
+                Some(view) => {
+                    qm(buf, view);
+                    SECTION_VERSION_V3
+                }
+            })
         }
     }
 }
 
-/// Decode the ROUTE payload of layout `version`. The frame lets only the versions it knows come here;
-/// an unknown form or a reserved flag is a malformed value (`W1`), refused like an out-of-range enum.
-pub(crate) fn read_route(reader: &mut Reader, version: u8) -> Result<RouteInput, WireError> {
+/// Decode the ROUTE payload of layout `version`, and the track's view distance with it: `None` for
+/// version 1 or 2 (a committed track carries none), `Some(metres)` for version 3's appended
+/// centimetres. The frame lets only the versions it knows come here; an unknown form or a reserved
+/// flag is a malformed value (`W1`), refused like an out-of-range enum.
+pub(crate) fn read_route(
+    reader: &mut Reader,
+    version: u8,
+) -> Result<(RouteInput, Option<f32>), WireError> {
     match version {
         SECTION_VERSION_V1 => {
             let encoded = reader.string()?;
             let elevation = Some(reader.string()?).filter(|encoded| !encoded.is_empty());
-            Ok(RouteInput::Polyline { encoded, elevation })
+            Ok((
+                RouteInput::Polyline { encoded, elevation },
+                None,
+            ))
         }
-        SECTION_VERSION_V2 => match reader.u8()? {
-            ROUTE_FORM_POINTS => read_points(reader),
-            ROUTE_FORM_SEGMENTS => read_segments(reader),
-            _ => Err(WireError::Truncated(reader.i)),
-        },
+        SECTION_VERSION_V2 | SECTION_VERSION_V3 => {
+            let input = match reader.u8()? {
+                ROUTE_FORM_POINTS => read_points(reader)?,
+                ROUTE_FORM_SEGMENTS => read_segments(reader)?,
+                _ => return Err(WireError::Truncated(reader.i)),
+            };
+            let view_distance = match version {
+                SECTION_VERSION_V3 => Some(reader.qm()?),
+                _ => None,
+            };
+            Ok((input, view_distance))
+        }
         _ => Err(WireError::Version(version)),
     }
 }

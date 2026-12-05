@@ -11,6 +11,8 @@
 //!                       v1: polyline string · elevation string ("" = level)
 //!                       v2: form 1, points:   flags · count · [lat · lng · height] per point
 //!                           form 2, segments: count · [length · turn · rise] per segment
+//!                       v3: v2's payload · the track's view distance in centimetres
+//!                           (written only when the road sets it — view-distance.md)
 //!        2  LANES     count · lane spans
 //!        3  FIELD     count · field spans · the field atlas grid
 //!        4  SCENERY   atlas grid · sprites · objects
@@ -63,7 +65,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::base::atlas::AtlasGrid;
 use crate::base::varint::write_uvarint;
-use crate::base::wire::{Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, WireError};
+use crate::base::wire::{
+    Reader, SECTION_VERSION_V1, SECTION_VERSION_V2, SECTION_VERSION_V3, WireError,
+};
 use crate::contract::EngineConfig;
 use crate::layers::field::wire::{
     field_spans_from_records, read_fields, read_fields_atlas, write_fields, write_fields_atlas,
@@ -122,9 +126,10 @@ impl TryFrom<u8> for SectionTag {
 pub fn encode(config: &EngineConfig) -> Result<Vec<u8>, WireError> {
     let mut buf = vec![WIRE_VERSION];
 
-    // The route's form decides its section's layout version: 1 for a polyline, 2 for numbers.
+    // The route's form decides its section's layout version: 1 for a polyline, 2 for the numeric
+    // forms, 3 when the config also carries the track's view distance.
     let mut route = Vec::new();
-    let route_version = write_route(&mut route, &config.route)?;
+    let route_version = write_route(&mut route, &config.route, config.view_distance)?;
     write_section(&mut buf, SectionTag::Route, route_version, &route);
 
     if !config.lane_spans.is_empty() {
@@ -216,6 +221,10 @@ const FONT_GLYPH: usize = 8;
 ///
 /// Numbers that do not have a layout are refused (`W5`, with the member: `"road"`, `"sprite_grid"` or
 /// `"font"`). So is a font the wire cannot carry byte-exact (`W7`, `layers/text/wire.rs`).
+/// `view_distance` is the road file's `viewDistance` (view-distance.md): `Some(metres)` writes the
+/// ROUTE section as version 3 with the value in centimetres; `None` gives the bytes the road always
+/// gave (version 2).
+#[allow(clippy::too_many_arguments)]
 pub fn encode_track(
     route: &[i32],
     lane_records: &[f32],
@@ -223,6 +232,7 @@ pub fn encode_track(
     field_grid: AtlasGrid,
     sprite_grid: &[u32],
     font: &[f32],
+    view_distance: Option<f32>,
 ) -> Result<Vec<u8>, WireError> {
     let refused = || WireError::Unsupported("road");
     let route = route_from_numbers(route).ok_or_else(refused)?;
@@ -241,6 +251,7 @@ pub fn encode_track(
         lane_spans,
         scenery: scenery_from_grid(sprite_grid)?,
         text: text_from_font(font)?,
+        view_distance,
     })
 }
 
@@ -341,6 +352,7 @@ pub fn encode_track_bytes(
     px_height: u32,
     sprite_grid: &[u32],
     font: &[f32],
+    view_distance: Option<f32>,
 ) -> Result<Vec<u8>, JsError> {
     let field_grid = AtlasGrid {
         cols,
@@ -348,8 +360,16 @@ pub fn encode_track_bytes(
         px_width,
         px_height,
     };
-    encode_track(route, lane_records, field_records, field_grid, sprite_grid, font)
-        .map_err(|error| JsError::new(error.code()))
+    encode_track(
+        route,
+        lane_records,
+        field_records,
+        field_grid,
+        sprite_grid,
+        font,
+        view_distance,
+    )
+    .map_err(|error| JsError::new(error.code()))
 }
 
 // ── Decode ────────────────────────────────────────────────────────────────────────────────────────
@@ -370,6 +390,7 @@ pub fn decode(bytes: &[u8]) -> Result<EngineConfig, WireError> {
 /// route is the one section that must be there.
 fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
     let mut route = None;
+    let mut view_distance = None;
     let mut lane_spans = Vec::new();
     let mut fields = Vec::new();
     let mut fields_atlas = None;
@@ -390,10 +411,16 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         // appends the placed part (assets + placed entries / placed labels) after the version-1
         // bytes. Every other tag (and those two at version 1) reads exactly as before, so a
         // committed version-1 track stays byte-identical. road-file: ROUTE reads version 1 (the
-        // polyline strings) and version 2 (points or segments as numbers).
+        // polyline strings) and version 2 (points or segments as numbers). view-distance.md:
+        // ROUTE version 3 appends the track's view distance to a version-2 payload.
         let known = match section {
-            SectionTag::Scenery | SectionTag::Text | SectionTag::Route => {
+            SectionTag::Scenery | SectionTag::Text => {
                 version == SECTION_VERSION_V1 || version == SECTION_VERSION_V2
+            }
+            SectionTag::Route => {
+                version == SECTION_VERSION_V1
+                    || version == SECTION_VERSION_V2
+                    || version == SECTION_VERSION_V3
             }
             _ => version == SECTION_VERSION_V1,
         };
@@ -403,7 +430,11 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         let len = reader.uvarint()? as usize;
         let mut payload = reader.sub(len)?; // nothing below can read past this section
         match section {
-            SectionTag::Route => route = Some(read_route(&mut payload, version)?),
+            SectionTag::Route => {
+                let (input, view) = read_route(&mut payload, version)?;
+                route = Some(input);
+                view_distance = view;
+            }
             SectionTag::Lanes => lane_spans = non_empty(read_lanes(&mut payload)?, tag)?,
             SectionTag::Field => {
                 fields = non_empty(read_fields(&mut payload)?, tag)?;
@@ -423,6 +454,7 @@ fn read_sections(reader: &mut Reader) -> Result<EngineConfig, WireError> {
         lane_spans,
         scenery,
         text,
+        view_distance,
     })
 }
 

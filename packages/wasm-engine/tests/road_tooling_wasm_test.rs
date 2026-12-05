@@ -15,12 +15,12 @@ fn encode_track_bytes_gives_the_committed_bytes() {
     let fields = [
         0.0, 250.0, 2.0, 0.0, 250.0, f32::INFINITY, 0.0, 9.0, 250.0, f32::INFINITY, 1.0, 0.0,
     ];
-    let bytes = encode_track_bytes(&route, &lanes, &fields, 4, 4, 512, 512, &[], &[])
+    let bytes = encode_track_bytes(&route, &lanes, &fields, 4, 4, 512, 512, &[], &[], None)
         .ok()
         .expect("the example road encodes");
     assert_eq!(bytes, include_bytes!("fixtures/road/example.road.bin"));
 
-    let refused = encode_track_bytes(&[], &[], &[], 4, 4, 512, 512, &[], &[])
+    let refused = encode_track_bytes(&[], &[], &[], 4, 4, 512, 512, &[], &[], None)
         .err()
         .expect("no route is refused");
     let message = js_sys::Reflect::get(&JsValue::from(refused), &JsValue::from_str("message"))

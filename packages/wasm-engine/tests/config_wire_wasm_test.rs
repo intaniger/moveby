@@ -394,6 +394,7 @@ fn a_blob_whose_route_polyline_is_malformed_throws_track_empty() {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     };
     let bytes = encode_config(&cfg).expect("a config of a malformed polyline still encodes (the wire is structural)");
     let err: JsValue = Engine::from_config_bytes(&bytes)

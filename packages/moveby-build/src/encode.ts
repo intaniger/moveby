@@ -36,7 +36,8 @@ function gridNumbers(grid: AtlasGrid | undefined): Uint32Array {
 }
 
 /// The track bytes of a road and its parts: ROUTE, LANES and FIELD from the road, SCENERY from the
-/// sprite grid, TEXT from the font. A road with neither part gives the bytes it always gave. It throws
+/// sprite grid, TEXT from the font. The road's `viewDistance`, when it sets one, rides the ROUTE
+/// section as version 3. A road with neither part gives the bytes it always gave. It throws
 /// an `Error` whose message is the engine's code.
 export function encodeTrack(road: Road, parts: TrackParts): Uint8Array {
   const fields = parts.fields ?? { cols: 0, rows: 0, pxWidth: 0, pxHeight: 0 };
@@ -50,5 +51,6 @@ export function encodeTrack(road: Road, parts: TrackParts): Uint8Array {
     fields.pxHeight,
     gridNumbers(parts.sprites),
     parts.font ?? new Float32Array(),
+    road.viewDistance,
   );
 }

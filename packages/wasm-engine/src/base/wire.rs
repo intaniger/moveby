@@ -94,6 +94,10 @@ pub const SECTION_VERSION_V1: u8 = 1;
 /// entries; TEXT: the placed labels) after the version-1 bytes. SCENERY and TEXT accept both
 /// versions; every other tag accepts `SECTION_VERSION_V1` only.
 pub const SECTION_VERSION_V2: u8 = 2;
+/// The ROUTE section with the track's view distance appended (view-distance.md): the version-2
+/// payload, then the value in centimetres. ROUTE accepts all three; the writer emits it only when
+/// the value is present, so a committed version-2 track re-encodes byte for byte.
+pub const SECTION_VERSION_V3: u8 = 3;
 
 /// A number from a typed array that must be a whole number from 0 up: a count, a code, a tile index.
 /// `None` for a fraction, a negative number, NaN or ∞.

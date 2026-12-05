@@ -73,6 +73,7 @@ fn fixture() -> EngineConfig {
             placed: vec![],
         }),
         text: None,
+        view_distance: None,
     }
 }
 
