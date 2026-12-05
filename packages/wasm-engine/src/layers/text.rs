@@ -119,7 +119,8 @@ impl TextLayer {
 
     /// This layer's slice length in the frame's value block (lib-world-objects, Decision 7; the
     /// record grew to 9 in scene-wasm-handoff, decision 75): 9 per placed label
-    /// (`x, y, z, yaw, height, alpha, color_r, color_g, color_b`).
+    /// (`x, y, z, yaw, height, alpha, color_r, color_g, color_b`; the record's `yaw` is radians —
+    /// decision 115).
     pub(crate) fn value_len(&self) -> usize {
         self.data.placed.len() * 9
     }
@@ -183,7 +184,7 @@ impl TextLayer {
         for (index, card) in text.placed.iter().enumerate() {
             let record_at = index * 9;
             let record = &values[record_at..record_at + 9];
-            let [x, y, z, yaw_deg, height, alpha, color_r, color_g, color_b] = *record else {
+            let [x, y, z, yaw, height, alpha, color_r, color_g, color_b] = *record else {
                 unreachable!("a placed label record is exactly 9 f32 (Decision 7's stride)");
             };
             if height == 0.0 {
@@ -199,7 +200,6 @@ impl TextLayer {
             }
             // The glyph row's own right vector: right = (cos yaw, 0, −sin yaw) — N(s)'s twin at the
             // record's CLOCKWISE world yaw (decision 34), no facing flip (backface culling is off).
-            let yaw = yaw_deg.to_radians();
             let right = Vec3 {
                 x: yaw.cos(),
                 y: 0.0,

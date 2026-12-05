@@ -339,7 +339,7 @@ describe('the frame', () => {
     scene.draw({ position: 45, time: 1 }) // the block turns on: a rising edge, delta 0
     expect(yawOf(track)).toBe(0)
     scene.draw({ position: 45, time: 2 }) // one second on: the spring has moved the card
-    expect(Math.abs(yawOf(track))).toBeGreaterThan(1)
+    expect(yawOf(track)).not.toBe(0)
     scene.reset()
     scene.draw({ position: 45, time: 2 }) // a rising edge again, from the frame after the reset
     expect(yawOf(track)).toBe(0)
@@ -349,7 +349,7 @@ describe('the frame', () => {
     kept.draw({ position: 45, time: 1 })
     kept.draw({ position: 45, time: 2 })
     kept.draw({ position: 45, time: 2 })
-    expect(Math.abs(yawOf(kept))).toBeGreaterThan(1)
+    expect(yawOf(kept)).not.toBe(0)
   })
 
   it('a scene over an engine alone draws its current state, and takes no dynamic inputs', () => {

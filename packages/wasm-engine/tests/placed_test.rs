@@ -4,6 +4,7 @@
 //! all-or-nothing), drawing past the track's end (Q30 (a)), and the one merged back-to-front sort
 //! (Decision 4). The riskiest geometry is verified here, not in GL (Core Principle 1).
 
+use std::f32::consts as math;
 use wasm_engine::camera::Camera;
 use wasm_engine::consts::{CAMERA_DEPTH, CAMERA_HEIGHT, VALUES_CAMERA_SLOTS};
 use wasm_engine::test_ext::world_from_road;
@@ -284,7 +285,7 @@ fn placed_pivot_keeps_the_road_card_in_place() {
     );
 }
 
-/// Decision 34: a placed card at yaw +90° faces +X — its corners' plane is ⟂ X and its normal
+/// Decision 34: a placed card at yaw +π/2 faces +X — its corners' plane is ⟂ X and its normal
 /// points down +X. The control at yaw 0 faces +Z (decision 20's rest orientation). The card stands
 /// 30 m ahead of the player at seek 0 — inside the camera-depth window (a card at cz > 160 m is
 /// legitimately culled, Decision 5).
@@ -293,7 +294,7 @@ fn placed_yaw_turns_the_card() {
     let mut engine = placed_engine();
     // The record is `x, y, z, yaw, pitch, roll, scale, origin_x, origin_y`; 30 m down +Z of the
     // seek-0 camera, the default pivot.
-    let record = [0.0, 0.0, 30.0, 90.0, 0.0, 0.0, 1.0, 0.5, 0.0];
+    let record = [0.0, 0.0, 30.0, math::FRAC_PI_2, 0.0, 0.0, 1.0, 0.5, 0.0];
     engine
         .set_value_block(&one_card_block([6.0, 3.0], record))
         .expect("the record passes the value check");
@@ -307,7 +308,7 @@ fn placed_yaw_turns_the_card() {
         let c = corner(&quads, k);
         assert!(
             c.x.abs() < 1e-4,
-            "a +90° card lies in a plane ⟂ X; corner {k} drifted to x = {}",
+            "a +π/2 card lies in a plane ⟂ X; corner {k} drifted to x = {}",
             c.x
         );
     }
@@ -319,7 +320,7 @@ fn placed_yaw_turns_the_card() {
         y: across.z * up.x - across.x * up.z,
         z: across.x * up.y - across.y * up.x,
     };
-    assert!(normal.x > 0.0, "the +90° card's normal faces +X");
+    assert!(normal.x > 0.0, "the +π/2 card's normal faces +X");
 
     // The control: yaw 0 faces +Z (the card spans X, its plane ⟂ Z, normal down +Z).
     let mut engine = placed_engine();
@@ -418,7 +419,7 @@ fn a_pivot_off_the_card_fails_loud_at_its_slot() {
 /// the UNROTATED card does not move (the pivot moves only a rotated card, `emit_card`).
 #[test]
 fn a_pivot_in_the_block_moves_the_next_frame() {
-    let rotated = [12.0, 0.0, 60.0, 90.0, 0.0, 0.0, 1.0, 0.0, 0.0]; // yaw 90°, pivot at the left edge
+    let rotated = [12.0, 0.0, 60.0, math::FRAC_PI_2, 0.0, 0.0, 1.0, 0.0, 0.0]; // yaw π/2, pivot at the left edge
     let mut engine = placed_engine();
     engine
         .set_value_block(&one_card_block([6.0, 3.0], rotated))

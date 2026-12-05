@@ -197,7 +197,7 @@ object hello = text("HELLO") {
 }
 
 WHEN position > 20 { hello.alpha = 1 }
-WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }
+WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..tau/4 [gentle] }
 `,
     },
     // 50 frames, position growing 1.7 m per frame (the integration guide §11's protocol) and time

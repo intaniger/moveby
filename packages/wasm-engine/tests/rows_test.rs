@@ -4,6 +4,7 @@
 //! refused: the rule is the pure `EngineConfig::fit_scene_rows`, pinned here to its exact reason. The
 //! code `SCENE_TRACK` crosses the seam in `rows_wasm_test.rs`.
 
+use std::f32::consts as math;
 use wasm_engine::consts::CAMERA_HEIGHT;
 use wasm_engine::{
     AtlasGrid, Engine, EngineConfig, EngineTestExt, FontConfig, GlyphRecord, PlacedLabel,
@@ -108,7 +109,7 @@ fn frame(engine: &Engine) -> Vec<f32> {
         ahead.center.x + tx * 30.0,
         ahead.center.y,
         ahead.center.z + tz * 30.0,
-        90.0,
+        math::FRAC_PI_2,
         0.0,
         0.0,
         1.0,

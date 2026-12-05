@@ -313,7 +313,8 @@ impl EngineTestExt for Engine {
 ///   x  = C(s).x + N(s).x·lateral + px·(N(s).x − 1)
 ///   y  = C(s).y + elevationM
 ///   z  = C(s).z + N(s).z·lateral + px·N(s).z
-///   yaw = θ(s) − rotationDeg        (degrees, CLOCKWISE world yaw — decision 34)
+///   yaw = θ(s) − rotationDeg.to_radians()   (the record's angles are RADIANS — decision 115;
+///           CLOCKWISE world yaw — decision 34)
 ///   … then pitch, roll, scale, and the object's own pivot `rotationOrigin` (a value of each frame:
 ///   scene-wasm-handoff, decision 75)
 /// ```
@@ -335,9 +336,9 @@ pub fn world_from_road(
         lp.center.x + normal_x * object.lateral + px * (normal_x - 1.0),
         lp.center.y + object.elevation_m,
         lp.center.z + normal_z * object.lateral + px * normal_z,
-        (lp.heading - object.rotation_deg.to_radians()).to_degrees(),
-        object.pitch_deg,
-        object.roll_deg,
+        lp.heading - object.rotation_deg.to_radians(),
+        object.pitch_deg.to_radians(),
+        object.roll_deg.to_radians(),
         object.scale,
         object.rotation_origin[0],
         object.rotation_origin[1],
