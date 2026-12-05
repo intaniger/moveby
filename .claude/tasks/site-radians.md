@@ -6,6 +6,56 @@
 <!-- Authorship register: ASD-STE100 for the plan prose (CLAUDE.md §5). Identifiers, paths and
      file:line citations stay exact. The site's own page copy follows the site's voice (§5.2). -->
 
+## Status — latest (2026-12-05)
+
+**`in-progress:1`.** T3 + T4 fired by Tiger's executive order + T5 WAIVER (R8; OQ = ∅). The order
+overrides the plan's start precondition (angle-radians `approved` + its npm version) as a scheduling
+park — the rows 9–13 precedent. It does not create the npm fact. **Phase-1 step 2 (the pin) is
+blocked**: npm has no version with `angle-radians` (checked 2026-12-05; latest `0.21.2-ywc` reads
+degrees). The publish is Tiger's act.
+
+Work lives in the worktree `.claude/worktrees/site-radians`, branch `rfc/site-radians` off `5c39ccf`.
+Steps 3–6 are done: the `when` sample writes `0..tau/4`, the `objects` comment says radians, the
+language page names both units, and the new test reads `tree_1.yaw`. The four changes sit
+**uncommitted**: the one-commit rule holds pin + samples + page + test together.
+
+Measured. Base: `build` exits 0; `test` 87 pass / 7 fail (94 tests; the 7 fails are the base's own);
+`check-types` 0 errors. On the edited tree: `build` exits 0 — the pinned compiler proves `tau`;
+`test` 88 pass / 7 fail (95 tests; the added test is the +1); the named test
+`language/when: tree_1 ends its turn at tau/4` passes alone; `check-types` 0 errors; the Chrome
+`check` prints `playground: ok`, run once. D87 is booked on the board (renumbered from D81:
+view-distance's concurrent session booked D81–D86 on its own board copy while this one flew).
+
+One step completes the row after Tiger publishes: set the pin to the new version, run `bun install`
+in `apps/site`, re-run the three gates, and commit once.
+
+---
+
+## Status — latest (2026-12-05)
+
+**`in-progress:1`.** T3 + T4 fired by Tiger's executive order + T5 WAIVER (R8; OQ = ∅). The engine
+half of the dependency has landed: Tiger resolved PR #8's conflicts (`ab25aac`) and squash-merged it
+to `main` as `1e7e866` on 2026-12-05 — no T9, D79–D80 still owed. The npm fact is unchanged:
+**Phase-1 step 2 (the pin) is blocked** — no published version carries `angle-radians` (checked
+2026-12-05; latest `0.21.2-ywc` reads degrees). The publish is Tiger's act; the recommended version
+is `0.22.0-ywc`.
+
+Work lives in the worktree `.claude/worktrees/site-radians`, branch `rfc/site-radians`, rebased onto
+`main` (`1e7e866`). Steps 3–6 are done: the `when` sample writes `0..tau/4`, the `objects` comment
+says radians, the language page names both units, and the new test reads `tree_1.yaw`. The four
+changes sit **uncommitted**: the one-commit rule holds pin + samples + page + test together.
+
+Measured. Base: `build` exits 0; `test` 87 pass / 7 fail (94 tests; the 7 fails are the base's own);
+`check-types` 0 errors. On the edited tree: `build` exits 0 — the pinned compiler proves `tau`;
+`test` 88 pass / 7 fail (95 tests; the added test is the +1); the named test
+`language/when: tree_1 ends its turn at tau/4` passes alone; `check-types` 0 errors; the Chrome
+`check` prints `playground: ok`, run once. D87 is booked on the board.
+
+One step completes the row after Tiger publishes: set the pin to the new version, run `bun install`
+in `apps/site`, re-run the three gates, and commit once.
+
+---
+
 ## Summary
 
 `angle-radians` makes the engine read a scene's angles in radians. The site installs the package from
