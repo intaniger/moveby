@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "route": {
+    "segments": [
+      { "length": 120 },
+      { "length": 80, "turn": 45 }
+    ]
+  },
+  "viewDistance": 250
+}

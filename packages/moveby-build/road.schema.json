@@ -8,6 +8,11 @@
   "properties": {
     "$schema": { "type": "string" },
     "version": { "type": "integer", "const": 1 },
+    "viewDistance": {
+      "description": "How far ahead the road draws, in metres. The default is 200. A page can change it per load with loadTrack's viewDistance.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "route": { "$ref": "#/$defs/route" },
     "lanes": { "$ref": "#/$defs/lanes" },
     "fields": { "$ref": "#/$defs/fields" }

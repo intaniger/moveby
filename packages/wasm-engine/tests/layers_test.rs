@@ -18,6 +18,7 @@ fn route_only() -> EngineConfig {
         lane_spans: Vec::new(),
         scenery: None,
         text: None,
+        view_distance: None,
     }
 }
 

@@ -56,6 +56,7 @@ fn track(scenery: Option<SceneryConfig>, text: Option<TextConfig>) -> Vec<u8> {
         lane_spans: Vec::new(),
         scenery,
         text,
+        view_distance: None,
     })
     .expect("the track encodes")
 }

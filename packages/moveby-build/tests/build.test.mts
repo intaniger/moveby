@@ -94,6 +94,22 @@ function section(bytes: Uint8Array, tag: number): Buffer {
   return Buffer.from(found[0]!.payload)
 }
 
+it('a road with a viewDistance builds a track whose engine draws to it', async () => {
+  // view-distance.md: the road carries the setting, the build writes it as ROUTE version 3, and the
+  // engine built from the bytes draws to the road's value. `valid.view-distance` is the guide road's
+  // twin (one flat route) with the value set.
+  const road = readFileSync(new URL('../road/valid.view-distance.road.json', BUILD), 'utf8')
+  const files = filesOf(await compile(inputs(road, text('atlas.json'))))
+  const route = sections(files['track.bin']!).find((section) => section.tag === 1)
+  expect(route?.version, 'the ROUTE section carries the value as version 3').toBe(3)
+
+  const { Engine } = await import('@repo/wasm-engine')
+  const engine = Engine.from_config_bytes(files['track.bin'])
+  // The engine's far scale is an f32 (CAMERA_DEPTH / cull_max_cz in Rust); fround computes the same
+  // f32 quotient in JS.
+  expect(engine.depth_bounds()[1]).toBe(Math.fround(engine.camera_depth() / 250.25))
+})
+
 it('the same inputs give the same three files twice', async () => {
   for (const { about, road, atlas, committed } of ROADS) {
     const first = filesOf(await compile(inputs(road(), atlas())))

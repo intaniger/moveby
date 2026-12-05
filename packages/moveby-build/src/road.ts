@@ -86,6 +86,7 @@ interface AlongEntry extends Entry {
 
 interface RoadDocument {
   route: { segments?: Segment[]; gps?: Point[] };
+  viewDistance?: number;
   lanes?: LaneEntry[];
   fields?: { tiles: Record<string, number>; along: AlongEntry[] };
 }
@@ -141,6 +142,9 @@ export interface Road {
   laneRecords: Float32Array;
   /// The field spans, 4 numbers each: `start`, `end`, `side`, `tile`. `end` is as in `laneRecords`.
   fieldRecords: Float32Array;
+  /// How far ahead the road draws, in metres, when the file sets it. Absent: the page's value,
+  /// else the library's default (200), applies. The track file carries it in ROUTE version 3.
+  viewDistance?: number;
 }
 
 /// Read a road file. `json` is the parsed file. The reader gives a `Road`, or it throws a `RoadError`
@@ -153,7 +157,13 @@ export function readRoad(json: unknown): Road {
   const [route, length] = packRoute(doc);
   checkChangeLists(doc, length);
   checkTiles(doc);
-  return { route, length, laneRecords: laneRecords(doc), fieldRecords: fieldRecords(doc) };
+  return {
+    route,
+    length,
+    laneRecords: laneRecords(doc),
+    fieldRecords: fieldRecords(doc),
+    viewDistance: doc.viewDistance,
+  };
 }
 
 // ── The change lists as spans ───────────────────────────────────────────────────────────────────

@@ -187,7 +187,7 @@ impl Engine {
             cfg.lane_spans,
             cfg.scenery,
             cfg.text,
-            None,
+            cfg.view_distance,
         )
     }
 
@@ -209,7 +209,7 @@ impl Engine {
             cfg.lane_spans,
             cfg.scenery,
             cfg.text,
-            None,
+            cfg.view_distance,
         )
     }
 
@@ -555,15 +555,17 @@ impl Engine {
     /// decision 76) — the core of `from_config_bytes_with_rows`, and its `cargo test` seam.
     /// `EngineConfig::fit_scene_rows` puts the rows into the track's placed part; its refusals cross
     /// as `SCENE_TRACK` (the rule itself is a pure fn, tested natively). Then `from_parts` runs, so
-    /// the existing rules apply (O12, O13, T6). `view_distance` is the page's override; the track's
-    /// own value (Phase 3) rides in the config and `from_config` merges the two. Plain impl:
+    /// the existing rules apply (O12, O13, T6). `view_distance` is the page's override; the ORDER
+    /// RULE (view-distance.md, Decision 3) decides in one line: the page's value, else the track's
+    /// own (`config.view_distance`, ROUTE version 3), else the default. Plain impl:
     /// Rust-`pub` for `tests/`, never exported
     /// (`EngineConfig` is not a JS type).
     pub fn from_config(
-        mut config: EngineConfig,
+        config: EngineConfig,
         rows: Rows,
         view_distance: Option<f32>,
     ) -> Result<Engine, JsError> {
+        let mut config = config;
         config
             .fit_scene_rows(rows)
             .map_err(|error| JsError::new(error.code()))?;
@@ -574,7 +576,8 @@ impl Engine {
             config.lane_spans,
             config.scenery,
             config.text,
-            view_distance,
+            // The order rule: the page's value, else the track's, else the default (from_parts).
+            view_distance.or(config.view_distance),
         )
     }
 

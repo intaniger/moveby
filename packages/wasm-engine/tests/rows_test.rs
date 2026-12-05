@@ -77,6 +77,7 @@ fn track(scenery: Option<SceneryConfig>, text: Option<TextConfig>) -> EngineConf
         lane_spans: Vec::new(),
         scenery,
         text,
+        view_distance: None,
     }
 }
 

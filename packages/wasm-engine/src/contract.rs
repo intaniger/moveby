@@ -27,6 +27,10 @@ pub struct EngineConfig {
     pub lane_spans: Vec<LaneSpan>,
     pub scenery: Option<SceneryConfig>,
     pub text: Option<TextConfig>,
+    /// The track's own view distance in metres (view-distance.md, ROUTE section version 3). `None`
+    /// for a version-1/2 track (or a JS-object config): the page's value, else the default, applies.
+    /// A page value wins over this one (`from_config`'s one-line order rule).
+    pub view_distance: Option<f32>,
 }
 
 /// Why a track and a scene's rows do not fit (scene-wasm-handoff, decision 8). A pure Rust error (not
