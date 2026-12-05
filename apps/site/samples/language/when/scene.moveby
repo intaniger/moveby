@@ -12,5 +12,5 @@ object tree_1 = image(moveby.asset.tree) {
 // While the condition holds, the assignment replaces the value above.
 WHEN position > 20 { tree_1.scale = 2 }
 
-// delta time is the time since the condition became true: here the tree turns 90° over 2 s.
-WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..90 [gentle] }
+// delta time is the time since the condition became true: here the tree turns a quarter turn (tau/4) over 2 s.
+WHEN position > 40 { tree_1.yaw = interpolate delta time: 0..2 -> 0..tau/4 [gentle] }
