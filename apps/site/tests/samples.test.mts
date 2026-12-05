@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { asset, loadTrack } from "@i7r.tech/moveby";
 import { SAMPLES, SITE, buildSample, failingFolders, findNode, sampleFolders } from "../scripts/samples.mts";
 
 const TSC = join(SITE, "node_modules/typescript/bin/tsc");
@@ -75,5 +76,25 @@ describe("samples", () => {
     } finally {
       rmSync(drifted);
     }
+  });
+
+  test("language/when: tree_1 ends its turn at tau/4", async () => {
+    // The sample's WHEN turns tree_1.yaw over `0..2` of delta time and holds at each end
+    // (ride `moveby-lang.langium:150`). The engine's record holds what the scene wrote; that the
+    // installed engine reads it as radians is what the version pin carries.
+    const folder = join(SAMPLES, "language/when");
+    expect(buildSample(folder, node).exitCode).toBe(0);
+    const bytes = (name: string) => new Uint8Array(readFileSync(join(folder, name)));
+    const track = await loadTrack(bytes("track.bin"), bytes("scene.wasm"), {
+      // The scene imports the package's `tree`; the cell and size follow the engine fixtures'
+      // own `TREE` (packages/engine-binding/tests/scene-fixtures.mts).
+      assets: [asset("tree", { cell: 0, width: 6, height: 3 })],
+    });
+    track.draw({ position: 45, time: 1 }); // the WHEN turns true here: delta time starts.
+    track.draw({ position: 45, time: 4 }); // delta time is 3, past the turn's 2: it holds its end.
+    // The value block holds 2 camera slots, then 2 per asset, then 9 per object (x, y, z, yaw, …).
+    // The sample has one asset and one object, so yaw sits at 2 + 2 + 3.
+    const block = track.engine.value_view();
+    expect(block[2 + 2 + 3]).toBeCloseTo(Math.PI / 2);
   });
 });

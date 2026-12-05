@@ -7,7 +7,7 @@ out field camera_y = 2
 // An image: a look from the page, placed in world space. Every property is required.
 object tree_1 = image(moveby.asset.tree) {
     x = 8, y = 0, z = 30,           // metres: +x right, +y up, +z forward
-    yaw = 0, pitch = 0, roll = 0,   // degrees; yaw is positive clockwise, like turn
+    yaw = 0, pitch = 0, roll = 0,   // radians; yaw is positive clockwise, like turn
     scale = 1,                      // 0 hides the object; below 0 is an error
     origin_x = 0.5, origin_y = 0    // the point it turns about, in 0..1 of the card
 }

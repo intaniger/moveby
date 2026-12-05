@@ -125,7 +125,7 @@
   <ul>
     <li>Objects use metres: +x is right, +y is up and +z is forward. The route starts at the origin and faces +z.</li>
     <li>An object must list each property of its kind. If one is missing or extra, the build stops and names it.</li>
-    <li><code>yaw</code> is positive clockwise, as <code>turn</code> is in the road file.</li>
+    <li><code>yaw</code>, <code>pitch</code> and <code>roll</code> are radians (<code>tau</code> is one full turn), and <code>yaw</code> is positive clockwise, as <code>turn</code> is in the road file. <code>turn</code> is in degrees.</li>
     <li>
       A <code>scale</code> or a <code>height</code> of 0 hides the object. A value below 0, or outside the range of a
       property, stops the frame with <code>SCENE_VALUE</code>.
