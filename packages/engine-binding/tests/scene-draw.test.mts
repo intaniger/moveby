@@ -6,9 +6,10 @@
 // build:stable` once. bunfig.toml preloads the plugin through which bun loads it.
 import { describe, expect, it } from 'bun:test'
 import { Engine } from '@repo/wasm-engine'
+import { encode_track_bytes } from '@repo/wasm-engine/tooling'
 import * as engineGlue from '../../wasm-engine/dist/wasm_engine_bg.js'
 import * as engineWasm from '../../wasm-engine/dist/wasm_engine_bg.wasm'
-import { type Layer, createScene, road, scenery, text } from '@repo/engine-binding/scene'
+import { type Layer, ERROR_MESSAGES, createScene, road, scenery, text } from '@repo/engine-binding/scene'
 import {
   type Asset, type LoadInputs, type Track, asset, checkScene, loadTrack, readHostTable,
 } from '@repo/engine-binding/scene-module'
@@ -149,6 +150,64 @@ describe('the load', () => {
     expect(Array.from(track.engine.layers())).toEqual([1, 4, 5])
     // camera 2 + asset 2 + object 9 + label 9.
     expect(track.engine.value_view().length).toBe(22)
+  })
+
+  // ── the view distance (view-distance.md Ph4): the page's value, else the track's, else the default
+  // ── (the `no-camera` fixture: one image object, no labels, no camera leaves — the smallest scene
+  // ── that loads a real engine).
+
+  /// A track whose ROUTE section is version 3 with `viewDistance` metres, by the tooling export: the
+  /// example road's numbers, no lanes, no fields, a scenery grid for the tree's cell, no font.
+  const trackWithView = (viewDistance?: number) =>
+    encode_track_bytes(
+      Int32Array.of(2, 0, 12000, 0, 0, 8000, 45000, 400, 20000, -30000, 0),
+      new Float32Array(),
+      new Float32Array(),
+      4, 4, 512, 512,
+      Uint32Array.of(8, 8, 16, 16),
+      new Float32Array(),
+      viewDistance,
+    )
+
+  it('a page viewDistance sets the far edge', async () => {
+    const track = await loadTrack(SCENE_TRACK, moduleOf(FIXTURES['no-camera']!), {
+      assets: [TREE],
+      viewDistance: 250,
+    })
+    expect(track.engine.depth_bounds()[1]).toBe(Math.fround(track.engine.camera_depth() / 250.25))
+  })
+
+  it('a track with a viewDistance and no page value draws to the track', async () => {
+    const track = await loadTrack(trackWithView(300), moduleOf(FIXTURES['no-camera']!), {
+      assets: [TREE],
+    })
+    expect(track.engine.depth_bounds()[1]).toBe(Math.fround(track.engine.camera_depth() / 300.25))
+  })
+
+  it('the page wins over the track', async () => {
+    const track = await loadTrack(trackWithView(300), moduleOf(FIXTURES['no-camera']!), {
+      assets: [TREE],
+      viewDistance: 250,
+    })
+    expect(track.engine.depth_bounds()[1]).toBe(Math.fround(track.engine.camera_depth() / 250.25))
+  })
+
+  it('a viewDistance that is not a number above 0 rejects with VIEW_DISTANCE', async () => {
+    const rejection = loadTrack(SCENE_TRACK, moduleOf(FIXTURES['no-camera']!), {
+      assets: [TREE],
+      viewDistance: -1,
+    })
+    // An ENGINE fault arrives as a plain Error whose message is the code (not a MovebyError —
+    // docs-integrator-gaps F6); ERROR_MESSAGES names the sentence for the page.
+    const error = await rejection.then(
+      () => null,
+      (rejection: unknown) => rejection,
+    )
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe('VIEW_DISTANCE')
+    expect(ERROR_MESSAGES.VIEW_DISTANCE).toBe(
+      'The view distance must be a number above 0, in metres. Nothing was built.',
+    )
   })
 
   it('SCENE_ASSET: a bound name with no record, two records of one name — each names its asset', async () => {

@@ -46,6 +46,20 @@ The layer list is the page's choice; the library draws the layers in its own ord
 list against the track. `scene.draw({ … })` runs one frame of the scene module, then the passes.
 Types are included: `track.d.ts` (written by `moveby build`) types the scene's own inputs.
 
+## How far the road draws
+
+The engine draws the road, the ground and the objects up to a view distance ahead of the camera.
+The default is 200 metres. Three sources give it, and the first one that sets it wins:
+
+1. the page: `loadTrack(trackBytes, sceneBytes, { viewDistance: 250 })`
+2. the road file: `"viewDistance": 250` in `road.json` (it rides the track file)
+3. the library's default, 200
+
+A value that is not a number above 0 rejects the load with `VIEW_DISTANCE`, and nothing is built.
+The stores are sized from the view distance, so a large value on a dense track can outgrow one
+draw: the load succeeds, and the first `createScene` throws `ROAD_CAPACITY` (or `FIELD_CAPACITY`).
+Lower the view distance, or make the track sparser.
+
 ## An atlas is a URL or an image
 
 `scenery`, `text` and `field` take an atlas. An image (`TexImageSource`) uploads at once. A URL

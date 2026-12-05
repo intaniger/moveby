@@ -29,4 +29,6 @@ export const CORE_ERRORS = {
     "The track file holds animation. Animation moved to the scene module. Build the file again without it.",
   WIRE_GLYPH_METRIC:
     "A glyph of the font does not fit the track file: the atlas sides are powers of two, and each glyph rectangle is whole pixels.",
+  VIEW_DISTANCE:
+    "The view distance must be a number above 0, in metres. Nothing was built.",
 } as const;

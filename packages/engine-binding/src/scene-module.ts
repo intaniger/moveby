@@ -570,6 +570,12 @@ export interface LoadInputs<Using extends object = object> {
   readonly assets?: readonly Asset[];
   /** Every using input outside `moveby.asset`, by path: `{ lamp: { start: 3 } }` for `lamp.start`. */
   readonly using?: Using;
+  /**
+   * How far ahead the road draws, in metres (view-distance.md). The page's value wins over the
+   * track's own (`viewDistance` in `road.json`); when neither sets one, the library draws to 200.
+   * A value that is not a number above 0 rejects the load with `VIEW_DISTANCE`, and nothing is built.
+   */
+  readonly viewDistance?: number;
 }
 
 /**
@@ -727,7 +733,7 @@ export async function loadTrack<Using extends object = object>(
       `${record.name}: cell ${record.cell} with a block of ${record.cols} × ${record.rows} is outside the track's atlas`,
     );
   }
-  const engine = Engine.from_config_bytes_with_rows(trackBytes, rows);
+  const engine = Engine.from_config_bytes_with_rows(trackBytes, rows, inputs.viewDistance);
   // The memory never grows, so this view of `out[]` stays valid.
   const out = new Float32Array(scene.$memory.buffer, table.outOffset, table.leaves.length);
   return new Track(engine, scene, table, plan, records, out);
