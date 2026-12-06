@@ -15,8 +15,6 @@ export const SENTENCES: Record<string, string> = {
     '`draw()` draws one frame, `draw(dynamic)` runs the scene module first, `reset()` drops each `delta` clock, and `ready` resolves when every image given as a URL has arrived.',
   Track:
     'What `loadTrack` gives you: the engine and the scene module. `track.engine` is the WebAssembly engine, and `track.engine.track_length()` is the length of the route in metres.',
-  // Ahead of the installed version until the pin moves (view-distance is implemented, unpublished):
-  // the signature above shows the members of the installed .d.ts, which has no viewDistance yet.
   LoadInputs:
     'The third argument of `loadTrack`: the asset records, each `using` input that is not an asset, and the `viewDistance` in metres — how far ahead the road draws. The page’s value wins over the track’s own; the default is 200.',
   Asset: 'One look record, as `asset()` makes it.',
@@ -33,7 +31,7 @@ export const SENTENCES: Record<string, string> = {
     'The error that the library’s JavaScript throws: an `Error` with a stable `code`. A fault that the engine finds, such as a cut track file in `loadTrack`, is a plain `Error` instead: see `ERROR_MESSAGES`.',
   ERROR_MESSAGES:
     'The message of every code. An error from the engine is a plain `Error` whose message is the code, so look that message up here.',
-  CORE_ERRORS: 'The codes of the route and of the track file.',
+  CORE_ERRORS: 'The codes of the route and of the track file, and of the view distance.',
   SCENE_ERRORS: 'The codes of `createScene` and its canvas, layer list and images.',
   SCENE_MODULE_ERRORS: 'The codes of loading and running a scene module.',
   ROAD_ERRORS: 'The codes of the road layer.',
