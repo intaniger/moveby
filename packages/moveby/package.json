@@ -1,6 +1,6 @@
 {
   "name": "@i7r.tech/moveby",
-  "version": "0.21.2-ywc",
+  "version": "0.21.3-ywc",
   "description": "A 3D road renderer: a Rust engine compiled to WebAssembly, raw WebGL passes, and a small scene language",
   "license": "Apache-2.0",
   "type": "module",
