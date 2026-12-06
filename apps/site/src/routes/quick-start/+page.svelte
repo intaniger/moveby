@@ -210,6 +210,11 @@
       atlas. Grass covers both sides from 0 m. From 250 m the right side is sand.
       From 450 m the right side is rock, and the left side keeps its grass.
     </li>
+    <li>
+      <code>"viewDistance": 250</code>: how far ahead the road draws, in metres.
+      The default is 200.
+      <a href="/reference/road-file/">The road file reference</a> has the row.
+    </li>
   </ul>
   <Callout kind="note" label="Three rules for the whole file">
     <ol>
