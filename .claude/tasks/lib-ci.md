@@ -29,12 +29,14 @@ the log, `OIDC tripwires ✓ (id-token available, no token configured)`, ship co
 tarball members, `vite: ok` / `plain: ok` / `publish: dry-run ok`, the publish step skipped, wall
 3m20s.
 
-**Open at the release:** the npm docs say `repository.url` in `package.json` "must exactly match
-your GitHub repository". `packages/moveby/package.json` has no `repository` field. Whether npm
-enforces this when no provenance is generated (a private source repository) is unverified. Adding
-the field changes the shipped manifest and puts the repository URL on a public package page, so it
-is Tiger's call. A failed publish burns no version: the fix is a new commit and a new release,
-inside the two-day window.
+**`repository` field — added by Tiger's word, 2026-12-07.** The npm docs say `repository.url` in
+`package.json` "must exactly match your GitHub repository"; the field was absent. It now reads
+`git+https://github.com/intaniger/moveby.git` with `directory: packages/moveby`. Whether npm
+enforces the match when no provenance is generated (a private source repository) stays unverified,
+so the field removes the risk instead of testing it. The package's 7 pack and type tests pass and
+`npm pack --dry-run` shows 26 files and no warning. The URL shows on the public package page.
+A failed publish burns no version: the fix is a new commit and a new release, inside the two-day
+window.
 
 **T3 + T4 by Tiger's executive order + T5 WAIVER** ("TAKE OFF CLEARANCE … EVERY Phases
 CONTINUOUSLY WITHOUT T5 gates interruption", citing `CLAUDE.md:167`; R8 on `OQ = ∅`), standing T5
