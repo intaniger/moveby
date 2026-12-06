@@ -16,7 +16,7 @@
     "@repo/engine-binding": "workspace:*",
     "@repo/wasm-engine": "workspace:*",
     "ajv": "^8.17.1",
-    "moveby-lang": "git+ssh://git@github.com/intaniger/moveby-lang.git#d694e20a85ba1b75096a8b1d7c4d88d37bde5de8"
+    "@i7r.tech/moveby-lang": "0.21.0-ywc"
   },
   "devDependencies": {
     "@types/node": "^22"

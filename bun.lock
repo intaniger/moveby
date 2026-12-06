@@ -19,7 +19,7 @@
     },
     "packages/moveby": {
       "name": "@i7r.tech/moveby",
-      "version": "0.0.21-ywc",
+      "version": "0.21.3-ywc",
       "bin": {
         "moveby": "./bin/moveby.js",
       },
@@ -36,10 +36,10 @@
         "moveby": "./src/cli.ts",
       },
       "dependencies": {
+        "@i7r.tech/moveby-lang": "0.21.0-ywc",
         "@repo/engine-binding": "workspace:*",
         "@repo/wasm-engine": "workspace:*",
         "ajv": "^8.17.1",
-        "moveby-lang": "git+ssh://git@github.com/intaniger/moveby-lang.git#d694e20a85ba1b75096a8b1d7c4d88d37bde5de8",
       },
       "devDependencies": {
         "@types/node": "^22",
@@ -62,6 +62,8 @@
     "@chevrotain/utils": ["@chevrotain/utils@12.0.0", "", {}, "sha512-lB59uJoaGIfOOL9knQqQRfhl9g7x8/wqFkp13zTdkRu1huG9kg6IJs1O8hqj9rs6h7orGxHJUKb+mX3rPbWGhA=="],
 
     "@i7r.tech/moveby": ["@i7r.tech/moveby@workspace:packages/moveby"],
+
+    "@i7r.tech/moveby-lang": ["@i7r.tech/moveby-lang@0.21.0-ywc", "", { "dependencies": { "langium": "~4.3.0" } }, "sha512-PaRXsEhQvNZqSQjwmlQ/c189kw1PlCXc9/gwBJWHy1Qf36WpVU23UbFfx56ACs/QSBMWAGZZdZA8tA9AE3844A=="],
 
     "@repo/engine-binding": ["@repo/engine-binding@workspace:packages/engine-binding"],
 
@@ -90,8 +92,6 @@
     "langium": ["langium@4.3.1", "", { "dependencies": { "@chevrotain/regexp-to-ast": "~12.0.0", "chevrotain": "~12.0.0", "chevrotain-allstar": "~0.4.3", "vscode-languageserver": "~10.0.1", "vscode-languageserver-protocol": "~3.18.1", "vscode-languageserver-textdocument": "~1.0.13", "vscode-languageserver-types": "~3.18.0", "vscode-uri": "~3.1.0" } }, "sha512-4lmkLHytLXD5pvyL0PKUj1LCNpgzv9s8luH+GbWXHG45QLmO6PlFXrCUghDN5BfcFTlaQyXpXiaSl8A28Xep8w=="],
 
     "lodash-es": ["lodash-es@4.18.1", "", {}, "sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A=="],
-
-    "moveby-lang": ["moveby-lang@git+ssh://git@github.com/intaniger/moveby-lang.git#d694e20a85ba1b75096a8b1d7c4d88d37bde5de8", { "dependencies": { "langium": "~4.3.0" } }, "d694e20a85ba1b75096a8b1d7c4d88d37bde5de8"],
 
     "react": ["react@19.3.1", "", {}, "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="],
 

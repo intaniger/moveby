@@ -337,21 +337,18 @@ installs, and `bun.lock` holds the full commit hash.
     Phase 3 test pins the read for each code, so a change of wording turns a test red.
     *Claude's reading, confirmed by Tiger 2026-12-02: when the read finds no object, the line prints the file only.*
     *Claude's reading, confirmed by Tiger 2026-12-02: the codes `ATLAS_SCHEMA`, `ATLAS_MISSING` and `FONT_SCHEMA`.*
-13. **The compiler is a git dependency** (decision 87, Q54 = (d)). `packages/moveby-build/package.json`
-    names `"moveby-lang": "git+ssh://git@github.com/intaniger/moveby-lang.git#<commit>"`. ride's
-    `exports` gets `"bun": "./src/index.ts"`, so `import 'moveby-lang'` loads the source with no build.
-    `bun.lock` pins the commit. **The cost:**
-    - The command runs on bun only. Node 22 needs a loader (`tsx` and `--conditions=bun`).
-    - Each machine that installs moveby needs SSH access to the private repository, CI too.
-    - Each change of the language needs a push in ride and a new commit hash here.
-    - An edit of ride and moveby together needs a link step (`bun link`).
-    - The `bun` line is a change in ride, on ride's board. On 2026-12-02 it is in Tiger's working tree,
-      not committed. This row depends on that commit.
-
-    *Claude's reading, confirmed by Tiger 2026-12-02: `tsc` reads a local `declare module 'moveby-lang'` file in
-    `packages/moveby-build/`. A `tsc` that reads ride's source gave 468 errors under this package's
-    flags. The cost: a second home for the compiler's types, which can drift with no warning. The other
-    way: ride points `types` at a file that git holds.*
+13. **The compiler is the npm package `@i7r.tech/moveby-lang`** (decision 87 as amended: ride's
+    `publish-package` plan made the package publishable — decisions 90, 116 — and Tiger published
+    `0.21.0-ywc` on 2026-12-07; Tiger ordered the moveby-side switch the same day).
+    `packages/moveby-build/package.json` names `"@i7r.tech/moveby-lang": "0.21.0-ywc"`, one exact
+    pin, and `bun.lock` holds its integrity hash. ride's `exports` keeps `"bun": "./src/index.ts"`
+    (decision 94 keeps it for good), so bun loads the source with no build. The git dependency's
+    costs are gone: no SSH for an install, no commit-hash bump per language change, no link step.
+    **The cost now:** each language release needs a version and a publish in ride, and this package
+    bumps the pin to take it. `tsc` reads the package's shipped types (`out/src`, the `types`
+    export): the `declare module 'moveby-lang'` shim of the git dependency is deleted, and its
+    second-home drift cost with it. (A `tsc` that reads ride's source gave 468 errors under this
+    package's flags — Tiger's confirmed reading of 2026-12-02, which the shipped types replace.)
 14. **The watch watches folders, with a filter** (decision 89, Q56 = (c)). It watches the folder of each
     file of interest, and keeps the events of those files only. The filter drops the three outputs and
     the temporary files of Decision 6. **The cost:** the outputs in a watched folder give events, and

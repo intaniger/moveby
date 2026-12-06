@@ -6,7 +6,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { Resolver } from "moveby-lang";
+import type { Resolver } from "@i7r.tech/moveby-lang";
 import { SHEET_FILES, build, type BuildInputs, type BuildResult, type InputFile } from "./build";
 import type { SheetName } from "./atlas";
 import { diagnosticLine } from "./diagnostics";
