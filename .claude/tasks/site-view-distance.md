@@ -11,6 +11,34 @@
 <!-- Authorship register: ASD-STE100 for the plan prose (CLAUDE.md §5). Identifiers, paths and
      file:line citations stay exact. The site's own page copy follows the site's voice (§5.2). -->
 
+## Status — latest (2026-12-07)
+
+`implemented` on the branch, delivered as **PR #11** (`rfc/site-view-distance`), not merged. The
+merge and T8 are Tiger's.
+
+The gate this row waited on — view-distance `approved` + published — cleared when Tiger published
+and the pin moved to `0.21.4-ywc` (`a720a37`). Two facts of the Context section are stale, both
+corrected by probe before the build:
+
+- The installed CLI **accepts** `"viewDistance": 250`. The `ROAD_SCHEMA` refusal of 2026-12-05 was
+  probed against a pre-view-distance install. The `0.21.4-ywc` CLI builds the sample with the key.
+- The installed `.d.ts` **has** `viewDistance` in `LoadInputs`. The ahead-of-pin comment above the
+  `LoadInputs` sentence is deleted; the sentence itself stays (it shipped on `main` as `a6d0125`).
+
+**Built here:** the sample key (appended last in `road.json`, so the landing page's pinned lines
+[4,10] window holds), the Quick Start bullet, the `CORE_ERRORS` sentence, and
+`tests/view-distance.test.mts`. The far edge was probed before the assertion was pinned: actual
+`0.0010707260…`, expected `CAMERA_DEPTH / 250.25 = 0.0010707259…` (the f32 of the same number; the
+200 m default sits 25 % away, so the test bites).
+
+**Gate:** `bun run --cwd apps/site build` green; `test` **96 = 95 + 1, 89 pass / the 7 documented
+base fails, fail set identical to the baseline**; `check-types` 0/0; `check` once —
+`playground: ok`, `no WebGL: ok`, `consent: ok`.
+
+**Comprehension question, asked on PR #11** (this row holds no standing T5 waiver), awaits Tiger:
+which file does each page's `viewDistance` text come from at build time, and which of the two did
+this PR change?
+
 ## Summary
 
 `view-distance` makes the view distance a setting of the track and of the page. The site installs the
