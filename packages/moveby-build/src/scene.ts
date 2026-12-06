@@ -170,7 +170,9 @@ export function declarationOf(name: string, files: SceneFiles): Declaration | un
 function hostTableOf(bytes: Uint8Array): HostTable {
   let module: WebAssembly.Module;
   try {
-    module = new WebAssembly.Module(bytes);
+    // The DOM's BufferSource names ArrayBufferView<ArrayBuffer>; a file read gives
+    // Uint8Array<ArrayBufferLike>. A module file is plain-buffer backed.
+    module = new WebAssembly.Module(bytes as BufferSource);
   } catch (error) {
     // Bytes that are no WebAssembly at all: not a scene module this library reads (`loadTrack`'s rule).
     throw new MovebyError("SCENE_HOST", `${SCENE_MODULE_ERRORS.SCENE_HOST} (${reasonOf(error)})`);
