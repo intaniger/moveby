@@ -10,7 +10,7 @@
 //                        the tooling engine beside it, and moveby-lang's compiler with its
 //                        `parse-worker.mjs` (decision 98)
 //
-// Run `bun install` once first: the workspace links and the moveby-lang git dependency must be in
+// Run `bun install` once first: the workspace links and the moveby-lang dependency must be in
 // place. The engine's ship build runs as the build's first step, so `dist/engine/` always holds the
 // nightly recipe's bytes (the `nightly-2025-10-27` toolchain must be installed).
 //
@@ -164,18 +164,18 @@ function relativeImport(folder: string, target: string): string {
 
 // ── The command bundle ─────────────────────────────────────────────────────────
 
-/// moveby-lang resolves to its TypeScript source through the workspace's `"bun"` export line
-/// (decision 87), so the bundle compiles the same source the repository tests.
-const RIDE = Bun.resolveSync("moveby-lang", MOVEBY_BUILD);
+/// moveby-lang resolves to its TypeScript source through the package's `"bun"` export line
+/// (decision 94 keeps it), so the bundle compiles the same source the repository tests.
+const RIDE = Bun.resolveSync("@i7r.tech/moveby-lang", MOVEBY_BUILD);
 
 /// The command's two workspace imports stay external through the bundling (their code is the
 /// bundles and files this build ships beside the command), and the build rewrites the emitted bare
 /// specifiers to the shipped paths — the same recipe as the page bundle, on the command's static
-/// imports. moveby-lang becomes `bin/index.js` (the compiler bundle), so the worker's own
+/// imports. moveby-lang's compiler becomes `bin/index.js`, so the worker's own
 /// `import("./index.js")` — the file it expects beside itself — is that bundle. The tooling engine
 /// stays the flavor's own file: its glue reads its `.wasm` from beside itself.
 const COMMAND_SPECIFIERS: [string, string][] = [
-  ["moveby-lang", "./index.js"],
+  ["@i7r.tech/moveby-lang", "./index.js"],
   ["@repo/wasm-engine/tooling", "./tooling/wasm_engine.cjs"],
 ];
 

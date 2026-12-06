@@ -24,7 +24,7 @@ import type {
   Resolver,
   ToWasmResult,
   WasmDiagnostic,
-} from "moveby-lang";
+} from "@i7r.tech/moveby-lang";
 import type { Diagnostic } from "./diagnostics";
 
 /** The two calls of the language that a build makes. The core takes it as an input (`language.ts` holds the real one), so a test can stand in for a compiler that refuses or throws in a way the real one does not. */

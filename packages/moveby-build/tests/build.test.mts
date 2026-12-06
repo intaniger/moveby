@@ -1,7 +1,7 @@
 // One build, end to end, through the core (moveby-build Phase 2): the three inputs in, the three
-// outputs out. The compiler is the git dependency, so each build here also says that the dependency
-// compiles the guide scene. The engine is the gate build: run `bun run --cwd packages/wasm-engine
-// build:stable` once.
+// outputs out. The compiler is the `@i7r.tech/moveby-lang` npm dependency, so each build here also
+// says that the dependency compiles the guide scene. The engine is the gate build: run `bun run
+// --cwd packages/wasm-engine build:stable` once.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +54,7 @@ const inputs = (road: string, atlas: string): BuildInputs => ({
 /// The guide scene on its one-segment road, from the files on disk.
 const guide = (): BuildInputs => inputs(text('road.json'), text('atlas.json'))
 
-/// A build with the real compiler: the git dependency.
+/// A build with the real compiler: the `@i7r.tech/moveby-lang` dependency.
 const compile = (inputs: BuildInputs): Promise<BuildResult> => build(inputs, language)
 
 /// The guide scene's one asset, as the binding's fixtures declare it.
@@ -138,8 +138,9 @@ it('the same inputs give the same three files twice', async () => {
 })
 
 it('the scene.wasm of the guide scene is the committed fixture, byte for byte', async () => {
-  // The binding's fixtures come from the language at commit 89a7840. The dependency is pinned to
-  // d694e20, which changed no compiler source. So this is an anchor no code of this package wrote.
+  // The binding's fixtures come from moveby-lang 0.21.0-ywc (rebuilt at ride 5a43848). The
+  // dependency is pinned to the npm package at that version. So this is an anchor no code of this
+  // package wrote.
   const files = filesOf(await compile(guide()))
   expect(Buffer.from(files['scene.wasm']).equals(file(FIXTURES.guide!.module!))).toBe(true)
 })

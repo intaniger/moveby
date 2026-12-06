@@ -688,7 +688,7 @@ TypeScript binding, and a scene language. It was extracted from `~/works/interac
 |------|---------------|
 | `packages/wasm-engine/` | the Rust crate, with three build flavors: `studio` on, `studio` off, and `tooling` |
 | `packages/engine-binding/` | the TypeScript binding and the GLSL shaders |
-| `packages/moveby-build/` | the build-time TypeScript: the `road.json` and `atlas.json` schemas, their readers, the encoder, and the `moveby build` command (`src/cli.ts`). Its compiler, `moveby-lang`, is a git dependency on a private repository, so `bun install` needs SSH |
+| `packages/moveby-build/` | the build-time TypeScript: the `road.json` and `atlas.json` schemas, their readers, the encoder, and the `moveby build` command (`src/cli.ts`). Its compiler is the npm package `@i7r.tech/moveby-lang`, pinned at one exact version |
 | `packages/moveby/` | the published package `@i7r.tech/moveby`: its build (`scripts/build.ts`: the binding bundled, the engine's ship core, the `.d.ts`, and the `moveby` command in `bin/`), its pack and type tests, and the smoke (`scripts/smoke.mts`: a Vite project and a plain HTML page from the packed tarball) |
 | `apps/site/` | the documentation and playground site (SvelteKit, `adapter-static`, Vercel). **Outside the root workspace**: it has its own `package.json` and `bun.lock`, and installs `@i7r.tech/moveby` from npm at one exact version (decisions 107, 112). Its samples (`samples/`) are real files that its tests build and type-check |
 | `.claude/tasks/_library-extraction.md` | **the board**: the single source of truth for scheduling |
@@ -700,7 +700,7 @@ board above.
 
 | Command | What it proves |
 |---------|----------------|
-| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once, the package build of `packages/moveby` once, and the compiler that `bun install` fetches: `moveby-lang` is a git dependency on a private repository, so the install needs SSH) |
+| `bun run test` (at the repository root) | all tests: the Rust tests in the three flavors, then the bun tests (they need `build:stable` once, the package build of `packages/moveby` once, and the compiler that `bun install` fetches: `@i7r.tech/moveby-lang` comes from the npm registry) |
 | `cargo test`, `cargo test --no-default-features` and `cargo test --no-default-features --features tooling` (in `packages/wasm-engine/`) | the Rust tests, in the three flavors |
 | `bun run --cwd packages/wasm-engine test:wasm` | the JS-boundary tests, in the three flavors |
 | `bun test` (at the repository root) | the binding tests, the error-code test, the GL spy, the scene module's tests against the real engine, and the `moveby-build` tests, and the pack, comments and type tests of `packages/moveby` (they need `build:stable` once, and the package's tests need `bun run --cwd packages/moveby build` once — that build runs the engine's ship `build:core`, so it needs the pinned nightly; `bunfig.toml` preloads `packages/engine-binding/tests/wasm-exports.ts`, through which bun loads the engine) |
