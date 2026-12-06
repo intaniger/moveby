@@ -4,10 +4,37 @@
 
 ## Status — latest (2026-12-07)
 
-`verified:2 of 3`. Phases 1 and 2 are built and gated. Phase 3 waits on Tiger's two acts: the
-granular `NPM_TOKEN` secret (absent from the repository on 2026-12-07) and the release cut at
-https://github.com/intaniger/moveby/releases/new. `publish.yml` is on `main` at `1312a95`, so the
-tagged commit has the workflow. T8 is Tiger's to ask for.
+`verified:2 of 3`. Phases 1 and 2 are built and gated. Phase 3 waits on one act of Tiger's: the
+release cut at https://github.com/intaniger/moveby/releases/new (a version bump first). npm
+publishes through **trusted publishing**, so no token exists. `publish.yml` is on `main` at
+`cd5f8c8`, so the tagged commit has the workflow. T8 is Tiger's to ask for.
+
+**Deadline.** Tiger registered the trusted publisher on 2026-12-07; npm shows it as "Pending
+validation". The first successful publish must land before **2026-12-08 19:32 UTC
+(2026-12-09 02:32 ICT)**, or the entry expires and can no longer be used or edited (npm docs,
+"Trusted publishing": two days). The first successful publish is the only validation: npm does not
+check the entry when it is saved, and a dry run cannot exercise OIDC.
+
+**Auth changed — owner-directed, 2026-12-07 (Decision 8).** The token plan is gone. Tiger added the
+trusted publisher for `intaniger/moveby` + `publish.yml`. `cd5f8c8` follows: the job gains
+`id-token: write`; `setup-node` loses `registry-url` (its placeholder `_authToken` could shadow
+OIDC); npm is pinned at 11.21.3 (the docs ask for npm 11.5.1 or later and Node 22.14.0 or later;
+Node 22 ships npm 10); a tripwire step fails the run, a dry run included, when the id-token
+permission is missing or a token is configured; `NPM_TOKEN` is gone from the file. The repository
+holds no secret (`gh secret list` is empty) and no `.npmrc`. This replaces the earlier
+"create `NPM_TOKEN`" request. D89 is re-authored for the new mechanism; the old question assumed the
+token. Phase 2's `verified:2` stood on run `47690496275` with the old file. **The dry run
+`47692493509` of `cd5f8c8` re-verifies it:** green end to end, node v22.23.5 and npm 11.21.3 in
+the log, `OIDC tripwires ✓ (id-token available, no token configured)`, ship core 144 065 B, 26
+tarball members, `vite: ok` / `plain: ok` / `publish: dry-run ok`, the publish step skipped, wall
+3m20s.
+
+**Open at the release:** the npm docs say `repository.url` in `package.json` "must exactly match
+your GitHub repository". `packages/moveby/package.json` has no `repository` field. Whether npm
+enforces this when no provenance is generated (a private source repository) is unverified. Adding
+the field changes the shipped manifest and puts the repository URL on a public package page, so it
+is Tiger's call. A failed publish burns no version: the fix is a new commit and a new release,
+inside the two-day window.
 
 **T3 + T4 by Tiger's executive order + T5 WAIVER** ("TAKE OFF CLEARANCE … EVERY Phases
 CONTINUOUSLY WITHOUT T5 gates interruption", citing `CLAUDE.md:167`; R8 on `OQ = ∅`), standing T5
@@ -128,7 +155,7 @@ Tiger                GitHub                      runner                       np
   │                    │                            │ the ship build + the pack │
   │                    │                            │ the smoke (Chrome)        │
   │                    │                            ├── npm publish ───────────►│
-  │                    │                            │   NODE_AUTH_TOKEN         │
+  │                    │                            │   OIDC identity token     │
 ```
 
 **The runner.** The `macos-15` arm64 image holds Google Chrome 158, Node 22, and rustup (image
@@ -172,10 +199,15 @@ every push. The cost concentrates there.
 7. **Caching: `actions/cache` on the cargo and bun stores, keyed by the lockfiles.** First-party, so
    the "only `actions/*`" rule holds. No cache was rejected: simple, but with minutes at ~10×, every
    saved minute is ten Linux minutes. **Cost:** two cache paths to keep honest.
-8. **One npm credential, one step.** A granular access token scoped to `@i7r.tech/moveby` (read and
-   write) lives in the secret `NPM_TOKEN`. Only the publish step reads it. The classic automation
-   token was rejected: it writes every package of the account. **Cost:** granular tokens expire;
-   Tiger re-issues one when they do.
+8. **No npm credential is stored: npm publishes through trusted publishing (OIDC).** The registry
+   holds a trusted publisher entry for `intaniger/moveby` + `publish.yml` (Tiger's act, 2026-12-07).
+   The job asks GitHub for a short-lived identity token (`id-token: write`), and npm trades it for a
+   publish credential. No secret, nothing to expire or leak. A granular `NPM_TOKEN` (the first
+   draft) and a classic automation token were rejected: both are a stored credential. **Cost:**
+   `id-token: write` covers every step of the job, not only the publish step (a permission cannot
+   scope to one step; a second job would need a hand-off of the built tarball and a second macOS
+   run). npm is a pinned tool (11.21.3) to keep current. The entry validates only on the first
+   real publish, within two days of its creation, and a dry run cannot test it.
 9. **The dist-tag follows the version form.** A prerelease-suffix version (`0.21.4-ywc`) publishes
    with `--tag ywc`. A full version (`0.22.0`) publishes with `--tag latest`. Tiger chose this on
    2026-12-07 (OQ1 = b; decision 117). **Cost:** `latest` stays at `0.21.3-ywc` — itself a
@@ -213,8 +245,8 @@ every push. The cost concentrates there.
 ### Phase 2 — the publish workflow, proven dry (`publish.yml`)
 
 1. Write `.github/workflows/publish.yml`: `on: release: types: [published]` plus `workflow_dispatch`
-   with a `dry_run` input (default `true`). `permissions: contents: read`. `concurrency: publish`,
-   never cancelled.
+   with a `dry_run` input (default `true`). `permissions: contents: read` (the job adds
+   `id-token: write`, Decision 8). `concurrency: publish`, never cancelled.
 2. The guards, before any expensive step: read the tag from the release; strip one leading `v`; read
    `packages/moveby/package.json`; refuse on mismatch, printing both values. A dispatch holds no tag:
    the guard is skipped, and the run stops at the dry run.
@@ -224,7 +256,7 @@ every push. The cost concentrates there.
    `npm publish --dry-run`.
 4. The publish step, release events only (`if: github.event_name == 'release'`): `npm publish` in
    `packages/moveby`, `--access public`, `--tag` derived from the version — a prerelease suffix →
-   `ywc`, a full version → `latest` (Decision 9) — `NODE_AUTH_TOKEN` in the environment, the
+   `ywc`, a full version → `latest` (Decision 9) — no token and no `--provenance` (Decision 8), the
    registry named. The step prints the version and the dist-tag before it runs.
 5. **Test gate (objective):** a `workflow_dispatch` dry run on `main` is green end to end: guards,
    gates, ship build, smoke, dry-run publish. Its log prints the core `.wasm` size and the tarball's
@@ -265,7 +297,9 @@ every push. The cost concentrates there.
 
 - [ ] Every tool version is named in the workflows: rustc `1.94.1` (default), `nightly-2025-10-27`
       (plus `rust-src`), wasm-pack `0.15.1`, bun `1.3.10`, Node 22.
-- [ ] `permissions: contents: read` on both files. Only the publish step sees `NPM_TOKEN`.
+- [ ] `permissions: contents: read` on `ci.yml`. `publish.yml` adds `id-token: write` on its one job.
+      No npm token exists: no secret, no `NODE_AUTH_TOKEN`, no `_authToken` in the runner's npm
+      config. A tripwire step proves it on every run, a dry run included.
 - [ ] Each run's log prints its wall time (the macOS minutes are the cost driver).
 - [ ] Only first-party `actions/*` are used, each pinned.
 
@@ -280,9 +314,10 @@ every push. The cost concentrates there.
   is attached to the release.
 - **Coverage, benchmarks, or a matrix of runners.**
 - **The site's tests and playground check in CI.** They stay local until a later row.
-- **Provenance.** `npm publish --provenance` needs `id-token: write` and a `repository` field in
-  `packages/moveby/package.json` (absent today), and whether a private source repository can sign is
-  unverified (npm docs, "Provenance"). A later row can add it in one line once verified.
+- **Provenance.** `npm publish --provenance` fails from a private source repository: npm generates
+  no provenance for one, even under trusted publishing (npm docs, "Trusted publishing"). It also
+  needs a `repository` field in `packages/moveby/package.json` (absent today). A later row can add
+  it if the repository turns public.
 
 ## Open Questions
 
@@ -302,7 +337,9 @@ are preferred" (2026-12-07).
 - **The workflow never edits the repository's files.** A mismatch refuses; it never fixes.
 - **No flag answers a prompt** (`feedback_ci_non_interactive_not_yes`). Every target is named: the
   package directory, the registry, the dist-tag.
-- **Only the publish step reads `NPM_TOKEN`.** `permissions: contents: read` on both files.
+- **No npm token exists** (Decision 8). `ci.yml` holds `permissions: contents: read` only;
+  `publish.yml` adds `id-token: write` on its one job. Setup-node's `registry-url` stays out: it
+  would write a placeholder `_authToken`.
 
 ## Sub-tasks
 
@@ -320,11 +357,12 @@ are preferred" (2026-12-07).
 | The release event (activity types; drafts; prereleases; `GITHUB_REF`) | GitHub docs, "Events that trigger workflows", section `release` (read 2026-12-07) |
 | The runner image (Chrome 158; Node 22; rustup; no wasm-pack) | `actions/runner-images`, `images/macos/macos-15-arm64-Readme.md`, image `20261130.0572.1` (read 2026-12-07) |
 | The minute rates (`$0.062` macOS / `$0.006` Linux; private repositories draw from included compute) | GitHub docs, "Actions runner pricing" (read 2026-12-07) |
-| The npm credential and the dist-tag | npm docs, "Access tokens", "dist-tag" (Tier 2) |
+| The npm credential: trusted publishing (npm ≥ 11.5.1, Node ≥ 22.14.0, `id-token: write`, `repository.url` match, provenance skipped for private repositories, two-day validation window) | npm docs, "Trusted publishing" (read 2026-12-07; Tier 2) |
+| The dist-tag | npm docs, "dist-tag" (Tier 2) |
 | The registry state (five versions; `latest` = `0.21.3-ywc`) | `npm view @i7r.tech/moveby` (2026-12-07) |
 | The smoke this row calls | `packages/moveby/scripts/smoke.mts` |
 | The ship build this row calls | `packages/moveby/scripts/build.ts`; `packages/wasm-engine/package.json` (`build:core`) |
 | The CI conduct rule | memory, `feedback_ci_non_interactive_not_yes.md` |
 | The workflows | `.github/workflows/ci.yml`, `.github/workflows/publish.yml` |
-| The runs | `47690052711` = Phase 1's green gate (810 / 77 / 315, wall 3m9s) · `47690496275` = Phase 2's green dry run (144 065 B, 26 members, publish skipped) · `47688908936` red (bun.sh DNS) · `47689319619` green, clock printed 0m0s |
+| The runs | `47690052711` = Phase 1's green gate (810 / 77 / 315, wall 3m9s) · `47690496275` = Phase 2's green dry run (144 065 B, 26 members, publish skipped) · `47692493509` = the dry run of the OIDC file `cd5f8c8` (tripwires ✓, 144 065 B, 26 members, publish skipped, wall 3m20s) · `47688908936` red (bun.sh DNS) · `47689319619` green, clock printed 0m0s |
 | No `ENGINE_FOUNDATIONS.md` card | this row writes no engine code; it only calls the gates |
