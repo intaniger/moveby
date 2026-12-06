@@ -10,9 +10,12 @@
 # actions/checkout lands on the tagged commit, so everything runs on the exact bytes the tag names.
 #
 # Tools, each named: rustc 1.94.1 (default) + clippy, nightly-2025-10-27 + rust-src, wasm-pack
-# 0.15.1, bun 1.3.10, Node 22. Only first-party actions/*, each pinned by SHA. Only the publish
-# step reads NPM_TOKEN.
-name: publish
+# 0.15.1, bun 1.3.10, Node 22, npm 11.21.3. Only first-party actions/*, each pinned by SHA.
+#
+# No npm token exists. npm publishes through trusted publishing (OIDC): the registry holds a trusted
+# publisher entry for this repository and this file name (publish.yml), and the job asks GitHub for a
+# short-lived identity token (`id-token: write`). The publish step is the only step that talks to
+# the registry for writing.
 
 on:
   release:
@@ -35,6 +38,11 @@ jobs:
   publish:
     name: prove, build, smoke, publish (macOS arm64)
     runs-on: macos-15
+    # A job-level block replaces the workflow-level one, so contents: read is stated again. The
+    # id-token permission covers every step of the job; npm is the only tool that asks for the token.
+    permissions:
+      contents: read
+      id-token: write
     # macOS minutes cost about ten Linux minutes in this private repository; a hung run stops here.
     timeout-minutes: 120
     steps:
@@ -97,13 +105,26 @@ jobs:
           npm install -g bun@1.3.10
           bun --version
 
-      # Node 22 and the registry the publish step writes to. setup-node records the registry in
-      # ~/.npmrc; the publish step's NODE_AUTH_TOKEN fills it. No other step holds a token.
-      - name: node 22, with the npm registry URL
+      # No `registry-url` input: with it, setup-node writes an `_authToken=${NODE_AUTH_TOKEN}` line to
+      # ~/.npmrc and exports a placeholder token, and npm could take that path instead of OIDC.
+      - name: node 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later (npm docs, "Trusted
+      # publishing"); Node 22 ships npm 10. The tripwires run on a dry run too, so a release never
+      # finds a missing id-token permission or a stray token for the first time. OIDC itself cannot
+      # be dry-run: the first real publish validates the trusted publisher.
+      - name: npm 11.21.3, and the OIDC tripwires
+        run: |
+          npm install -g npm@11.21.3
+          echo "node $(node --version), npm $(npm --version)"
+          test "$(npm --version)" = "11.21.3"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || { echo "id-token: write is missing"; exit 1; }
+          test -z "${NODE_AUTH_TOKEN:-}" || { echo "NODE_AUTH_TOKEN is set; OIDC would not be used"; exit 1; }
+          if npm config list | grep -q _authToken; then echo "an _authToken is configured"; exit 1; fi
+          echo "OIDC tripwires ✓ (id-token available, no token configured)"
 
       # `bun install` is frozen in CI: Actions sets CI=true, so bun refuses to change the lockfile.
       - name: bun install
@@ -172,6 +193,8 @@ jobs:
       # The dist-tag follows the version form (decision 117): a prerelease suffix → `ywc`, a full
       # version → `latest`. The step prints the version and the dist-tag before it runs. A re-run of
       # a finished release fails loudly here — the version already exists, and npm never overwrites.
+      # No token and no --provenance: npm exchanges the job's OIDC token for a publish credential,
+      # and provenance is not generated for a private source repository.
       - name: publish
         if: github.event_name == 'release'
         working-directory: packages/moveby
@@ -183,8 +206,6 @@ jobs:
           esac
           echo "publishing $version with dist-tag $tag"
           npm publish --access public --tag "$tag" --registry https://registry.npmjs.org
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: wall time
         if: always()
