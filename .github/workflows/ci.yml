@@ -24,6 +24,9 @@ jobs:
     # macOS minutes cost about ten Linux minutes in this private repository; a hung run stops here.
     timeout-minutes: 90
     steps:
+      - name: start the clock
+        run: date +%s > /tmp/moveby-run-start
+
       - name: checkout (pinned v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
 
@@ -124,4 +127,6 @@ jobs:
 
       - name: wall time
         if: always()
-        run: echo "this run took $((SECONDS / 60))m$((SECONDS % 60))s (macOS minutes are the cost driver)"
+        run: |
+          start="$(cat /tmp/moveby-run-start)"
+          echo "this run took $(( ($(date +%s) - start) / 60 ))m$(( ($(date +%s) - start) % 60 ))s (macOS minutes are the cost driver)"
