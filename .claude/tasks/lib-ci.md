@@ -4,16 +4,22 @@
 
 ## Status — latest (2026-12-07)
 
-`verified:2 of 3`. Phases 1 and 2 are built and gated. Phase 3 waits on one act of Tiger's: the
-release cut at https://github.com/intaniger/moveby/releases/new (a version bump first). npm
-publishes through **trusted publishing**, so no token exists. `publish.yml` is on `main` at
-`cd5f8c8`, so the tagged commit has the workflow. T8 is Tiger's to ask for.
+`implemented` (3 of 3). Phases 1, 2 and 3 are built and gated. **Phase 3 — the first release:**
+The agent made the bump commit `f590034` (`0.21.4-ywc`) at Tiger's word, and Tiger published the
+prerelease `0.21.4-ywc` (tag `0.21.4-ywc`, on `f590034`). The `release` run
+`47693657584` is green: the tag guard passed (`tag: 0.21.4-ywc, package.json: 0.21.4-ywc`), the
+OIDC tripwires passed, the log printed `publishing 0.21.4-ywc with dist-tag ywc`, npm printed
+`Publishing to https://registry.npmjs.org/ with tag ywc and public access` and
+`+ @i7r.tech/moveby@0.21.4-ywc`, wall 3m35s. **The test gate holds:** `npm view
+@i7r.tech/moveby@0.21.4-ywc` answers (`repository.url` = `git+https://github.com/intaniger/moveby.git`),
+and `npm dist-tag ls` shows `ywc` → `0.21.4-ywc` and `latest` → `0.21.3-ywc` (unchanged; Decision 9).
+The registry holds six versions. npm publishes through **trusted publishing**, so no token existed
+at any point of the run. T8 is Tiger's to ask for.
 
-**Deadline.** Tiger registered the trusted publisher on 2026-12-07; npm shows it as "Pending
-validation". The first successful publish must land before **2026-12-08 19:32 UTC
-(2026-12-09 02:32 ICT)**, or the entry expires and can no longer be used or edited (npm docs,
-"Trusted publishing": two days). The first successful publish is the only validation: npm does not
-check the entry when it is saved, and a dry run cannot exercise OIDC.
+**Trusted publisher.** Tiger registered it on 2026-12-07 as "Pending validation", with a two-day
+window (to 2026-12-08 19:32 UTC). The first successful OIDC publish is the validation (npm docs,
+"Trusted publishing"); the publish landed on 2026-12-06 19:48 UTC by the runner's clock, inside the
+window. The card's status flip is Tiger's to confirm: the agent cannot read it.
 
 **Auth changed — owner-directed, 2026-12-07 (Decision 8).** The token plan is gone. Tiger added the
 trusted publisher for `intaniger/moveby` + `publish.yml`. `cd5f8c8` follows: the job gains
@@ -33,15 +39,15 @@ tarball members, `vite: ok` / `plain: ok` / `publish: dry-run ok`, the publish s
 `package.json` "must exactly match your GitHub repository"; the field was absent. It now reads
 `git+https://github.com/intaniger/moveby.git` with `directory: packages/moveby`. Whether npm
 enforces the match when no provenance is generated (a private source repository) stays unverified,
-so the field removes the risk instead of testing it. The package's 7 pack and type tests pass and
-`npm pack --dry-run` shows 26 files and no warning. The URL shows on the public package page.
-A failed publish burns no version: the fix is a new commit and a new release, inside the two-day
-window.
+so the field removed the risk instead of testing it; the first publish succeeded with it. The
+package's 7 pack and type tests pass and `npm pack --dry-run` shows 26 files and no warning. The URL
+shows on the public package page.
 
 **T3 + T4 by Tiger's executive order + T5 WAIVER** ("TAKE OFF CLEARANCE … EVERY Phases
 CONTINUOUSLY WITHOUT T5 gates interruption", citing `CLAUDE.md:167`; R8 on `OQ = ∅`), standing T5
-deferral — every phase advanced on its test gate alone; D88 and D89 booked (the board's §5) and
-asked in the build's final report.
+deferral — every phase advanced on its test gate alone; D88, D89 and D90 booked (the board's §5).
+D90 asks: the release run printed `publishing 0.21.4-ywc with dist-tag ywc`. Which `case` pattern
+picked `ywc`, and which version string would pick `latest`?
 
 **Base, recorded at `2101e11` before the first edit:** 810 Rust (270 × 3 flavors), 77 wasm
 (46 + 16 + 15), 315 bun / 0 fail (21 files), clippy 0 ×3 flavors with `-D warnings`, `.d.ts`
@@ -84,9 +90,10 @@ the run's last npm command. The publish step was skipped, and the registry is un
 - The push went over SSH: the gh OAuth token lacks the `workflow` scope, so HTTPS refused a push
   that adds workflow files.
 
-**Phase 3 — not run.** Its first step is Tiger's: bump the version, push, publish the release
-with the tag on that commit (a leading `v` is optional; the guard takes both). Its comprehension
-question books as D90 when the release run is green.
+**Phase 3 — `verified:3`.** The release run `47693657584` published `@i7r.tech/moveby@0.21.4-ywc`
+under `ywc` (see above). One departure from the plan's letter: the version-bump commit was the
+agent's, at Tiger's word ("make the version-bump commit: `0.21.4-ywc`"); the release itself was
+Tiger's act.
 
 ## Summary
 
@@ -366,5 +373,5 @@ are preferred" (2026-12-07).
 | The ship build this row calls | `packages/moveby/scripts/build.ts`; `packages/wasm-engine/package.json` (`build:core`) |
 | The CI conduct rule | memory, `feedback_ci_non_interactive_not_yes.md` |
 | The workflows | `.github/workflows/ci.yml`, `.github/workflows/publish.yml` |
-| The runs | `47690052711` = Phase 1's green gate (810 / 77 / 315, wall 3m9s) · `47690496275` = Phase 2's green dry run (144 065 B, 26 members, publish skipped) · `47692493509` = the dry run of the OIDC file `cd5f8c8` (tripwires ✓, 144 065 B, 26 members, publish skipped, wall 3m20s) · `47688908936` red (bun.sh DNS) · `47689319619` green, clock printed 0m0s |
+| The runs | `47690052711` = Phase 1's green gate (810 / 77 / 315, wall 3m9s) · `47690496275` = Phase 2's green dry run (144 065 B, 26 members, publish skipped) · `47693657584` = Phase 3's green release run (`0.21.4-ywc` published under `ywc`, wall 3m35s) · `47692493509` = the dry run of the OIDC file `cd5f8c8` (tripwires ✓, 144 065 B, 26 members, publish skipped, wall 3m20s) · `47688908936` red (bun.sh DNS) · `47689319619` green, clock printed 0m0s |
 | No `ENGINE_FOUNDATIONS.md` card | this row writes no engine code; it only calls the gates |
