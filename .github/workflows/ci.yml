@@ -1,0 +1,126 @@
+# ci.yml — the gates of CLAUDE.md §10, on a clean checkout. lib-ci (row 15), Phase 1.
+#
+# Answers a push to `main` and a hand-started workflow_dispatch. No secret is read; only
+# first-party actions/*, each pinned by SHA. The runner is macOS arm64 because the goldens of
+# lib-baseline-gate pass only there (packages/wasm-engine/tests/baseline_test.rs:39). The goldens
+# run; they are not skipped. GL_GOLDEN_BLESS stays unset — a digest change is a defect.
+#
+# Tools, each named: rustc 1.94.1 (default) + clippy, nightly-2025-10-27 + rust-src (the ship
+# builds inside check-types and the package build run it), wasm-pack 0.15.1, bun 1.3.10, Node 22.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: the gates (macOS arm64)
+    runs-on: macos-15
+    # macOS minutes cost about ten Linux minutes in this private repository; a hung run stops here.
+    timeout-minutes: 90
+    steps:
+      - name: checkout (pinned v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+
+      - name: the cargo store, keyed on Cargo.lock
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-pack
+            ~/.cargo/bin/.crates.toml
+            ~/.cargo/bin/.crates2.json
+          key: ${{ runner.os }}-cargo-${{ hashFiles('packages/wasm-engine/Cargo.lock') }}
+
+      - name: the bun store, keyed on bun.lock
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+
+      - name: rust 1.94.1 as the default toolchain, plus clippy and the wasm32 target
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal --component clippy
+          rustup target add wasm32-unknown-unknown --toolchain 1.94.1
+          rustup default 1.94.1
+          rustc --version
+
+      - name: nightly-2025-10-27, plus rust-src and the wasm32 target
+        run: |
+          rustup toolchain install nightly-2025-10-27 --profile minimal --component rust-src
+          rustup target add wasm32-unknown-unknown --toolchain nightly-2025-10-27
+          rustup run nightly-2025-10-27 rustc --version
+
+      - name: wasm-pack 0.15.1 (cargo install --locked; skipped when the cache holds it)
+        run: |
+          if [ "$(wasm-pack --version 2>/dev/null)" != "wasm-pack 0.15.1" ]; then
+            cargo install wasm-pack --version 0.15.1 --locked
+          fi
+          wasm-pack --version
+
+      - name: bun 1.3.10
+        run: |
+          curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.10"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          "$HOME/.bun/bin/bun" --version
+
+      # `bun install` is frozen in CI: Actions sets CI=true, so bun refuses to change the lockfile.
+      - name: bun install
+        run: bun install
+
+      - name: the gate build — bun run --cwd packages/wasm-engine build:stable
+        run: bun run --cwd packages/wasm-engine build:stable
+
+      # The pack, comments and type tests of packages/moveby read the package's own build output
+      # (dist/ and bin/); bunfig.toml names it as their one-time prerequisite. The ship recipe runs
+      # the engine's build:core, so the pinned nightly above is what compiles it.
+      - name: the package build — bun run --cwd packages/moveby build
+        run: bun run --cwd packages/moveby build
+
+      - name: gate — bun run test (Rust in three flavors, then the bun tests)
+        run: |
+          set +e
+          bun run test > /tmp/moveby-test.log 2>&1
+          rc=$?
+          tail -30 /tmp/moveby-test.log
+          echo "rust legs:"
+          grep -h "test result:" /tmp/moveby-test.log
+          echo "bun legs:"
+          grep -hE "^[[:space:]]*[0-9]+ (pass|fail)" /tmp/moveby-test.log | tail -4
+          echo "gate ✓ bun run test"
+          exit $rc
+
+      - name: gate — bun run --cwd packages/wasm-engine test:wasm (three flavors)
+        run: |
+          set +e
+          bun run --cwd packages/wasm-engine test:wasm > /tmp/moveby-test-wasm.log 2>&1
+          rc=$?
+          tail -30 /tmp/moveby-test-wasm.log
+          echo "wasm legs:"
+          grep -h "test result:" /tmp/moveby-test-wasm.log
+          echo "gate ✓ test:wasm"
+          exit $rc
+
+      - name: gate — cargo clippy --all-targets, three flavors, -D warnings
+        working-directory: packages/wasm-engine
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          echo "gate ✓ clippy (default)"
+          cargo clippy --all-targets --no-default-features -- -D warnings
+          echo "gate ✓ clippy (no-default-features)"
+          cargo clippy --all-targets --no-default-features --features tooling -- -D warnings
+          echo "gate ✓ clippy (tooling)"
+
+      - name: gate — bun run check-types
+        run: |
+          bun run check-types
+          echo "gate ✓ check-types"
+
+      - name: wall time
+        if: always()
+        run: echo "this run took $((SECONDS / 60))m$((SECONDS % 60))s (macOS minutes are the cost driver)"
