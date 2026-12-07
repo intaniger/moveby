@@ -658,6 +658,17 @@ export class Track {
     this.scene.$reset();
   }
 
+  /**
+   * The index of `name` in the engine's asset table, or −1 when the scene binds no such name.
+   * The table is the load's own: the records the page gave, in the order the scene binds them
+   * (`GatherPlan.assets`), so an index here is an index for `Engine.asset_cell_rect` and for the
+   * pass's write. `@internal` — the scene's `setAssetImage` reads it; a page never calls it, and
+   * the package's build strips it from the declarations (`stripInternal`).
+   */
+  assetIndex(name: string): number {
+    return this.plan.assets.indexOf(name);
+  }
+
   /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, or `tree.width`.
   private pathOf(slot: number): string {
     const leaf = this.plan.map[slot]!;

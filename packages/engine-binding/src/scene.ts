@@ -115,6 +115,7 @@ export const SCENE_ERRORS = {
   SCENE_NO_TRACK:
     "This scene draws an engine the page moves itself, so it takes no dynamic inputs: scene.draw({ … }) needs a track from loadTrack.",
   SCENE_ATLAS: "An image the scene names as a URL could not be fetched or decoded.",
+  SCENE_ASSET_IMAGE: "An asset's image was not written into the scenery sheet.",
   SCENE_IMAGE_SIZE: "An image the scene names is larger than the largest texture of this device.",
   SCENE_IMAGE_MISSING: "The sky of backdrop() is not a colour and holds no image.",
   SCENE_IMAGE_SHARE: "The share of a sky image is a number above 0 and at most 1.",
@@ -243,6 +244,16 @@ export interface Scene<Dynamic = never> {
   /// fetched or decoded, and with `SCENE_IMAGE_SIZE` when the sky image is larger than the device takes. A
   /// scene with no URL is ready at once.
   readonly ready: Promise<void>;
+  /// Write `image` into the cell block of the asset `name`, on the scenery sheet the GPU already
+  /// holds; the next `draw` shows it on every object that binds the asset (asset-image.md). The
+  /// scene declares the asset and its objects at the build, and the load fixes the cell (decision
+  /// 77) — the page gives only the image, at any time after the sheet is uploaded. The image fills
+  /// the block: give the record the image's shape, or the image stretches onto the card. Await
+  /// `ready` first when the sheet is a URL. A second write to one asset replaces the first.
+  /// Refusals, each a `SCENE_ASSET_IMAGE` before any GL call: a scene over an engine alone, an
+  /// unknown name, a sheet not uploaded, an image of 0 × 0, an `ImageData` of another size than
+  /// the block, and a sheet of another pixel size than its grid.
+  setAssetImage(name: string, image: TexImageSource): void;
 }
 
 /// The one scene class, under one interface: with a track its `draw(dynamic)` runs the scene module's
@@ -392,6 +403,21 @@ class LayeredScene implements Scene<object> {
 
   reset(): void {
     this.track?.reset();
+  }
+
+  /// The write, through the scenery pass (asset-image.md). The scene-side checks come first,
+  /// each with its case in the parentheses: an engine the page moves itself carries no scene
+  /// module, so no name has a table to be found in; an unknown name must be loud here, as it is
+  /// loud at the load (`SCENE_ASSET`); and a scene without a listed `scenery()` has no sheet to
+  /// write into. The pass refuses its own cases, and makes no GL call for any of them.
+  setAssetImage(name: string, image: TexImageSource): void {
+    if (!this.track) {
+      throw sceneError("SCENE_ASSET_IMAGE", "the scene draws an engine the page moves itself");
+    }
+    const index = this.track.assetIndex(name);
+    if (index < 0) throw sceneError("SCENE_ASSET_IMAGE", `no asset named ${name}`);
+    if (!this.scenery) throw sceneError("SCENE_ASSET_IMAGE", "the scene lists no scenery()");
+    this.scenery.setCellImage(index, image, "SCENE_ASSET_IMAGE", SCENE_ERRORS.SCENE_ASSET_IMAGE);
   }
 }
 
