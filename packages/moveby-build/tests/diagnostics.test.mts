@@ -213,6 +213,14 @@ describe("each checkScene code names its object's file and line", () => {
     ])
   })
 
+  it('SCENE_PROPERTY: a light with a part of yaw, pitch and cone. The detail names both lists', async () => {
+    const built = await moveby(['half-beam.moveby', ROAD, '--out', outputs('half-beam')])
+    const lamp = 'x, y, z, radius, color_r, color_g, color_b, glow'
+    expect(built.err).toEqual([
+      at('half-beam.moveby', 'SCENE_PROPERTY', `tower: a lamp takes exactly ${lamp}; a beam takes exactly ${lamp}, yaw, pitch, cone`),
+    ])
+  })
+
   it('SCENE_ASSET: an image whose argument is a number, not an asset', async () => {
     const built = await moveby(['literal-asset.moveby', ROAD, '--out', outputs('literal')])
     expect(built.err).toEqual([

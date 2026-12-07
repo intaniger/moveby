@@ -70,6 +70,7 @@ have exactly one home: the §-cards):
   cutout-vs-blend axis → **§13**; the bottleneck/measure method behind every Profile Gate →
   **§14**; culling & LOD → **§15**; the GPU machine model (warps/divergence, early-z & its
   disablers, bus-vs-VRAM bandwidth) → **§16**.
+- Light sources (falloff, cones, the fragment-stage limits) → **§17**.
 
 The **dated, point-in-time** architecture-decision record lives in the memory leaves
 ([[project-road-curve-architecture]], [[project-track-data-model]],
@@ -261,6 +262,17 @@ and current code are the **authoritative** layer; treat the leaves as history, v
 
 > *Failure mode:* sorting **a `discard` pass** near→far and expecting early-z savings — a discarding pass has early-z off (p. 1016), so the sort buys nothing there (the sprite pass sidesteps this by **blending**, not discarding — OQ4); banning warp-uniform branches as "divergence" (p. 32 says only divergent lanes pay); or arguing a VRAM pin on frame-time grounds when the measured story (§6) says the win is memory footprint.
 
+## §17. Light sources — a colour that scales the surface, by distance and by direction
+**Sector(s):** light · shader · caller  ·  **Source:** Real-Time Rendering 4e §5.1–§5.2 (the sum over lights Eq. 5.5 p. 107, with the cosine Eq. 5.6 p. 109; directional lights pp. 109–110; point lights and falloff pp. 110–114; spotlights pp. 114–115) + OpenGL ES 2.0 Programming Guide (8 varying vectors p. 91; uniform and varying packing pp. 94–95; 16 fragment uniform vectors p. 220; constant index and optional `highp` p. 221)  ·  **Principle link:** [[feedback-shader-branching]]
+
+**Fundamental:** A shaded colour is an unlit part plus one term for each light (Eq. 5.5, p. 107). Eq. 5.6 (p. 109) also scales each term by the clamped cosine `(l · n)+`; physically based models need it, stylized ones may leave it out. A point light gets weaker with distance. The physical law is the inverse square (Eq. 5.11, p. 111), with two problems: it has no limit at distance 0, and it never reaches 0 far away. A falloff that ends at a radius, with a slope of 0 there, solves the second one (Eq. 5.14, p. 113). Eq. 5.16, `(1 − (r/r_max)²)+²` (p. 114), is cheap and has neither problem. A spotlight multiplies that by a function of the angle to its axis, between a full-brightness inner cone and a dark outer one (Eq. 5.18, p. 115).
+
+**This project:** A scene is lit when its page lists `lighting()`; any other scene compiles the shader files without their `#ifdef LIGHTS` blocks, so it keeps its code and its GL calls (`engine-binding/tests/lit-sources.test.mts` pins it). `layers/light.rs` holds the rules of the values and the per-frame work: `fill` moves each light to camera space, drops the ones whose sphere misses the view (`sphere_touches_view`: the depth window AND the four screen edges, because a lamp beside another leg of a turning road would else take a slot), and keeps the rest nearest first. `shaders/light.glsl` `lightAt` sums the ambient colour and N lights per FRAGMENT: Eq. 5.16 for the distance, Eq. 5.18 for a beam, no surface angle (Eq. 5.5). The position is `v_viewScaled / v_scale`, the ÷scale form in camera space. N = min(the scene's lights, `maxLights`, (fragment uniform vectors − 4) / 3) (`engine-binding/src/utils.ts` `lightCount`). The sky passes take one `u_sky` and no light. The halo is its own additive pass (`passes/glow.ts`), between the cards and the text. Cost: `.claude/research/light-cost-20261207.md`.
+
+**RFC hook:** An RFC that adds light must declare in its **Decision**: (1) the **stage** the maths runs in — a straight is ONE quad (§5), so light per vertex misses a lamp between its corners; (2) the **space** of the fragment's position, and that it uses the ÷scale form (`w = 1` makes a plain varying affine, §2); (3) the **falloff** and where it reaches 0; (4) whether the **surface angle** counts, and what a flat card does then; (5) the **limit on lights**, against the 16 guaranteed fragment uniform vectors (p. 220); (6) that an **unlit scene** keeps its frames.
+
+> *Failure mode:* light per vertex on a merged straight — the lamp stands over the middle of the quad, all four corners are dark, and so is the road; or absolute world coordinates in a `mediump` fragment, which lose metres far along the road.
+
 ---
 
 ## Resources & references
@@ -279,7 +291,7 @@ this file is self-contained — no longer a pointer back to the generating promp
 - **OpenGL ES 2.0 Programming Guide** — Munshi, Ginsburg, Shreiner (the GPU pipeline / shader model / buffer objects / fragment ops — WebGL 1 ≈ ES 2.0, so directly on-target — §§5–7, 9–10).
 - **WebGL Programming Guide** — Matsuda & Lea (WebGL-1 JS↔GL integration, buffer upload/bind/draw, indexed draw, GLSL ES 1.00 storage/precision qualifiers — §§5–8).
 - **Real-Time Collision Detection** — Ericson (the boundary / point-segment / capsule math — §11, **deferred; available ≠ promoted**).
-- **Real-Time Rendering, 4th Ed.** — Akenine-Möller, Haines, Hoffman et al. (texturing & the atlas, sprites/billboards & alpha policy, pipeline optimization, culling/LOD, the GPU hardware model — §§12–16; also the page-cited go-deeper layer on §§1, 5, 9–10. Promoted from Tier-2 on 2026-06-11; its lighting/shading-model chapters stay unused — this engine is unlit).
+- **Real-Time Rendering, 4th Ed.** — Akenine-Möller, Haines, Hoffman et al. (texturing & the atlas, sprites/billboards & alpha policy, pipeline optimization, culling/LOD, the GPU hardware model — §§12–16; also the page-cited go-deeper layer on §§1, 5, 9–10. Promoted from Tier-2 on 2026-06-11; of its lighting chapters, §17 uses the light sources and their falloff, pp. 106–115; the shading models stay unused).
 
 ### Research artifacts — dated, primary-sourced investigations (`.claude/research/`)
 
@@ -324,7 +336,7 @@ WebGL-1.0 / GLSL-ES-1.00 specs, the Jake Gordon / Lou Gorenfeld pseudo-3D refere
 **named, not re-derived**. (*Real-Time Rendering 4e*, formerly the first name on this list,
 graduated to **Tier-1** on 2026-06-11 — on disk, page-cited, backing §§12–16; its chapters the
 cards don't cite — transforms, image-space effects, curves, and all lighting/shading — remain
-read-on-demand like any Tier-1 book, the lighting ones deliberately unused: this engine is unlit.) Their URLs are in the two study-stack messages below (strip any
+read-on-demand like any Tier-1 book, the shading-model ones deliberately unused: §17 uses only the light sources.) Their URLs are in the two study-stack messages below (strip any
 `?utm_source=…` suffix). These two messages are the grounding source for the cards' `Source`
 lines; they are reproduced verbatim from the generating prompt
 (`.claude/prompts/extract-foundation-knowledge.prompt.md`).

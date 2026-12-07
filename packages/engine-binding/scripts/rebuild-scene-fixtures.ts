@@ -378,6 +378,58 @@ object tree_1 = image(moveby.asset.tree) {${IMAGE}
     frames: [{ position: 0 }, { position: 30 }],
   },
 
+  // The light's colour fields (light-sources.md). The ambient colour moves with `time`; one sky colour
+  // is written (green), so the sky's red and blue follow their ambient leaves.
+  lighting: {
+    about: "the ambient colour follows time, and one sky colour is written: the other two follow their ambient leaves",
+    files: {
+      [ROOT]: `dynamic { position, time }
+
+out field ambient_r = 0.2
+out field ambient_g = 0.3 + 0.1 sin(time)
+out field ambient_b = 0.4
+out field sky_g = 1
+`,
+    },
+    frames: [{ position: 0, time: 0 }, { position: 40, time: 1 }, { position: 80, time: 2 }],
+  },
+
+  // Two lamps and no colour field: a `light()` alone gives the scene its light. The second lamp's
+  // properties are in another order, and its radius goes below 0 after a second: a frame to refuse.
+  lamps: {
+    about: "two lamps and no colour field; the second lamp's radius goes below 0 in the last frame",
+    files: {
+      [ROOT]: `dynamic { position, time }
+
+object lamp = light() {
+    x = 4, y = 5, z = 50, radius = 12,
+    color_r = 1, color_g = 0.75, color_b = 0.5, glow = 2
+}
+
+object flare = light() {
+    glow = 0, color_b = 0.25, color_g = 0.5, color_r = 1,
+    radius = 8 - 8 time, z = 20 + position, y = 3, x = -4
+}
+`,
+    },
+    frames: [{ position: 0, time: 0 }, { position: 10, time: 0.5 }, { position: 10, time: 2 }],
+  },
+
+  beam: {
+    about: "a light with yaw, pitch and cone: a beam that turns with time",
+    files: {
+      [ROOT]: `dynamic { position, time }
+
+object tower = light() {
+    x = -30, y = 14, z = 160, radius = 80,
+    color_r = 1, color_g = 1, color_b = 0.5, glow = 12,
+    yaw = time, pitch = 0.125, cone = 0.25
+}
+`,
+    },
+    frames: [{ position: 0, time: 0 }, { position: 100, time: 1.5 }],
+  },
+
   // ── The faults, one per code ──
 
   "missing-property": {

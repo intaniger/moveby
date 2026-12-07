@@ -2416,6 +2416,272 @@
         }
       ]
     },
+    "lighting": {
+      "about": "the ambient colour follows time, and one sky colour is written: the other two follow their ambient leaves",
+      "sources": {
+        "main.moveby": "dynamic { position, time }\n\nout field ambient_r = 0.2\nout field ambient_g = 0.3 + 0.1 sin(time)\nout field ambient_b = 0.4\nout field sky_g = 1\n"
+      },
+      "dynamic": [
+        "position",
+        "time"
+      ],
+      "using": [],
+      "outOffset": 8,
+      "leaves": [
+        "ambient_r",
+        "ambient_g",
+        "ambient_b",
+        "sky_g"
+      ],
+      "objects": [],
+      "host": "AgIIcG9zaXRpb24EdGltZQAIBAlhbWJpZW50X3IJYW1iaWVudF9nCWFtYmllbnRfYgVza3lfZwAAAA==",
+      "module": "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",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "time": 0
+          },
+          "values": [
+            0.20000000298023224,
+            0.30000001192092896,
+            0.4000000059604645,
+            1
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 40,
+            "time": 1
+          },
+          "values": [
+            0.20000000298023224,
+            0.38414710760116577,
+            0.4000000059604645,
+            1
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 80,
+            "time": 2
+          },
+          "values": [
+            0.20000000298023224,
+            0.3909297585487366,
+            0.4000000059604645,
+            1
+          ]
+        }
+      ]
+    },
+    "lamps": {
+      "about": "two lamps and no colour field; the second lamp's radius goes below 0 in the last frame",
+      "sources": {
+        "main.moveby": "dynamic { position, time }\n\nobject lamp = light() {\n    x = 4, y = 5, z = 50, radius = 12,\n    color_r = 1, color_g = 0.75, color_b = 0.5, glow = 2\n}\n\nobject flare = light() {\n    glow = 0, color_b = 0.25, color_g = 0.5, color_r = 1,\n    radius = 8 - 8 time, z = 20 + position, y = 3, x = -4\n}\n"
+      },
+      "dynamic": [
+        "position",
+        "time"
+      ],
+      "using": [],
+      "outOffset": 8,
+      "leaves": [
+        "lamp.x",
+        "lamp.y",
+        "lamp.z",
+        "lamp.radius",
+        "lamp.color_r",
+        "lamp.color_g",
+        "lamp.color_b",
+        "lamp.glow",
+        "flare.glow",
+        "flare.color_b",
+        "flare.color_g",
+        "flare.color_r",
+        "flare.radius",
+        "flare.z",
+        "flare.y",
+        "flare.x"
+      ],
+      "objects": [
+        {
+          "name": "lamp",
+          "firstLeaf": 0,
+          "leafCount": 8,
+          "kind": {
+            "name": "light",
+            "id": 0,
+            "args": []
+          }
+        },
+        {
+          "name": "flare",
+          "firstLeaf": 8,
+          "leafCount": 8,
+          "kind": {
+            "name": "light",
+            "id": 0,
+            "args": []
+          }
+        }
+      ],
+      "host": "AgIIcG9zaXRpb24EdGltZQAIEAZsYW1wLngGbGFtcC55BmxhbXAuegtsYW1wLnJhZGl1cwxsYW1wLmNvbG9yX3IMbGFtcC5jb2xvcl9nDGxhbXAuY29sb3JfYglsYW1wLmdsb3cKZmxhcmUuZ2xvdw1mbGFyZS5jb2xvcl9iDWZsYXJlLmNvbG9yX2cNZmxhcmUuY29sb3JfcgxmbGFyZS5yYWRpdXMHZmxhcmUuegdmbGFyZS55B2ZsYXJlLngCBGxhbXAACAEFbGlnaHQAAAVmbGFyZQgIAQVsaWdodAAAAAA=",
+      "module": "AGFzbQEAAAABDQNgAAF9YAAAYAJ9fQADFBMAAAAAAAAAAAAAAAAAAAAAAQIBBQQBAQEBBgYBfwFBAQsHJAQHJG1lbW9yeQIABSRpbml0ABAFJGZpbGwAEQYkcmVzZXQAEgqbCBMJAQR9QwAAgEALCQEEfUMAAKBACwkBBH1DAABIQgsJAQR9QwAAQEELCQEEfUMAAIA/CwkBBH1DAABAPwsJAQR9QwAAAD8LCQEEfUMAAABACwkBBH1DAAAAAAsJAQR9QwAAgD4LCQEEfUMAAAA/CwkBBH1DAACAPwsVAQR9QwAAAEFDAAAAQUEAKgIElJMLDwEEfUMAAKBBQQAqAgCSCwkBBH1DAABAQAsJAQR9QwAAgMALBgBBASQAC9wGAgF9En8jACAAvEHIACgCAEdyIQNBACAAOAIAQcgAIAC8NgIAIwAgAbxBzAAoAgBHciEEQQQgATgCAEHMACABvDYCAEHQAEEANgIAQdgAQQA2AgBB4ABBADYCAEHoAEEANgIAQfAAQQA2AgBB+ABBADYCAEGAAUEANgIAQYgBQQA2AgBBkAFBADYCAEGYAUEANgIAQaABQQA2AgBBqAFBADYCAEGwAUEANgIAQbgBQQA2AgBBwAFBADYCAEHIAUEANgIAIwAhBSAFRQRAQdQAQQgqAgA4AgBB0ABBATYCAAsjACEGIAZFBEBB3ABBDCoCADgCAEHYAEEBNgIACyMAIQcgB0UEQEHkAEEQKgIAOAIAQeAAQQE2AgALIwAhCCAIRQRAQewAQRQqAgA4AgBB6ABBATYCAAsjACEJIAlFBEBB9ABBGCoCADgCAEHwAEEBNgIACyMAIQogCkUEQEH8AEEcKgIAOAIAQfgAQQE2AgALIwAhCyALRQRAQYQBQSAqAgA4AgBBgAFBATYCAAsjACEMIAxFBEBBjAFBJCoCADgCAEGIAUEBNgIACyMAIQ0gDUUEQEGUAUEoKgIAOAIAQZABQQE2AgALIwAhDiAORQRAQZwBQSwqAgA4AgBBmAFBATYCAAsjACEPIA9FBEBBpAFBMCoCADgCAEGgAUEBNgIACyMAIRAgEEUEQEGsAUE0KgIAOAIAQagBQQE2AgALIAQhESARRQRAQbQBQTgqAgA4AgBBsAFBATYCAAsgAyESIBJFBEBBvAFBPCoCADgCAEG4AUEBNgIACyMAIRMgE0UEQEHEAUHAACoCADgCAEHAAUEBNgIACyMAIRQgFEUEQEHMAUHEACoCADgCAEHIAUEBNgIACyAFBEBBCBAAOAIACyAGBEBBDBABOAIACyAHBEBBEBACOAIACyAIBEBBFBADOAIACyAJBEBBGBAEOAIACyAKBEBBHBAFOAIACyALBEBBIBAGOAIACyAMBEBBJBAHOAIACyANBEBBKBAIOAIACyAOBEBBLBAJOAIACyAPBEBBMBAKOAIACyAQBEBBNBALOAIACyARBEBBOBAMOAIACyASBEBBPBANOAIACyATBEBBwAAQDjgCAAsgFARAQcQAEA84AgALQQAkAAsCAAsA7wELbW92ZWJ5Lmhvc3QCAghwb3NpdGlvbgR0aW1lAAgQBmxhbXAueAZsYW1wLnkGbGFtcC56C2xhbXAucmFkaXVzDGxhbXAuY29sb3JfcgxsYW1wLmNvbG9yX2cMbGFtcC5jb2xvcl9iCWxhbXAuZ2xvdwpmbGFyZS5nbG93DWZsYXJlLmNvbG9yX2INZmxhcmUuY29sb3JfZw1mbGFyZS5jb2xvcl9yDGZsYXJlLnJhZGl1cwdmbGFyZS56B2ZsYXJlLnkHZmxhcmUueAIEbGFtcAAIAQVsaWdodAAABWZsYXJlCAgBBWxpZ2h0AAAAAA==",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "time": 0
+          },
+          "values": [
+            4,
+            5,
+            50,
+            12,
+            1,
+            0.75,
+            0.5,
+            2,
+            0,
+            0.25,
+            0.5,
+            1,
+            8,
+            20,
+            3,
+            -4
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 10,
+            "time": 0.5
+          },
+          "values": [
+            4,
+            5,
+            50,
+            12,
+            1,
+            0.75,
+            0.5,
+            2,
+            0,
+            0.25,
+            0.5,
+            1,
+            4,
+            30,
+            3,
+            -4
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 10,
+            "time": 2
+          },
+          "values": [
+            4,
+            5,
+            50,
+            12,
+            1,
+            0.75,
+            0.5,
+            2,
+            0,
+            0.25,
+            0.5,
+            1,
+            -8,
+            30,
+            3,
+            -4
+          ]
+        }
+      ]
+    },
+    "beam": {
+      "about": "a light with yaw, pitch and cone: a beam that turns with time",
+      "sources": {
+        "main.moveby": "dynamic { position, time }\n\nobject tower = light() {\n    x = -30, y = 14, z = 160, radius = 80,\n    color_r = 1, color_g = 1, color_b = 0.5, glow = 12,\n    yaw = time, pitch = 0.125, cone = 0.25\n}\n"
+      },
+      "dynamic": [
+        "position",
+        "time"
+      ],
+      "using": [],
+      "outOffset": 8,
+      "leaves": [
+        "tower.x",
+        "tower.y",
+        "tower.z",
+        "tower.radius",
+        "tower.color_r",
+        "tower.color_g",
+        "tower.color_b",
+        "tower.glow",
+        "tower.yaw",
+        "tower.pitch",
+        "tower.cone"
+      ],
+      "objects": [
+        {
+          "name": "tower",
+          "firstLeaf": 0,
+          "leafCount": 11,
+          "kind": {
+            "name": "light",
+            "id": 0,
+            "args": []
+          }
+        }
+      ],
+      "host": "AgIIcG9zaXRpb24EdGltZQAICwd0b3dlci54B3Rvd2VyLnkHdG93ZXIuegx0b3dlci5yYWRpdXMNdG93ZXIuY29sb3Jfcg10b3dlci5jb2xvcl9nDXRvd2VyLmNvbG9yX2IKdG93ZXIuZ2xvdwl0b3dlci55YXcLdG93ZXIucGl0Y2gKdG93ZXIuY29uZQEFdG93ZXIACwEFbGlnaHQAAAAA",
+      "module": "AGFzbQEAAAABDQNgAAF9YAAAYAJ9fQADDw4AAAAAAAAAAAAAAAECAQUEAQEBAQYGAX8BQQELByQEByRtZW1vcnkCAAUkaW5pdAALBSRmaWxsAAwGJHJlc2V0AA0K2AUOCQEEfUMAAPDBCwkBBH1DAABgQQsJAQR9QwAAIEMLCQEEfUMAAKBCCwkBBH1DAACAPwsJAQR9QwAAgD8LCQEEfUMAAAA/CwkBBH1DAABAQQsJAQR9QQAqAgQLCQEEfUMAAAA+CwkBBH1DAACAPgsGAEEBJAAL3QQCAX0NfyMAIAC8QTQoAgBHciEDQQAgADgCAEE0IAC8NgIAIwAgAbxBOCgCAEdyIQRBBCABOAIAQTggAbw2AgBBPEEANgIAQcQAQQA2AgBBzABBADYCAEHUAEEANgIAQdwAQQA2AgBB5ABBADYCAEHsAEEANgIAQfQAQQA2AgBB/ABBADYCAEGEAUEANgIAQYwBQQA2AgAjACEFIAVFBEBBwABBCCoCADgCAEE8QQE2AgALIwAhBiAGRQRAQcgAQQwqAgA4AgBBxABBATYCAAsjACEHIAdFBEBB0ABBECoCADgCAEHMAEEBNgIACyMAIQggCEUEQEHYAEEUKgIAOAIAQdQAQQE2AgALIwAhCSAJRQRAQeAAQRgqAgA4AgBB3ABBATYCAAsjACEKIApFBEBB6ABBHCoCADgCAEHkAEEBNgIACyMAIQsgC0UEQEHwAEEgKgIAOAIAQewAQQE2AgALIwAhDCAMRQRAQfgAQSQqAgA4AgBB9ABBATYCAAsgBCENIA1FBEBBgAFBKCoCADgCAEH8AEEBNgIACyMAIQ4gDkUEQEGIAUEsKgIAOAIAQYQBQQE2AgALIwAhDyAPRQRAQZABQTAqAgA4AgBBjAFBATYCAAsgBQRAQQgQADgCAAsgBgRAQQwQATgCAAsgBwRAQRAQAjgCAAsgCARAQRQQAzgCAAsgCQRAQRgQBDgCAAsgCgRAQRwQBTgCAAsgCwRAQSAQBjgCAAsgDARAQSQQBzgCAAsgDQRAQSgQCDgCAAsgDgRAQSwQCTgCAAsgDwRAQTAQCjgCAAtBACQACwIACwCuAQttb3ZlYnkuaG9zdAICCHBvc2l0aW9uBHRpbWUACAsHdG93ZXIueAd0b3dlci55B3Rvd2VyLnoMdG93ZXIucmFkaXVzDXRvd2VyLmNvbG9yX3INdG93ZXIuY29sb3JfZw10b3dlci5jb2xvcl9iCnRvd2VyLmdsb3cJdG93ZXIueWF3C3Rvd2VyLnBpdGNoCnRvd2VyLmNvbmUBBXRvd2VyAAsBBWxpZ2h0AAAAAA==",
+      "frames": [
+        {
+          "dynamic": {
+            "position": 0,
+            "time": 0
+          },
+          "values": [
+            -30,
+            14,
+            160,
+            80,
+            1,
+            1,
+            0.5,
+            12,
+            0,
+            0.125,
+            0.25
+          ]
+        },
+        {
+          "dynamic": {
+            "position": 100,
+            "time": 1.5
+          },
+          "values": [
+            -30,
+            14,
+            160,
+            80,
+            1,
+            1,
+            0.5,
+            12,
+            1.5,
+            0.125,
+            0.25
+          ]
+        }
+      ]
+    },
     "missing-property": {
       "about": "SCENE_PROPERTY: an image without roll",
       "sources": {

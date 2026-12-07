@@ -66,10 +66,12 @@ impl EngineConfig {
     /// grid for an asset or an object, the font for a label. On a fault nothing is written. The
     /// rows' own rules (O12, O13, T6) run later, in `from_parts`, as a track's do.
     pub fn fit_scene_rows(&mut self, rows: Rows) -> Result<(), SceneTrackError> {
+        // The lights left the rows in `Engine::from_config`, before this ran.
         let Rows {
             assets,
             placed,
             labels,
+            lights: _,
         } = rows;
         let track_holds_rows = self
             .scenery

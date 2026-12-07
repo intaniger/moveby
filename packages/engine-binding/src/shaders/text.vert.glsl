@@ -12,6 +12,14 @@ uniform float u_scaleFar; // = CAMERA_DEPTH / (NEAR_PLANE + VIEW_DISTANCE) → z
 varying float v_scale;
 varying float v_uScaled;
 varying float v_vScaled;
+#ifdef LIGHTS
+// The light (light.glsl). Rust projected this corner already: ndc_x = scale · right / aspect, and
+// ndc_y = scale · up. So (right, up, cameraDepth) · scale — what the other world passes send — is
+// (ndc_x · aspect, ndc_y, cameraDepth) here. Both uniforms are this stage's alone.
+uniform float u_aspect;      // canvasW / canvasH (Engine::aspect)
+uniform float u_cameraDepth; // focal, Rust consts::CAMERA_DEPTH
+varying vec3 v_viewScaled;   // this corner's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 // `precision mediump float;` (line 1) is REQUIRED — the one divergence from the scenery.vert twin: text's
 // FRAGMENT reads `u_scaleFar` for the distance-fade, and a uniform shared across stages must MATCH precision.
@@ -32,4 +40,8 @@ void main() {
   v_scale = a_scale;
   v_uScaled = a_uScaled;
   v_vScaled = a_vScaled;
+
+#ifdef LIGHTS
+  v_viewScaled = vec3(a_ndcX * u_aspect, a_ndcY, u_cameraDepth);
+#endif
 }

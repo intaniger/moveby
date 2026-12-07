@@ -101,6 +101,7 @@ pub use engine::Engine;
 pub use rows::Rows;
 pub use base::atlas::grid_cell_uv;
 pub use layers::field::mesh::{clip_lambda, field_tile_anchor, span_strip_range};
+pub use layers::light::{LIGHT_FIELD_SLOTS, LIGHT_RECORD_SLOTS};
 pub use layers::road::dash_anchor;
 pub use layers::text::layout::{GlyphQuad, layout};
 pub use route::sample::{cursor_advance, sample_between};

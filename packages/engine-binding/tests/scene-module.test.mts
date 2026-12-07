@@ -33,8 +33,12 @@ const FILE = JSON.parse(readFileSync(new URL('./fixtures/scene-modules.json', im
 const FIXTURES: Readonly<Record<string, Fixture>> = FILE.fixtures
 
 /// The scenes this library can draw. Every other fixture is one fault.
-const LEGAL = ['guide', 'reverse-order', 'labels-only', 'moved', 'moved-group', 'nested-inputs', 'faults', 'nan-camera', 'no-camera']
-/// An object's record, then a label's, in the engine's order.
+const LEGAL = ['guide', 'reverse-order', 'labels-only', 'moved', 'moved-group', 'nested-inputs', 'faults', 'nan-camera', 'no-camera', 'lighting', 'lamps', 'beam']
+/// The light's colour slots at the end of the block of a scene that writes a light value (light-sources.md).
+const LIGHT_COLOUR_SLOTS = 6
+const LIGHT_RECORD_SLOTS = 11
+/// An object's record, then a label's, in the engine's order. A light's record is 11 slots: lighting.test.mts
+/// pins it.
 const IMAGE = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'scale', 'origin_x', 'origin_y']
 const LABEL = ['x', 'y', 'z', 'yaw', 'height', 'alpha', 'color_r', 'color_g', 'color_b']
 /// A slot no leaf feeds: an asset size, or a camera field the scene does not declare.
@@ -203,7 +207,10 @@ describe('the gather plan', () => {
         expect(paths.slice(slot, slot + properties.length)).toEqual(properties.map((p) => `${owner}.${p}`))
         slot += properties.length
       }
-      expect(paths).toHaveLength(slot)
+      // The light slice, when the scene writes a light value: six colour slots after every record, then
+      // each light's record.
+      const lightSlots = LIGHT_COLOUR_SLOTS + plan.lights.length * LIGHT_RECORD_SLOTS
+      expect(paths).toHaveLength(slot + (plan.lighting ? lightSlots : 0))
     })
   }
 

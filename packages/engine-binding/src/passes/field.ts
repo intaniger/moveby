@@ -29,6 +29,11 @@ import {
   UINT16_INDEX_QUAD_CAP,
   VERTS_PER_QUAD_INDEXED,
   type CameraViews,
+  type LightUniforms,
+  type Lighting,
+  lightLocations,
+  litSources,
+  uploadLights,
 } from "../utils";
 
 // Field stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs FIELD_FLOATS_PER_VERTEX.
@@ -123,8 +128,13 @@ export class FieldPass {
   private fieldAtlasUni: CameraUni | null = null;
   private fieldAtlasCellRectLoc: WebGLUniformLocation | null = null;
   private fieldAtlas: WebGLTexture | null = null;
+  /// The light uniforms of the two programs, for programs compiled lit; `null` for an unlit scene.
+  private fieldLight: LightUniforms | null = null;
+  private fieldAtlasLight: LightUniforms | null = null;
 
-  constructor(gl: WebGLRenderingContext, engine: Engine) {
+  /// `lights` is how many lights the programs loop over. `null` — left out — is an unlit scene: the
+  /// shader files compile as they are.
+  constructor(gl: WebGLRenderingContext, engine: Engine, lights: number | null = null) {
     this.gl = gl;
     this.engine = engine;
     const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists on the program
@@ -134,11 +144,9 @@ export class FieldPass {
     // OWN depth uniforms (separate program ⇒ separate uniform locations) + the sampler, and size its GL
     // store once. The reused field_vbuf is sized Rust-side; here we size the matching GL store.
     if (engine.max_field_draw_bytes() > 0) {
-      this.fieldProgram = createProgram(
-        gl,
-        FIELD_VERTEX_SHADER_SRC,
-        FIELD_FRAGMENT_SHADER_SRC,
-      );
+      this.fieldProgram = lights === null
+        ? createProgram(gl, FIELD_VERTEX_SHADER_SRC, FIELD_FRAGMENT_SHADER_SRC)
+        : createProgram(gl, ...litSources(FIELD_VERTEX_SHADER_SRC, FIELD_FRAGMENT_SHADER_SRC, lights));
       this.fieldLoc = {
         a_cornerX: gl.getAttribLocation(this.fieldProgram, "a_cornerX"),
         a_cornerY: gl.getAttribLocation(this.fieldProgram, "a_cornerY"),
@@ -172,11 +180,12 @@ export class FieldPass {
       // fragment. Its OWN depth + camera uniforms (separate program ⇒ separate locations — the depth-test
       // MUST match the road, the advisor trap) + the u_atlas sampler on unit 0; u_cellRect is set per
       // bucket in draw().
-      this.fieldAtlasProgram = createProgram(
-        gl,
-        FIELD_VERTEX_SHADER_SRC,
-        FIELD_ATLAS_FRAGMENT_SHADER_SRC,
-      );
+      this.fieldAtlasProgram = lights === null
+        ? createProgram(gl, FIELD_VERTEX_SHADER_SRC, FIELD_ATLAS_FRAGMENT_SHADER_SRC)
+        : createProgram(gl, ...litSources(FIELD_VERTEX_SHADER_SRC, FIELD_ATLAS_FRAGMENT_SHADER_SRC, lights));
+      // The light uniforms of each program, for a lit scene.
+      this.fieldLight = lights === null ? null : lightLocations(gl, this.fieldProgram);
+      this.fieldAtlasLight = lights === null ? null : lightLocations(gl, this.fieldAtlasProgram);
       this.fieldAtlasLoc = {
         a_cornerX: gl.getAttribLocation(this.fieldAtlasProgram, "a_cornerX"),
         a_cornerY: gl.getAttribLocation(this.fieldAtlasProgram, "a_cornerY"),
@@ -275,11 +284,13 @@ export class FieldPass {
   // The textured-ground pass. Switches to the field program, uploads the zero-copy field view, then
   // loops field_draw_ranges()'s [id, start, count] buckets — binding each id's POT tile on unit 0 and
   // drawing its contiguous range. A bucket whose image the page did not give is an error, never a hole.
-  draw(camera: CameraViews): void {
+  // `lights` is the frame's light, for a lit scene: the scene filled it for this frame.
+  draw(camera: CameraViews, lights: Lighting | null = null): void {
     const gl = this.gl;
     if (!this.fieldProgram || !this.fieldLoc) return;
 
     gl.useProgram(this.fieldProgram);
+    if (this.fieldLight && lights) uploadLights(gl, this.fieldLight, lights);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fieldBuffer);
     // Zero-copy field upload: fill_field_and_view() refills the reused field_vbuf and returns a VIEW
     // over WASM memory — consume it (bufferSubData) before any further WASM call. field_draw_ranges()
@@ -335,6 +346,7 @@ export class FieldPass {
     if (this.fieldAtlasProgram && this.fieldAtlasLoc && atlasRanges.length > 0) {
       if (!this.fieldAtlas) throw noImage("the track has atlas-cell ground and field() has no atlas");
       gl.useProgram(this.fieldAtlasProgram);
+      if (this.fieldAtlasLight && lights) uploadLights(gl, this.fieldAtlasLight, lights);
       bindFloat(gl, this.fieldAtlasLoc.a_cornerX, 0);
       bindFloat(gl, this.fieldAtlasLoc.a_cornerY, 1);
       bindFloat(gl, this.fieldAtlasLoc.a_cornerZ, 2);

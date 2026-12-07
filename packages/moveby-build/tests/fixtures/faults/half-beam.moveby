@@ -1,0 +1,6 @@
+dynamic { position }
+out field ambient_r = 0.1
+
+object tower = light() {
+    x = 0, y = 5, z = 20, radius = 12, color_r = 1, color_g = 1, color_b = 1, glow = 0, yaw = 0, cone = 0.2
+}

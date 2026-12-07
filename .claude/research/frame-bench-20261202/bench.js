@@ -43,6 +43,7 @@ async function load(variant) {
     moveby.sky(),
     moveby.scenery({ atlas: "/sprites.png" }),
     moveby.text({ atlas: "/glyphs.png" }),
+    ...(variant.lit ? [moveby.lighting()] : []), // bench.mts --lit
   ]);
   // Until the atlases arrive the passes draw nothing, and every timing would be falsely fast.
   await scene.ready;

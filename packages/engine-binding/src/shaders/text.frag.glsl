@@ -7,6 +7,9 @@ uniform float     u_scaleFar; // far edge of the depth window — the distance-f
 varying float v_scale;       // CAMERA_DEPTH / cz — the ÷ divisor
 varying float v_uScaled;     // u·scale ∝ u/cz — affine in screen space
 varying float v_vScaled;     // v·scale ∝ v/cz — affine
+#ifdef LIGHTS
+varying vec3 v_viewScaled; // this pixel's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 void main() {
   // Perspective-correct atlas (u, v): u·scale and scale ∝ 1/cz are BOTH affine under w = 1, so their ratio
@@ -20,4 +23,8 @@ void main() {
   // Straight-alpha OVER, tinted by the per-label uniform (its .a = the placed label's alpha; road
   // labels pass 1.0) — branchless, no discard, no median3.
   gl_FragColor = vec4(u_color.rgb, u_color.a * cov * fade);
+#ifdef LIGHTS
+  // A lit scene: the label's colour takes the light at this pixel, its coverage does not (light.glsl).
+  gl_FragColor.rgb *= lightAt(v_viewScaled / v_scale);
+#endif
 }

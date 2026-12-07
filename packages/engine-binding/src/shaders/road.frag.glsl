@@ -8,6 +8,9 @@ varying float v_pattern; // PER-QUAD divider pattern (0=Dashed, 1=Solid, 2=Doubl
 varying float v_dashOn; // PER-QUAD dash painted length (m) — the per-span dash ruler
 varying float v_dashGap; // PER-QUAD dash gap length (m)
 varying vec3 v_color; // PER-QUAD divider colour (RGB 0..1)
+#ifdef LIGHTS
+varying vec3 v_viewScaled; // this pixel's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 // The colour of the road surface (RGB 0..1), one value for the whole road. passes/road.ts sets it once, when
 // the pass is made. GL starts a uniform at 0, so a pass that did not set it would draw a black road.
@@ -78,4 +81,10 @@ void main() {
 
   // Paint the divider in its per-span colour; lineOn·band·interior = the coverage (dash × band × not-edge).
   gl_FragColor = mix(gl_FragColor, vec4(v_color, 1.0), lineOn * band * interior);
+
+#ifdef LIGHTS
+  // A lit scene: asphalt and divider alike take the light at this pixel (light.glsl, in front of this
+  // file). ÷ v_scale turns the scaled place back into metres.
+  gl_FragColor.rgb *= lightAt(v_viewScaled / v_scale);
+#endif
 }

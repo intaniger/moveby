@@ -10,11 +10,11 @@ import type { Engine } from "@repo/wasm-engine";
 import { CORE_ERRORS, MovebyError } from "./errors";
 import { BackdropPass, type Rgb } from "./passes/backdrop";
 import {
-  FIELD_ERRORS, FieldPass, ROAD_ERRORS, RoadPass, SCENERY_ERRORS, SceneryPass, SkyPass, TEXT_ERRORS,
-  TextPass,
+  FIELD_ERRORS, FieldPass, GlowPass, ROAD_ERRORS, RoadPass, SCENERY_ERRORS, SceneryPass, SkyPass,
+  TEXT_ERRORS, TextPass,
 } from "./passes";
 import { SCENE_MODULE_ERRORS, Track } from "./scene-module";
-import { CameraViews, decodeImage } from "./utils";
+import { CameraViews, Lighting, assertQuadCapacity, decodeImage, lightCount } from "./utils";
 
 export { CORE_ERRORS, MovebyError } from "./errors";
 export type { Rgb } from "./passes/backdrop";
@@ -33,7 +33,8 @@ export type Layer =
   | { kind: "field"; atlas?: TexImageSource | string; textures?: Readonly<Record<number, TexImageSource>> }
   | { kind: "sky" }
   | { kind: "scenery"; atlas: TexImageSource | string }
-  | { kind: "text"; atlas: TexImageSource | string };
+  | { kind: "text"; atlas: TexImageSource | string }
+  | { kind: "lighting"; maxLights: number };
 
 type LayerKind = Layer["kind"];
 
@@ -102,6 +103,15 @@ export function text({ atlas }: { atlas: TexImageSource | string }): Layer {
   return { kind: "text", atlas };
 }
 
+/// The light of the scene: what the scene's `light()` objects, its `ambient_r, ambient_g, ambient_b`
+/// and its `sky_r, sky_g, sky_b` fields draw. A scene that writes any of them must list this layer.
+/// `maxLights` is how many lights light the road, the ground, the cards and the labels at once: the
+/// nearest ones. 8 when left out. A device with few fragment uniforms may hold fewer. Every glow draws,
+/// whatever `maxLights` is.
+export function lighting({ maxLights = 8 }: { maxLights?: number } = {}): Layer {
+  return { kind: "lighting", maxLights };
+}
+
 // ── The checks ────────────────────────────────────────────────────────────────
 // All of them run before the canvas is touched: a rejected list leaves no half-built GL state.
 
@@ -118,6 +128,8 @@ export const SCENE_ERRORS = {
   SCENE_IMAGE_SIZE: "An image the scene names is larger than the largest texture of this device.",
   SCENE_IMAGE_MISSING: "The sky of backdrop() is not a colour and holds no image.",
   SCENE_IMAGE_SHARE: "The share of a sky image is a number above 0 and at most 1.",
+  LIGHTING_MAX: "The maxLights of lighting() is a whole number above 0.",
+  LIGHTING_CAPACITY: "The scene has more lights than one draw can index.",
 } as const;
 
 /// Every code the library and its engine raise, with its message. An engine error arrives as an `Error`
@@ -148,9 +160,10 @@ function listByKind(layers: readonly Layer[]): Listed {
 }
 
 // The track file's section tags (config_wire.rs `SectionTag`), as `engine.layers()` reports them, and the
-// layer that draws each. Tag 1, ROUTE, belongs to the core: every track has it and it needs no layer.
+// layer that draws each. Tag 1, ROUTE, belongs to the core: every track has it and it needs no layer. Tag 6
+// is no section of the file: the scene's rows bring the light, and `lighting()` draws it.
 const ROUTE_TAG = 1;
-const SECTION_LAYER: Record<number, LayerKind> = { 2: "road", 3: "field", 4: "scenery", 5: "text" };
+const SECTION_LAYER: Record<number, LayerKind> = { 2: "road", 3: "field", 4: "scenery", 5: "text", 6: "lighting" };
 
 /// Listed ⇔ declared. A track section with no listed layer, or a listed layer with no section, is an
 /// error. road() is never missing, because it draws the route with lanes or without; backdrop() and sky()
@@ -222,6 +235,16 @@ function checkAsphalt(listed: Listed): void {
   }
 }
 
+/// `maxLights` is a whole number above 0. GL clamps nothing here, and a program cannot loop over a
+/// fractional count of lights, so a bad value is refused before the canvas is touched.
+function checkLighting(listed: Listed): void {
+  const max = listed.lighting?.maxLights;
+  // Written as "is a whole number above 0": NaN and infinity fail both.
+  if (max !== undefined && !(Number.isInteger(max) && max > 0)) {
+    throw new MovebyError("LIGHTING_MAX", `${SCENE_ERRORS.LIGHTING_MAX} (lighting({ maxLights }))`);
+  }
+}
+
 // ── The scene ─────────────────────────────────────────────────────────────────
 
 /// A scene: a canvas, an engine or a track, and the listed layers.
@@ -261,6 +284,12 @@ class LayeredScene implements Scene<object> {
   private text: TextPass | null = null;
   /// The camera of the frame, as views over the engine's scratch: made once, filled once per frame.
   private camera: CameraViews;
+  /// The light of the frame for a scene that lists `lighting()`: how many lights its programs loop over,
+  /// and the frame's light as views over the engine's scratch. `null` for an unlit scene, which compiles
+  /// the shader files as they are and makes no light call.
+  private lighting: Lighting | null;
+  /// The halos of the scene's lights; `null` for a scene with no `light()`.
+  private glow: GlowPass | null = null;
   /// The late parts of the scene: one promise per image given as a URL. `scene.ready` is all of them.
   readonly ready: Promise<void>;
 
@@ -269,10 +298,17 @@ class LayeredScene implements Scene<object> {
     this.engine = engine;
     this.track = track;
     this.camera = new CameraViews(engine);
+    // The light comes first: every pass is compiled lit or unlit, by whether the scene lists the layer.
+    if (listed.lighting) {
+      this.lighting = new Lighting(engine, lightCount(gl, engine.light_count(), listed.lighting.maxLights));
+    } else {
+      this.lighting = null;
+    }
+    const lit = this.lighting?.count ?? null;
     const late: Promise<void>[] = [];
     if (listed.backdrop) {
       const { color, share, image } = readSky(listed.backdrop.sky);
-      const backdrop = new BackdropPass(gl, listed.backdrop.ground, color, share);
+      const backdrop = new BackdropPass(gl, listed.backdrop.ground, color, share, lit);
       this.backdrop = backdrop;
       const upload = (source: TexImageSource) =>
         backdrop.setSkyImage(source, "SCENE_IMAGE_SIZE", SCENE_ERRORS.SCENE_IMAGE_SIZE);
@@ -283,10 +319,10 @@ class LayeredScene implements Scene<object> {
         upload(image);
       }
     }
-    if (listed.road) this.road = new RoadPass(gl, engine, listed.road.asphalt);
-    if (listed.sky) this.sky = new SkyPass(gl);
+    if (listed.road) this.road = new RoadPass(gl, engine, listed.road.asphalt, lit);
+    if (listed.sky) this.sky = new SkyPass(gl, lit);
     if (listed.field) {
-      const field = new FieldPass(gl, engine);
+      const field = new FieldPass(gl, engine, lit);
       this.field = field;
       const atlas = listed.field.atlas;
       if (typeof atlas === "string") {
@@ -299,7 +335,7 @@ class LayeredScene implements Scene<object> {
       }
     }
     if (listed.scenery) {
-      const scenery = new SceneryPass(gl, engine);
+      const scenery = new SceneryPass(gl, engine, lit);
       this.scenery = scenery;
       const atlas = listed.scenery.atlas;
       if (typeof atlas === "string") {
@@ -308,8 +344,13 @@ class LayeredScene implements Scene<object> {
         scenery.setSceneryAtlas(atlas);
       }
     }
+    // Each light may show a halo, whatever `maxLights` is: one quad each.
+    if (listed.lighting && engine.light_count() > 0) {
+      assertQuadCapacity("glow", engine.light_count(), "LIGHTING_CAPACITY", SCENE_ERRORS.LIGHTING_CAPACITY);
+      this.glow = new GlowPass(gl, engine);
+    }
     if (listed.text) {
-      const text = new TextPass(gl, engine);
+      const text = new TextPass(gl, engine, lit);
       this.text = text;
       const atlas = listed.text.atlas;
       if (typeof atlas === "string") {
@@ -369,7 +410,12 @@ class LayeredScene implements Scene<object> {
     // this opaque canvas: the browser clears the drawing buffer after each frame it shows (WebGL 1.0 §2.2).
     // A page that wants the last frame to stay makes the context itself, before createScene, with
     // `preserveDrawingBuffer: true`.
-    if (this.backdrop) this.backdrop.clearToGround();
+    //
+    // The light of the frame is written before anything reads it: the ground clear is the first reader.
+    // Every lit pass and both clears then read the same scratch, and no pass makes its own copy.
+    if (this.lighting) engine.fill_lights();
+    const lit = this.lighting;
+    if (this.backdrop) this.backdrop.clearToGround(lit?.current().ambient ?? null);
     else gl.clear(gl.DEPTH_BUFFER_BIT);
 
     // Keep the nearest fragment of each pixel. LEQUAL, not LESS: text may sit at a billboard's depth.
@@ -381,13 +427,14 @@ class LayeredScene implements Scene<object> {
     // The camera is written once for the frame, here: the road, the field and the scenery read the same six
     // floats, and no pass makes its own copy. The position is final by now (the scene module's frame ran first).
     engine.fill_camera();
-    this.road?.draw(this.camera);
-    this.field?.draw(this.camera);
-    this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height);
-    this.backdrop?.drawSkyImage(horizonRow, canvas.width, canvas.height, engine.sky_parallax());
-    this.sky?.draw(engine, horizonRow, canvas.width, canvas.height);
-    this.scenery?.draw(this.camera);
-    this.text?.draw();
+    this.road?.draw(this.camera, lit);
+    this.field?.draw(this.camera, lit);
+    this.backdrop?.fillSky(horizonRow, canvas.width, canvas.height, lit?.current().sky ?? null);
+    this.backdrop?.drawSkyImage(horizonRow, canvas.width, canvas.height, engine.sky_parallax(), lit);
+    this.sky?.draw(engine, horizonRow, canvas.width, canvas.height, lit);
+    this.scenery?.draw(this.camera, lit);
+    this.glow?.draw();
+    this.text?.draw(lit);
   }
 
   reset(): void {
@@ -419,6 +466,7 @@ export function createScene(
   checkDeclared(listed, engine.layers());
   checkImages(listed);
   checkAsphalt(listed);
+  checkLighting(listed);
 
   // { alpha: false }: the canvas is opaque. With WebGL's default, the browser composites the canvas's own
   // alpha channel, and a blended layer writes an alpha below 1 there: the page behind shows through.

@@ -15,8 +15,11 @@
 //
 // The two orders differ. `out[]` follows the source text. The engine's block has a fixed order:
 //
-//   block   [camera_x, camera_y][width, height × A][object record 9 × O][label record 9 × L]
+//   block   [camera_x, camera_y][width, height × A][object record 9 × O][label record 9 × L][light]
 //   map     the `out[]` index of each block slot, or −1 where no leaf feeds it
+//
+// The light slice (light-sources.md) is last, so no offset before it moves: the ambient colour, the sky
+// colour, then one record per `light()` object.
 
 import type { Engine } from "@repo/wasm-engine";
 import { MovebyError } from "./errors";
@@ -28,9 +31,9 @@ export const SCENE_MODULE_ERRORS = {
     "The scene module is not one this library reads: it has no moveby.host section of version 2, or that section is malformed. Build it again.",
   SCENE_POSITION: "The scene declares no dynamic input named position.",
   SCENE_KIND:
-    'An object\'s kind is not image(<asset>) or text("<string>"), or its arguments are not one asset or one string.',
+    'An object\'s kind is not image(<asset>), text("<string>") or light(), or its arguments are not what the kind takes: one asset, one string, or none.',
   SCENE_PROPERTY: "An object does not declare exactly the properties its kind takes.",
-  SCENE_NAME: "An out field of the scene is not camera_x or camera_y.",
+  SCENE_NAME: "An out field of the scene is not one the library reads: camera_x, camera_y, ambient_r, ambient_g, ambient_b, sky_r, sky_g or sky_b.",
   SCENE_ASSET:
     "An image does not bind an asset of the scene's moveby.asset group, or the page's asset records do not fit the scene.",
   SCENE_TRACK:
@@ -38,7 +41,7 @@ export const SCENE_MODULE_ERRORS = {
   SCENE_USING: "A using input of the scene gets no value at load, or one that is not a finite number.",
   SCENE_DYNAMIC: "A dynamic input is missing from the draw call, or is not a finite number.",
   SCENE_VALUE:
-    "A value from the scene is out of range: not finite, a size below 0, or an alpha, a pivot part or a colour part outside 0 to 1. It is never clamped: the frame is rejected as a whole.",
+    "A value from the scene is out of range: not finite, a size, a radius or a glow below 0, an alpha, a pivot part or a colour part outside 0 to 1, or a cone outside 0 to pi. It is never clamped: the frame is rejected as a whole.",
 } as const;
 
 function sceneError(code: keyof typeof SCENE_MODULE_ERRORS, detail: string): MovebyError {
@@ -199,8 +202,8 @@ export function readHostTable(section: Uint8Array): HostTable {
 const IMAGE_PROPERTIES = ["x", "y", "z", "yaw", "pitch", "roll", "scale", "origin_x", "origin_y"];
 /// The properties a `text` takes, in the engine's record order. The colour rides the record too.
 const LABEL_PROPERTIES = ["x", "y", "z", "yaw", "height", "alpha", "color_r", "color_g", "color_b"];
-/// The two `out` fields the library reads, in the camera slots' order. An absent one leaves the
-/// camera's default seat.
+/// The two `out` fields the library reads for the camera, in the camera slots' order. An absent one leaves
+/// the camera's default seat.
 const CAMERA_FIELDS = ["camera_x", "camera_y"];
 /** The engine's camera slots at the head of the block (`VALUES_CAMERA_SLOTS`, `base/consts.rs`). */
 const CAMERA_SLOTS = CAMERA_FIELDS.length;
@@ -209,6 +212,22 @@ const ASSET_SLOTS = 2;
 /// The using group the library reserves for assets (decision 65). A leaf `moveby.asset.<name>` holds
 /// the index of the page's asset record of that name.
 const ASSET_GROUP = "moveby.asset.";
+/// The six `out` fields of the light (light-sources.md): the ambient colour of the road, the ground, the
+/// cards and the labels, and the colour of the sky. A list of their own, apart from `CAMERA_FIELDS`: that
+/// list's length is `CAMERA_SLOTS`, and a longer list would move every record of the block.
+const AMBIENT_FIELDS = ["ambient_r", "ambient_g", "ambient_b"];
+const SKY_FIELDS = ["sky_r", "sky_g", "sky_b"];
+/** The slots of the light slice ahead of its light records: the ambient colour, then the sky colour. */
+const LIGHT_SLOTS = AMBIENT_FIELDS.length + SKY_FIELDS.length;
+/// The properties a `light` takes, in the engine's record order (light-sources.md): its place, how far
+/// it reaches, its colour, and the radius of its visible halo.
+const LAMP_PROPERTIES = ["x", "y", "z", "radius", "color_r", "color_g", "color_b", "glow"];
+/// The three that make a light a beam: its aim, and the angle from the aim to the beam's edge. A light
+/// declares all of them or none.
+const AIM_PROPERTIES = ["yaw", "pitch", "cone"];
+const BEAM_PROPERTIES = [...LAMP_PROPERTIES, ...AIM_PROPERTIES];
+/** The slots of one light's record in the block (`LIGHT_RECORD_SLOTS`, `layers/light.rs`). The three a lamp does not fill hold 0: no leaf feeds them. */
+const LIGHT_RECORD = BEAM_PROPERTIES.length;
 
 /// One placed object of the scene (its kind is `image`): its name, and the memory word that holds
 /// its asset index after `$init`. The word is the kind argument's slot.
@@ -224,6 +243,13 @@ export interface SceneLabel {
   readonly text: string;
 }
 
+/// One light of the scene (its kind is `light`): its name, and whether it is a beam or a lamp. Its record
+/// follows the order of the scene.
+export interface SceneLight {
+  readonly name: string;
+  readonly beam: boolean;
+}
+
 /**
  * A host table that passed `checkScene`: what the load and the frame read. The objects and the
  * labels are in `out[]` order, which is the engine's record order (decision 76).
@@ -236,8 +262,14 @@ export interface GatherPlan {
   readonly assets: readonly string[];
   readonly objects: readonly SceneObject[];
   readonly labels: readonly SceneLabel[];
+  /// The scene's lights, in `out[]` order, which is the engine's record order.
+  readonly lights: readonly SceneLight[];
+  /// Whether the block ends with the light slice: the scene writes a light value, and the engine must
+  /// hold its light layer.
+  readonly lighting: boolean;
   /// For each slot of the engine's value block, the `out[]` index the frame gathers from. −1 where
-  /// no leaf feeds the slot: an asset size, or a camera field the scene does not declare.
+  /// no leaf feeds the slot: an asset's size, a camera field the scene does not declare, a colour the
+  /// scene writes none of, or the aim slots of a lamp.
   readonly map: Int32Array;
 }
 
@@ -265,6 +297,8 @@ export function checkScene(table: HostTable): GatherPlan {
     assets: assets.names,
     objects: rows.objects,
     labels: rows.labels,
+    lights: rows.lights,
+    lighting: rows.lighting,
     map: gatherMap(assets.names.length, rows),
   };
 }
@@ -311,16 +345,28 @@ interface SceneRows {
   readonly objectLeaves: readonly (readonly number[])[];
   readonly labels: readonly SceneLabel[];
   readonly labelLeaves: readonly (readonly number[])[];
+  /// The scene's lights, and the `out[]` index of each of a light's properties, in its record order.
+  readonly lights: readonly SceneLight[];
+  readonly lightLeaves: readonly (readonly number[])[];
+  /// The `out[]` index feeding each of the light slice's colour slots: the ambient colour, then the sky
+  /// colour. −1 where no leaf feeds one.
+  readonly lightLeaf: readonly number[];
+  /// The scene writes a light value: the block ends with the light slice, and the engine must hold its
+  /// light layer.
+  readonly lighting: boolean;
 }
 
 /// Walk `out[]`: an object where one starts, else one field.
 function readRows(table: HostTable, assets: SceneAssets): SceneRows {
   const { leaves, objects } = table;
   const cameraLeaf: number[] = [-1, -1];
+  const lightLeaf: number[] = new Array<number>(LIGHT_SLOTS).fill(-1);
   const sceneObjects: SceneObject[] = [];
   const objectLeaves: number[][] = [];
   const labels: SceneLabel[] = [];
   const labelLeaves: number[][] = [];
+  const lights: SceneLight[] = [];
+  const lightLeaves: number[][] = [];
   let leaf = 0;
   let next = 0;
   while (leaf < leaves.length) {
@@ -332,19 +378,68 @@ function readRows(table: HostTable, assets: SceneAssets): SceneRows {
       } else if (object.kind.name === "text") {
         labels.push(sceneLabel(object));
         labelLeaves.push(propertyLeaves(object, leaves, LABEL_PROPERTIES));
+      } else if (object.kind.name === "light") {
+        const light = sceneLight(object, leaves);
+        lights.push(light);
+        lightLeaves.push(propertyLeaves(object, leaves, light.beam ? BEAM_PROPERTIES : LAMP_PROPERTIES));
       } else {
         throw sceneError("SCENE_KIND", `${object.name}: ${object.kind.name}`);
       }
       leaf += object.leafCount;
       next++;
     } else {
-      const at = CAMERA_FIELDS.indexOf(leaves[leaf]!);
-      if (at < 0) throw sceneError("SCENE_NAME", leaves[leaf]!);
-      cameraLeaf[at] = leaf;
+      readField(leaves[leaf]!, leaf, cameraLeaf, lightLeaf);
       leaf++;
     }
   }
-  return { cameraLeaf, objects: sceneObjects, objectLeaves, labels, labelLeaves };
+  return {
+    cameraLeaf,
+    objects: sceneObjects,
+    objectLeaves,
+    labels,
+    labelLeaves,
+    lights,
+    lightLeaves,
+    lightLeaf,
+    lighting: lights.length > 0 || lightLeaf.some((leaf) => leaf >= 0),
+  };
+}
+
+/// A `light` takes no argument: its properties say everything (light-sources.md). With `yaw`, `pitch` and
+/// `cone` it is a beam, with none of them a lamp. A part of the three is neither.
+function sceneLight(object: HostObject, leaves: readonly string[]): SceneLight {
+  if (object.kind.args.length !== 0) {
+    throw sceneError("SCENE_KIND", `${object.name}: light takes no argument`);
+  }
+  const aims = leaves
+    .slice(object.firstLeaf, object.firstLeaf + object.leafCount)
+    .filter((path) => AIM_PROPERTIES.includes(path.slice(object.name.length + 1))).length;
+  if (aims !== 0 && aims !== AIM_PROPERTIES.length) {
+    throw sceneError(
+      "SCENE_PROPERTY",
+      `${object.name}: a lamp takes exactly ${LAMP_PROPERTIES.join(", ")}; a beam takes exactly ${BEAM_PROPERTIES.join(", ")}`,
+    );
+  }
+  return { name: object.name, beam: aims !== 0 };
+}
+
+/// One `out` field: a camera value, or one of the light's six colours. Anything else is `SCENE_NAME`.
+function readField(name: string, leaf: number, cameraLeaf: number[], lightLeaf: number[]): void {
+  const cameraAt = CAMERA_FIELDS.indexOf(name);
+  const ambientAt = AMBIENT_FIELDS.indexOf(name);
+  const skyAt = SKY_FIELDS.indexOf(name);
+  if (cameraAt < 0 && ambientAt < 0 && skyAt < 0) throw sceneError("SCENE_NAME", name);
+  if (cameraAt >= 0) cameraLeaf[cameraAt] = leaf;
+  // The sky colour follows the ambient colour where the scene writes none (decision 120): the gather
+  // feeds an absent `sky_*` from its `ambient_*` leaf. A written `sky_*` stands alone, whichever of the
+  // two the source lists first: a sky slot that already has its own leaf is not fed again.
+  if (ambientAt >= 0) {
+    lightLeaf[ambientAt] = leaf;
+    if (lightLeaf[AMBIENT_FIELDS.length + ambientAt] === -1) {
+      lightLeaf[AMBIENT_FIELDS.length + ambientAt] = leaf;
+    }
+  }
+  if (skyAt >= 0) lightLeaf[AMBIENT_FIELDS.length + skyAt] = leaf;
 }
 
 /// An `image` takes one argument: a memory word of the using range that belongs to a leaf of
@@ -406,22 +501,35 @@ function propertyLeaves(
 }
 
 /// The block's slots, each with the leaf that feeds it: the camera, then room for the assets' sizes
-/// (no leaf feeds them), then each object's record, then each label's.
+/// (no leaf feeds them), then each object's record, then each label's, then the light slice — its six
+/// colours, then one record per light.
 function gatherMap(assetCount: number, rows: SceneRows): Int32Array {
   const objectBase = CAMERA_SLOTS + assetCount * ASSET_SLOTS;
   const labelBase = objectBase + rows.objectLeaves.length * IMAGE_PROPERTIES.length;
-  const map = new Int32Array(labelBase + rows.labelLeaves.length * LABEL_PROPERTIES.length).fill(-1);
+  const lightBase = labelBase + rows.labelLeaves.length * LABEL_PROPERTIES.length;
+  const recordBase = lightBase + LIGHT_SLOTS;
+  const lightSlots = rows.lighting ? LIGHT_SLOTS + rows.lights.length * LIGHT_RECORD : 0;
+  const map = new Int32Array(lightBase + lightSlots).fill(-1);
   rows.cameraLeaf.forEach((leaf, slot) => {
     if (leaf >= 0) map[slot] = leaf;
   });
-  // Each record's leaves are in its property order, so a record is as long as that list.
-  for (const [base, records] of [[objectBase, rows.objectLeaves], [labelBase, rows.labelLeaves]] as const) {
+  // Each record's leaves are in its property order. An object's or a label's record is as long as its
+  // list; a light's is `LIGHT_RECORD` long, and its last slots hold what the block started with: 0.
+  for (const [base, length, records] of [
+    [objectBase, IMAGE_PROPERTIES.length, rows.objectLeaves],
+    [labelBase, LABEL_PROPERTIES.length, rows.labelLeaves],
+    [recordBase, LIGHT_RECORD, rows.lightLeaves],
+  ] as const) {
     records.forEach((leaves, i) => {
       leaves.forEach((leaf, p) => {
-        map[base + i * leaves.length + p] = leaf;
+        map[base + i * length + p] = leaf;
       });
     });
   }
+  // The light's colours. A slot no leaf feeds keeps what the block started with: the full colour, 1.
+  rows.lightLeaf.forEach((leaf, slot) => {
+    if (leaf >= 0) map[lightBase + slot] = leaf;
+  });
   return map;
 }
 
@@ -623,8 +731,9 @@ export class Track {
   /**
    * One frame of the scene module (decision 11): read each dynamic input once by its path, call
    * `$fill`, gather `out[]` into the engine's staging block, commit, then seek. A missing input, or
-   * one that is not a finite number, is `SCENE_DYNAMIC`. A value the engine refuses — a NaN, a size
-   * below 0, an alpha, a pivot part or a colour part outside 0 to 1, the camera's too — is
+   * one that is not a finite number, is `SCENE_DYNAMIC`. A value the engine refuses — a NaN, a size,
+   * a radius or a glow below 0, an alpha, a pivot part or a colour part outside 0 to 1, the camera's
+   * too — is
    * `SCENE_VALUE` with its leaf path, and the frame changes nothing. Nothing here allocates except
    * the staging view, which each engine call of its kind makes. No reference to the page's records.
    */
@@ -638,7 +747,7 @@ export class Track {
     this.fillWith(this.scene.$fill, this.inputs);
 
     // The gather: the module's order into the engine's. A slot no leaf feeds keeps what it holds:
-    // an asset's size, or the camera's default seat.
+    // an asset's size, the camera's default seat, or a light slot's start value.
     const stage = this.engine.value_view();
     const { map } = this.plan;
     const out = this.out;
@@ -658,11 +767,14 @@ export class Track {
     this.scene.$reset();
   }
 
-  /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, or `tree.width`.
+  /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, `lamp.radius`, or
+  /// `tree.width`.
   private pathOf(slot: number): string {
     const leaf = this.plan.map[slot]!;
     if (leaf >= 0) return this.leaves[leaf]!;
     if (slot < CAMERA_SLOTS) return CAMERA_FIELDS[slot]!;
+    // A light slot that no leaf feeds holds a legal constant (1 for a colour, 0 for a lamp's aim), so the
+    // engine never refuses one: what is left is an asset's size.
     // The asset slots run two per asset: width at an even slot, height at an odd one.
     const asset = Math.floor((slot - CAMERA_SLOTS) / ASSET_SLOTS);
     const size = slot % ASSET_SLOTS === 0 ? "width" : "height";
@@ -719,6 +831,10 @@ export async function loadTrack<Using extends object = object>(
   const words = new Float32Array(scene.$memory.buffer);
   const { Engine, Rows } = await engineReady();
   const rows = new Rows();
+  // The scene's light value gives the engine its light layer; the page lists `lighting()` for it.
+  if (plan.lighting) rows.lighting();
+  // Each light is a row: the record follows the order of the scene.
+  for (const light of plan.lights) rows.light(light.beam);
   for (const record of records) rows.asset(record.cell, record.cols, record.rows);
   for (const object of plan.objects) rows.image(words[object.assetSlot]!);
   for (const label of plan.labels) rows.text(label.text);

@@ -44,6 +44,9 @@ varying float v_pattern;       // PER-QUAD divider pattern code (0=Dashed, 1=Sol
 varying float v_dashOn;        // PER-QUAD dash painted length (m) — the per-span dash ruler
 varying float v_dashGap;       // PER-QUAD dash gap length (m); period = v_dashOn + v_dashGap
 varying vec3  v_color;         // PER-QUAD divider colour (RGB 0..1)
+#ifdef LIGHTS
+varying vec3 v_viewScaled;     // this vertex's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 // Map perspective scale (CAMERA_DEPTH / cz) → NDC depth z ∈ [-1, 1]. Linear in scale, so with
 // w = 1 it is the EXACT perspective depth (scale ∝ 1/cz is screen-linear, and a linear map
@@ -93,4 +96,12 @@ void main() {
   v_dashOn        = a_divider.y;
   v_dashGap       = a_divider.z;
   v_color         = a_color;
+
+#ifdef LIGHTS
+  // The place the light is computed for (light.glsl): camera space × scale. `project()` found the
+  // same right and ray; they are spelled again here, so an unlit compile of this file stays as it is.
+  vec3 right = vec3(u_camForward.z, 0.0, -u_camForward.x);
+  vec3 ray = corner - u_camPos;
+  v_viewScaled = vec3(scale * dot(ray, right), scale * ray.y, u_cameraDepth);
+#endif
 }

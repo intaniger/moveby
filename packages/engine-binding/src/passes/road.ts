@@ -16,7 +16,7 @@ import FRAGMENT_SHADER_SRC from "../shaders/road.frag.glsl";
 
 import {
   buildQuadIndices, createProgram, disableAttributes, assertQuadCapacity, VERTS_PER_QUAD_INDEXED,
-  type CameraViews,
+  type CameraViews, type LightUniforms, type Lighting, lightLocations, litSources, uploadLights,
 } from "../utils";
 import type { Rgb } from "./backdrop";
 
@@ -104,12 +104,20 @@ export class RoadPass {
     u_dashAnchor: WebGLUniformLocation | null;
     u_asphalt: WebGLUniformLocation | null;
   };
+  /// The light uniforms, for a program compiled lit; `null` for an unlit scene, which makes no light call.
+  private light: LightUniforms | null;
 
-  constructor(gl: WebGLRenderingContext, engine: Engine, asphalt: Rgb) {
+  /// `lights` is how many lights the program loops over. `null` — left out — is an unlit scene: the
+  /// shader files compile as they are.
+  constructor(gl: WebGLRenderingContext, engine: Engine, asphalt: Rgb, lights: number | null = null) {
     this.gl = gl;
 
     // Compile + link our shader pair.
-    this.program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
+    this.program =
+      lights === null
+        ? createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC)
+        : createProgram(gl, ...litSources(VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC, lights));
+    this.light = lights === null ? null : lightLocations(gl, this.program);
 
     // Create a buffer object on the GPU. This is just a reservation;
     // actual data is uploaded each frame via gl.bufferData.
@@ -175,12 +183,14 @@ export class RoadPass {
     );
   }
 
-  draw(camera: CameraViews): void {
+  /// `lights` is the frame's light, for a lit scene: the scene filled it for this frame.
+  draw(camera: CameraViews, lights: Lighting | null = null): void {
     const gl = this.gl;
     const engine = this.engine;
 
     // Activate our shader program for all subsequent draw calls.
     gl.useProgram(this.program);
+    if (this.light && lights) uploadLights(gl, this.light, lights);
 
     // Depth-map bounds (uniforms) and the GL store were set up ONCE in the constructor — both are static
     // for this engine, so there is no per-frame marshalling or realloc here.

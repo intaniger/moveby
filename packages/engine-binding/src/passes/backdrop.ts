@@ -10,13 +10,19 @@
 // So a pixel that the road and field miss reads as ground below the horizon and as sky above it. This is a
 // backstop the field cannot give itself: its depth is capped, and its outer edge folds on the inside of a
 // sharp bend, which leaves thin slivers between strips and grass above the road's far line.
+//
+// A lit scene (light-sources.md) scales the two colours on the CPU before each clear: the ground by the
+// frame's ambient colour, the sky by the frame's sky colour. The image's program is compiled lit too, and
+// scales its texels by the sky colour in the shader.
 
 /// <reference path="../glsl.d.ts" />
 import VERTEX_SHADER_SRC from "../shaders/backdrop.vert.glsl";
 import FRAGMENT_SHADER_SRC from "../shaders/backdrop.frag.glsl";
 
 import { MovebyError } from "../errors";
-import { buildQuadIndices, createProgram, disableAttributes, pixelSize } from "../utils";
+import {
+  buildQuadIndices, createProgram, disableAttributes, pixelSize, type Lighting, litSkySource,
+} from "../utils";
 
 export type Rgb = readonly [number, number, number];
 
@@ -62,6 +68,8 @@ interface SkyImageGl {
   /// `a_corner` as a list built once, for `disableAttributes`: a list made in a frame is an allocation.
   locList: readonly number[];
   u_rect: WebGLUniformLocation | null;
+  /// The frame's sky colour, for a program compiled lit; `null` for an unlit scene.
+  u_sky: WebGLUniformLocation | null;
   width: number;
   height: number;
 }
@@ -73,12 +81,16 @@ export class BackdropPass {
   private share: number;
   /// Nothing for a sky that is a colour: such a scene makes no program, no buffer and no texture.
   private image: SkyImageGl | null = null;
+  /// How many lights the scene's programs loop over; `null` for an unlit scene. The image's program is
+  /// compiled when the image arrives, so the pass keeps it from here.
+  private lights: number | null;
 
-  constructor(gl: WebGLRenderingContext, ground: Rgb, sky: Rgb, share: number) {
+  constructor(gl: WebGLRenderingContext, ground: Rgb, sky: Rgb, share: number, lights: number | null = null) {
     this.gl = gl;
     this.ground = ground;
     this.sky = sky;
     this.share = share;
+    this.lights = lights;
   }
 
   /// Upload the sky image, premultiplied, with LINEAR filtering, CLAMP_TO_EDGE and no mipmaps (so any size
@@ -109,7 +121,10 @@ export class BackdropPass {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-    const program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
+    const program =
+      this.lights === null
+        ? createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC)
+        : createProgram(gl, VERTEX_SHADER_SRC, litSkySource(FRAGMENT_SHADER_SRC, this.lights));
     gl.useProgram(program);
     gl.uniform1i(gl.getUniformLocation(program, "u_image"), 0); // u_image samples texture unit 0
 
@@ -130,30 +145,40 @@ export class BackdropPass {
       a_corner,
       locList: [a_corner],
       u_rect: gl.getUniformLocation(program, "u_rect"),
+      u_sky: this.lights === null ? null : gl.getUniformLocation(program, "u_sky"),
       width,
       height,
     };
   }
 
-  /// Clear colour and depth in one call, the colour to the ground.
-  clearToGround(): void {
+  /// Clear colour and depth in one call, the colour to the ground. A lit scene gives the frame's ambient
+  /// colour: each part of the ground scales by it.
+  clearToGround(ambient: Float32Array | null = null): void {
     const gl = this.gl;
     const ground = this.ground;
     // Each part by index, not spread: `...ground` makes an array and boxes its numbers on every frame.
-    gl.clearColor(ground[0], ground[1], ground[2], 1.0);
+    if (ambient) {
+      gl.clearColor(ground[0] * ambient[0]!, ground[1] * ambient[1]!, ground[2] * ambient[2]!, 1.0);
+    } else {
+      gl.clearColor(ground[0], ground[1], ground[2], 1.0);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
   /// A scissored clear of the band above `horizonRow` (rows count from the bottom). Colour only: depth
   /// survives, so a sprite behind a crest is still hidden. A horizon at the top of the canvas leaves a
-  /// band of no height, and nothing is done.
-  fillSky(horizonRow: number, width: number, height: number): void {
+  /// band of no height, and nothing is done. A lit scene gives the frame's sky colour: the sky scales by it.
+  fillSky(horizonRow: number, width: number, height: number, sky: Float32Array | null = null): void {
     const gl = this.gl;
     if (horizonRow >= height) return;
-    const sky = this.sky;
+    const colour = this.sky;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, horizonRow, width, height - horizonRow);
-    gl.clearColor(sky[0], sky[1], sky[2], 1.0);
+    if (sky) {
+      gl.clearColor(colour[0] * sky[0]!, colour[1] * sky[1]!, colour[2] * sky[2]!, 1.0);
+    } else {
+      gl.clearColor(colour[0], colour[1], colour[2], 1.0);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -162,7 +187,8 @@ export class BackdropPass {
   /// a clear ignores it: the field slivers that a sharp bend folds above the horizon wrote depth, and the
   /// image must cover them. Depth writes are off too, so what the road and field wrote survives for scenery
   /// and text. Nothing is done with no image (also a URL image not yet here) or a band of no height.
-  drawSkyImage(horizonRow: number, width: number, height: number, parallax: number): void {
+  /// A lit scene gives the frame's light: the image's colour scales by its sky colour.
+  drawSkyImage(horizonRow: number, width: number, height: number, parallax: number, lights: Lighting | null = null): void {
     const gl = this.gl;
     const image = this.image;
     if (!image || horizonRow >= height) return;
@@ -180,6 +206,7 @@ export class BackdropPass {
     gl.enableVertexAttribArray(image.a_corner);
     gl.vertexAttribPointer(image.a_corner, 2, gl.FLOAT, false, 0, 0);
     gl.uniform4fv(image.u_rect, rect);
+    if (image.u_sky && lights) gl.uniform4fv(image.u_sky, lights.current().sky);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, image.texture);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, image.indexBuffer);

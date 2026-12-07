@@ -1,9 +1,9 @@
 //! `struct Engine`, the one `#[wasm_bindgen]` façade, and its WHOLE inherent `impl` (two blocks: the JS
 //! surface + a plain block for the Rust-only construction path). It holds one `Core` and one struct per
 //! layer, each with its whole `impl` in its own file: core.rs, layers/road.rs, layers/field.rs,
-//! layers/scenery.rs, layers/text.rs. A layer reads the core and never another layer. The pure geometry
-//! leaves live beside their owners (route/sample, base/atlas, layers/field/mesh, layers/text/layout),
-//! each owner's schema + rules beside it, and the test-only API in test_ext.rs.
+//! layers/scenery.rs, layers/text.rs, layers/light.rs. A layer reads the core and never another layer.
+//! The pure geometry leaves live beside their owners (route/sample, base/atlas, layers/field/mesh,
+//! layers/text/layout), each owner's schema + rules beside it, and the test-only API in test_ext.rs.
 
 use crate::config_wire::{self, SectionTag};
 use crate::base::consts::{
@@ -19,6 +19,7 @@ use crate::layers::text::schema::TextConfig;
 use crate::route::schema::{LaneSpan, RouteInput};
 use crate::core::Core;
 use crate::layers::field::FieldLayer;
+use crate::layers::light::LightLayer;
 use crate::macros::zero_copy_pass;
 use crate::rows::Rows;
 use crate::layers::road::RoadLayer;
@@ -48,8 +49,13 @@ pub struct Engine {
     /// The road-anchored labels (layers/text.rs). `None` when the track declares no text.
     #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
     pub text: Option<TextLayer>,
+    /// The light of the frame (layers/light.rs): the ambient colour, the sky colour and the scene's
+    /// lights. `None` when the scene writes no light value.
+    #[cfg_attr(not(feature = "tooling"), wasm_bindgen(skip))]
+    pub lighting: Option<LightLayer>,
     /// The frame's ONE value block (lib-world-objects, Decision 7): `[camera 2][asset sizes
-    /// 2·A][placed object records 9·O][label records 9·L]`, in the track's order. Sized ONCE by
+    /// 2·A][placed object records 9·O][label records 9·L][light]`, in the track's order, the light
+    /// slice last (light-sources: no offset before it moves). Sized ONCE by
     /// `install_layers` from the declared layers (a copy never allocates), written all-or-nothing by
     /// its two entries — `set_value_block` (Rust-only, the tests) and `commit_value_block` (the JS
     /// entry, lib-value-entry), both through `adopt_value_block` — and read by each layer's emit
@@ -117,6 +123,18 @@ zero_copy_pass!(
     emit,
     "TextLayer::new sized the store for every declared label's glyph quads (road-frame and placed); the per-frame cull only DROPS labels/glyphs"
 );
+zero_copy_pass!(
+    optional lighting,
+    max_glow_draw_bytes,
+    fill_glow_and_view,
+    refill_glow,
+    glow_vbuf,
+    [],
+    max_glow_floats,
+    values_before [scenery, text],
+    emit_glow,
+    "LightLayer::new sized the store for one quad per light, and the cull only DROPS lights"
+);
 
 #[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
 impl Engine {
@@ -138,6 +156,7 @@ impl Engine {
             field,
             scenery: None, // set by the caller: this layer is validated against the core before it exists here
             text: None,    // set by the caller, like the scenery
+            lighting: None, // set by the caller from the scene's rows (`from_config`), if the scene writes light
             values: Vec::new(), // sized below, then by `install_layers` when the layers are set
             staging: Vec::new(), // the same length as `values`, always
             camera: [0.0; 6],    // written by `fill_camera`, never read before it
@@ -242,9 +261,13 @@ impl Engine {
     }
 
     /// The layers this track declares, as the track file's section tags, ascending: 1 ROUTE (always),
-    /// 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT. A track built from a JS object answers the same way. The
-    /// binding compares this list with the layers a page lists.
+    /// 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT — and 6 LIGHTING, which is no section of the file: the
+    /// scene's rows bring it. A track built from a JS object answers the same way. The binding
+    /// compares this list with the layers a page lists.
     pub fn layers(&self) -> Vec<u8> {
+        /// The light's place in this list: 6, past every section's tag. No `SectionTag`: the track
+        /// file has no section for it.
+        const LIGHTING_TAG: u8 = 6;
         let optional = [
             (SectionTag::Lanes, self.road.declares_lanes),
             (SectionTag::Field, self.field.is_some()),
@@ -257,6 +280,8 @@ impl Engine {
         std::iter::once(SectionTag::Route)
             .chain(declared)
             .map(|tag| tag as u8)
+            // Last, as its tag says.
+            .chain(self.lighting.as_ref().map(|_| LIGHTING_TAG))
             .collect()
     }
 
@@ -319,6 +344,42 @@ impl Engine {
     /// once.
     pub fn camera_ptr(&self) -> u32 {
         self.camera.as_ptr() as u32
+    }
+
+    /// Write the frame's light uniforms into the engine's own scratch: the ambient colour and the sky
+    /// colour of the frame's value block, then the scene's lights that can reach the view, nearest first,
+    /// in camera space. The scene calls this once per frame, after the frame's values are committed and
+    /// before the first pass reads them. Like `fill_camera`, it returns nothing, and a frame allocates
+    /// nothing for the light. Nothing is done for a scene with no light value.
+    pub fn fill_lights(&mut self) {
+        // The slice's bounds first: they borrow the layers, and the fill then borrows the light layer,
+        // the core and the block, which are other fields of `self` (E0502 otherwise).
+        let Some(len) = self.lighting.as_ref().map(LightLayer::value_len) else {
+            return;
+        };
+        let start = self.values.len() - len; // the light slice is the last of the block
+        self.lighting
+            .as_mut()
+            .expect("the layer was there a line above")
+            .fill(&self.core, &self.values[start..]);
+    }
+
+    /// How many lights the scene declares, in `light()` calls. The programs of a lit scene loop over the
+    /// nearest of them: this count, the page's `maxLights` and what the device holds, whichever is least.
+    pub fn light_count(&self) -> u32 {
+        self.lighting
+            .as_ref()
+            .map_or(0, |light| light.light_count() as u32)
+    }
+
+    /// The byte address of the light scratch in WebAssembly memory: what `fill_lights` writes, as
+    /// the light uniforms read it. JavaScript builds views over it (`wasm_memory`), made again
+    /// when the memory grows (the `camera_ptr` contract). 0 when the engine has no light layer: the
+    /// scene refuses a page that lists `lighting()` over such an engine before it asks.
+    pub fn lights_ptr(&self) -> u32 {
+        self.lighting
+            .as_ref()
+            .map_or(0, |light| light.uniforms.as_ptr() as u32)
     }
 
     /// The memory of the WebAssembly module that this engine lives in. JavaScript builds views over its
@@ -559,17 +620,19 @@ impl Engine {
     /// RULE (view-distance.md, Decision 3) decides in one line: the page's value, else the track's
     /// own (`config.view_distance`, ROUTE version 3), else the default. Plain impl:
     /// Rust-`pub` for `tests/`, never exported
-    /// (`EngineConfig` is not a JS type).
+    /// (`EngineConfig` is not a JS type). The light is the rows' alone — no track file carries it — so
+    /// it leaves the rows before the fit and seats after `from_parts`, which builds the track's layers.
     pub fn from_config(
         config: EngineConfig,
-        rows: Rows,
+        mut rows: Rows,
         view_distance: Option<f32>,
     ) -> Result<Engine, JsError> {
         let mut config = config;
+        let lights = std::mem::take(&mut rows.lights);
         config
             .fit_scene_rows(rows)
             .map_err(|error| JsError::new(error.code()))?;
-        Engine::from_parts(
+        let mut engine = Engine::from_parts(
             &config.route,
             config.fields,
             config.fields_atlas,
@@ -578,15 +641,30 @@ impl Engine {
             config.text,
             // The order rule: the page's value, else the track's, else the default (from_parts).
             view_distance.or(config.view_distance),
-        )
+        )?;
+        engine.install_lighting(lights);
+        Ok(engine)
+    }
+
+    /// Seat the light layer over the scene's lights, then size the value block again with it: the block
+    /// is sized by `install_layers` from the layers the engine holds, and the light layer arrives after
+    /// `from_parts`. `None` — a scene with no light value — seats nothing.
+    fn install_lighting(&mut self, lights: Option<Vec<bool>>) {
+        if let Some(beams) = lights {
+            self.lighting = Some(LightLayer::new(beams));
+            let scenery = self.scenery.take();
+            let text = self.text.take();
+            self.install_layers(scenery, text);
+        }
     }
 
     /// Set the scenery and text layers and size the frame's value block (lib-world-objects,
     /// Decision 7) — the SINGLE site for the `layers ↔ values` invariant: the block is sized ONCE
-    /// from the declared layers (2 camera slots + each layer's slice), so a copy never allocates
-    /// (rule 2 of `07-one-frame.md`). The staging block (lib-value-entry) gets the same length.
+    /// from the layers the engine will hold (2 camera slots + each layer's slice), so a copy never
+    /// allocates (rule 2 of `07-one-frame.md`). The staging block (lib-value-entry) gets the same length.
     /// Every construction path lands here: `from_core` for a bare track, then `from_parts` or a
-    /// `demo*` constructor when it sets scenery or text.
+    /// `demo*` constructor when it sets scenery or text — and `install_lighting` for the light, which
+    /// seats its layer BEFORE it calls this.
     pub(crate) fn install_layers(&mut self, scenery: Option<SceneryLayer>, text: Option<TextLayer>) {
         let mut len = VALUES_CAMERA_SLOTS;
         if let Some(layer) = &scenery {
@@ -595,12 +673,21 @@ impl Engine {
         if let Some(layer) = &text {
             len += layer.value_len();
         }
+        // The light slice is the last of the block, so no offset before it moves.
+        len += self.lighting.as_ref().map_or(0, LightLayer::value_len);
         self.values = vec![0.0; len];
         // The staging block starts at the default seat (lib-value-entry): a page that writes only the
         // layer slots and commits keeps the centreline camera. `values` stays all zeros — the camera
         // moves at a commit, never at a draw (its slots are read by `adopt_value_block` alone).
         let mut staging = vec![0.0; len];
         staging[1] = CAMERA_HEIGHT;
+        // The light slice starts at full light in both blocks: a `draw()` before the scene's first
+        // commit is not black (light-sources).
+        if let Some(light) = &self.lighting {
+            let at = len - light.value_len();
+            light.start(&mut self.values[at..]);
+            light.start(&mut staging[at..]);
+        }
         self.staging = staging;
         self.scenery = scenery;
         self.text = text;
@@ -684,6 +771,10 @@ impl Engine {
             base += layer.value_len();
         }
         if let Some(layer) = &self.text {
+            layer.check_values(&values[base..base + layer.value_len()], base)?;
+            base += layer.value_len();
+        }
+        if let Some(layer) = &self.lighting {
             layer.check_values(&values[base..base + layer.value_len()], base)?;
         }
         Ok(())

@@ -6,9 +6,10 @@
 //   bun run --cwd apps/site build      # once: the tracks and the atlases under apps/site/build/
 //   bun .claude/research/frame-bench-20261202/bench.mts --launches 5 --frames 3000 --warm 300 --profile
 //   bun .claude/research/frame-bench-20261202/bench.mts --trace --frames 1200 --warm 300 --out <run>   # GPU-process CPU time
+//   bun .claude/research/frame-bench-20261202/bench.mts --lit --pkg packages/moveby --passes cpu,gpu --out <run>   # the cost of the light
 //
-// It reads apps/site/ and writes only under results/ next to this file.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+// It reads apps/site/ and writes only under results/ next to this file (--lit: and a temporary folder).
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -24,8 +25,8 @@ const PKG = PKG_DIR ? join(ROOT, PKG_DIR) : join(SITE, "node_modules/@i7r.tech/m
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 // The DevTools port. Two benches on one port attach to each other's page: give a second run its own port.
 const PORT_DEFAULT = 9336;
-const PASSES = ["cpu", "gpu", "sync", "base"] as const;
-type PassKind = (typeof PASSES)[number];
+const ALL_PASSES = ["cpu", "gpu", "sync", "base"] as const;
+type PassKind = (typeof ALL_PASSES)[number];
 
 const { values: args } = parseArgs({
   options: {
@@ -50,9 +51,15 @@ const { values: args } = parseArgs({
     forbid: { type: "string" },
     floor: { type: "string", default: "16" },
     port: { type: "string" },
+    // The cost of the light (light-sources.md, Phase 5): `launch-night` unlit, then lit with 0, 1 and 8 lamps,
+    // in place of the playground scenes. Needs --pkg with a package that has lighting().
+    lit: { type: "boolean", default: false },
+    // The passes to time, for a shorter run: for example `cpu,gpu`.
+    passes: { type: "string" },
     out: { type: "string" },
   },
 });
+const PASSES = ALL_PASSES.filter((pass) => !args.passes || args.passes.split(",").includes(pass));
 const PORT = Number(args.port ?? PORT_DEFAULT);
 const LAUNCHES = Number(args.launches);
 const FRAMES = Number(args.frames);
@@ -62,7 +69,7 @@ if (!existsSync(join(BUILD, "tracks"))) throw new Error('apps/site/build/ is mis
 
 // ── The variants: every playground variant.json whose track the site build wrote ──────────────────────
 
-interface Variant { id: string; assets: unknown[]; inputs: { name: string; kind: string; initial?: number }[] }
+interface Variant { id: string; lit?: boolean; assets: unknown[]; inputs: { name: string; kind: string; initial?: number }[] }
 function variants(): Variant[] {
   const found: Variant[] = [];
   const walk = (dir: string) => {
@@ -80,7 +87,33 @@ function variants(): Variant[] {
   walk(join(SITE, "samples"));
   return found.sort((a, b) => a.id.localeCompare(b.id));
 }
-let VARIANTS = variants();
+/// The four scenes of --lit. `launch-night` is a straight road from the origin, so the camera is at
+/// z = position, and lamps that ride ahead of it are all in view in every frame. No halo: the difference between two
+/// lit scenes is the light loop alone.
+const LIT_TRACKS = join(tmpdir(), `moveby-frame-bench-lit-${process.pid}`);
+function litVariants(): Variant[] {
+  const source = join(SITE, "samples/showcase/launch-night");
+  const json = JSON.parse(readFileSync(join(source, "variant.json"), "utf8"));
+  return [null, 0, 1, 8].map((lamps) => {
+    const id = lamps === null ? "unlit" : `lit-${lamps}`;
+    const folder = join(LIT_TRACKS, id);
+    cpSync(source, folder, { recursive: true });
+    if (lamps !== null) {
+      const ambient = ["r", "g", "b"].map((part) => `out field ambient_${part} = 0.2\n`).join("");
+      const lamp = (k: number) => `object bench_lamp_${k} = light() {
+    x = ${k % 2 ? -5 : 5}, y = 5, z = position + ${8 + 12 * k}, radius = 14,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 0
+}
+`;
+      appendFileSync(join(folder, "scene.moveby"), `\n${ambient}\n${Array.from({ length: lamps }, (_, k) => lamp(k)).join("\n")}`);
+    }
+    const inputs = ["scene.moveby", "road.json", "atlas.json"].map((name) => join(folder, name));
+    const built = Bun.spawnSync(["node", join(PKG, "bin/moveby.js"), "build", ...inputs, "--out", folder]);
+    if (built.exitCode !== 0) throw new Error(`${id}: ${built.stderr.toString()}${built.stdout.toString()}`);
+    return { id, lit: lamps !== null, assets: json.assets, inputs: json.inputs };
+  });
+}
+let VARIANTS = args.lit ? litVariants() : variants();
 if (args.scenes) VARIANTS = VARIANTS.filter((v) => args.scenes!.split(",").includes(v.id));
 
 // ── The server: cross-origin isolated, read-only ─────────────────────────────────────────────────────
@@ -99,6 +132,7 @@ function serve() {
       let file: string | null = null;
       if (path === "/bench.html" || path === "/bench.js") file = join(HERE, path);
       else if (path.startsWith("/pkg/")) file = inside(PKG, path.slice(5));
+      else if (args.lit && path.startsWith("/tracks/")) file = inside(LIT_TRACKS, path.slice(8));
       else if (path.startsWith("/tracks/") || /^\/[a-z]+\.png$/.test(path)) file = inside(BUILD, path.slice(1));
       if (!file) return new Response("not found", { status: 404, headers: isolate });
       return new Response(Bun.file(file), { headers: isolate });
@@ -777,3 +811,20 @@ function gcSummary() {
 if (profiles.length) writeFileSync(join(OUT, "profile.json"), JSON.stringify(profiles, null, 1));
 server.stop(true);
 console.log(`raw frames: ${join(OUT, "raw.json")}`);
+if (args.lit) {
+  // CPU + GPU of the same frame of the same launch, all launches pooled.
+  const frames = (scene: string, pass: PassKind, launch: number) => raw.find((r) => r.scene === scene && r.pass === pass && r.launch === launch)?.time ?? [];
+  const launches = Array.from({ length: LAUNCHES }, (_, k) => k + 1);
+  for (const { id } of VARIANTS) {
+    const measures: Record<string, number[]> = {
+      cpu: launches.flatMap((launch) => frames(id, "cpu", launch)),
+      gpu: launches.flatMap((launch) => frames(id, "gpu", launch)),
+      paired: launches.flatMap((launch) => { const gpu = frames(id, "gpu", launch); return frames(id, "cpu", launch).map((ms, i) => ms + gpu[i]!); }),
+    };
+    for (const [name, values] of Object.entries(measures)) {
+      const d = describe(values, 1000 / 120);
+      console.log(`| ${id} | ${name} | ${d.n} | ${[d.mean, d.p50, d.p95, d.p99, d.max].map((x) => x.toFixed(3)).join(" | ")} | ${d.overBudget} |`);
+    }
+  }
+  rmSync(LIT_TRACKS, { recursive: true, force: true });
+}

@@ -20,6 +20,7 @@ import {
   backdrop,
   createScene,
   field,
+  lighting,
   type LoadInputs,
   loadTrack,
   road,
@@ -61,6 +62,12 @@ const skies: readonly Layer[] = [
 backdrop({ sky: { color: [0, 0, 0] } });
 // @ts-expect-error — the share is a number
 backdrop({ sky: { image: sheet, share: "0.5" } });
+// The light of a scene: the layer alone, with the page's count of lights, and what it refuses.
+const litLayers: readonly Layer[] = [backdrop(), road(), lighting(), lighting({ maxLights: 3 })];
+// @ts-expect-error — maxLights is a number
+lighting({ maxLights: "3" });
+// @ts-expect-error — lighting takes maxLights and nothing else
+lighting({ lights: 3 });
 const scene: Scene<{ position: number; time: number }> = createScene<{ position: number; time: number }>(
   canvas,
   track,
@@ -87,4 +94,4 @@ const everyTable: readonly string[][] = [
 declare const hostTable: Parameters<typeof trackTypes>[0];
 const declarations: string = trackTypes(hostTable);
 
-export { declarations, everyTable, ground, message, scene, skies, track };
+export { declarations, everyTable, ground, litLayers, message, scene, skies, track };
