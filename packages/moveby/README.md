@@ -2,7 +2,9 @@
 
 A 3D road renderer. A Rust engine compiled to WebAssembly, raw WebGL 1 passes, and a small scene
 language. One package, no bundler settings: the engine `.wasm` is prebuilt and the shaders are
-inside the JavaScript.
+inside the JavaScript. For coding agents, this package ships `docs/llms.txt` and
+`docs/llms-full.txt` — the same text the site serves at `https://moveby.i7r.tech/llms.txt` and
+`https://moveby.i7r.tech/llms-full.txt`.
 
 ## Install
 

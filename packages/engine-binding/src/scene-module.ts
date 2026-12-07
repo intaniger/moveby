@@ -199,12 +199,15 @@ export function readHostTable(section: Uint8Array): HostTable {
 
 /// The properties an `image` takes, in the engine's record order (decision 74). The pivot
 /// (`origin_x`, `origin_y`) rides the record: it is a value of each frame (decision 75).
-const IMAGE_PROPERTIES = ["x", "y", "z", "yaw", "pitch", "roll", "scale", "origin_x", "origin_y"];
+// Exported for the package's agent-file generator (`packages/moveby/scripts/llms.ts`), which lists
+// them in the full text it writes (llms-txt.md). The entry does not re-export them: they are the
+// check's own vocabulary, not API.
+export const IMAGE_PROPERTIES = ["x", "y", "z", "yaw", "pitch", "roll", "scale", "origin_x", "origin_y"];
 /// The properties a `text` takes, in the engine's record order. The colour rides the record too.
-const LABEL_PROPERTIES = ["x", "y", "z", "yaw", "height", "alpha", "color_r", "color_g", "color_b"];
+export const LABEL_PROPERTIES = ["x", "y", "z", "yaw", "height", "alpha", "color_r", "color_g", "color_b"];
 /// The two `out` fields the library reads for the camera, in the camera slots' order. An absent one leaves
 /// the camera's default seat.
-const CAMERA_FIELDS = ["camera_x", "camera_y"];
+export const CAMERA_FIELDS = ["camera_x", "camera_y"];
 /** The engine's camera slots at the head of the block (`VALUES_CAMERA_SLOTS`, `base/consts.rs`). */
 const CAMERA_SLOTS = CAMERA_FIELDS.length;
 /** The values of one asset in the block: its `width` and `height`. */
@@ -215,16 +218,16 @@ const ASSET_GROUP = "moveby.asset.";
 /// The six `out` fields of the light (light-sources.md): the ambient colour of the road, the ground, the
 /// cards and the labels, and the colour of the sky. A list of their own, apart from `CAMERA_FIELDS`: that
 /// list's length is `CAMERA_SLOTS`, and a longer list would move every record of the block.
-const AMBIENT_FIELDS = ["ambient_r", "ambient_g", "ambient_b"];
-const SKY_FIELDS = ["sky_r", "sky_g", "sky_b"];
+export const AMBIENT_FIELDS = ["ambient_r", "ambient_g", "ambient_b"];
+export const SKY_FIELDS = ["sky_r", "sky_g", "sky_b"];
 /** The slots of the light slice ahead of its light records: the ambient colour, then the sky colour. */
 const LIGHT_SLOTS = AMBIENT_FIELDS.length + SKY_FIELDS.length;
 /// The properties a `light` takes, in the engine's record order (light-sources.md): its place, how far
 /// it reaches, its colour, and the radius of its visible halo.
-const LAMP_PROPERTIES = ["x", "y", "z", "radius", "color_r", "color_g", "color_b", "glow"];
+export const LAMP_PROPERTIES = ["x", "y", "z", "radius", "color_r", "color_g", "color_b", "glow"];
 /// The three that make a light a beam: its aim, and the angle from the aim to the beam's edge. A light
 /// declares all of them or none.
-const AIM_PROPERTIES = ["yaw", "pitch", "cone"];
+export const AIM_PROPERTIES = ["yaw", "pitch", "cone"];
 const BEAM_PROPERTIES = [...LAMP_PROPERTIES, ...AIM_PROPERTIES];
 /** The slots of one light's record in the block (`LIGHT_RECORD_SLOTS`, `layers/light.rs`). The three a lamp does not fill hold 0: no leaf feeds them. */
 const LIGHT_RECORD = BEAM_PROPERTIES.length;

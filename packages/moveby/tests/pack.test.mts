@@ -71,4 +71,16 @@ describe("pack", () => {
     const page = packedText("dist/index.js");
     expect(page).not.toMatch(/["']react["']/);
   });
+
+  test("the agent files ship, and each names the version of the tarball", () => {
+    // llms-txt.md: the build writes both files into docs/, and `npm pack` stages docs/. The version
+    // each names is the tarball's own package.json — on a release, the tag that publish.yml wrote
+    // before the build ran.
+    const facts = JSON.parse(packedText("package.json")) as { version?: string };
+    const versionLine = `These pages document \`@i7r.tech/moveby\` ${facts.version}.`;
+    expect(packed.files).toContain("docs/llms.txt");
+    expect(packed.files).toContain("docs/llms-full.txt");
+    expect(packedText("docs/llms.txt")).toContain(versionLine);
+    expect(packedText("docs/llms-full.txt")).toContain(versionLine);
+  });
 });

@@ -17,6 +17,7 @@
 //   bun run packages/moveby/scripts/build.ts
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { writeLlms } from "./llms";
 
 const PACKAGE = resolve(import.meta.dir, "..");
 const REPO = resolve(PACKAGE, "../..");
@@ -265,3 +266,5 @@ const pageGzip = Bun.gzipSync(readFileSync(join(DIST, "index.js"))).length;
 console.log(
   `moveby: dist/index.js ${page} B (${pageGzip} B gzip), engine/wasm_engine_bg.wasm ${wasm} B, bin/moveby.js ${statSync(join(BIN, "moveby.js")).size} B`,
 );
+// The last step (llms-txt.md): the two agent files, stamped with the version this build ships.
+writeLlms();

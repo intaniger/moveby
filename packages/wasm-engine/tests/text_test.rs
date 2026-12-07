@@ -659,6 +659,79 @@ fn static_label_min_corner_cz(label_s: f32, height_m: f32, player_position: f32)
 }
 
 #[test]
+fn a_label_drops_the_glyph_inside_the_near_plane_and_keeps_the_others() {
+    // The per-glyph granularity (`emit_label`, layers/text.rs): the label-level `cz` check reads only the
+    // BASE; a glyph whose own corner dips inside NEAR_PLANE drops ALONE, and the row's other glyphs keep
+    // drawing. Geometry (probed on the MOCK demo track — the one-glyph cull test above is its twin):
+    // label at s=60 viewed from position 52 — on the κ=−0.05 arc the label's right vector points back
+    // toward the camera, so cz FALLS along the row at ≈0.389 m of depth per metre of dx. At mpp = 1.5
+    // (height 25.5 = 1.5 × lineHeight 17): base cz 7.79; "A" spans dx −1.5..15 ⇒ cz 8.37..1.96 (every
+    // corner clear); "g" spans dx 13.5..28.5 ⇒ cz 2.54..−3.29 — its far corner dips inside NEAR_PLANE
+    // (0.25), so g drops and A stays.
+    let (label_s, height_m, position) = (60.0, 25.5, 52.0);
+    let probe = Engine::demo();
+    let cam = Camera::at(&probe.sample(position), 0.0, CAMERA_HEIGHT);
+    let lp = probe.sample(label_s);
+    let base = Vec3 {
+        x: lp.center.x,
+        y: lp.center.y,
+        z: lp.center.z,
+    };
+    let right = Vec3 {
+        x: lp.right_x(),
+        y: 0.0,
+        z: lp.right_z(),
+    };
+    let cz_at = |dx: f32| {
+        let corner = Vec3 {
+            x: base.x + dx * right.x,
+            y: base.y,
+            z: base.z + dx * right.z,
+        };
+        corner.sub(cam.pos).dot(cam.forward)
+    };
+    // The REAL dx values off layout() — no hand guess at the mock font's metrics.
+    let mpp = height_m / mock_font().line_height;
+    let quads = layout("Ag", &sorted_glyphs(), mock_font().base, mpp);
+    assert_eq!(quads.len(), 2, "the setup places exactly the two glyphs A and g");
+    let base_cz = cz_at(0.0);
+    let a_min = cz_at(quads[0].dx_l).min(cz_at(quads[0].dx_r));
+    let g_min = cz_at(quads[1].dx_l).min(cz_at(quads[1].dx_r));
+    assert!(
+        base_cz >= NEAR_PLANE,
+        "the setup keeps the BASE past NEAR_PLANE (base_cz={base_cz}) — else the label-level cull drops everything"
+    );
+    assert!(
+        a_min >= NEAR_PLANE,
+        "the setup keeps every corner of A clear (a_min={a_min}) — A is the glyph that must stay"
+    );
+    assert!(
+        g_min < NEAR_PLANE,
+        "the setup lands a corner of g inside NEAR_PLANE (g_min={g_min}) — g is the glyph that must drop"
+    );
+
+    let mut engine =
+        Engine::demo_with_text(one_road_label(label_s, "Ag", height_m)).expect("valid text builds");
+    engine.core.position = position;
+    let row = engine.text_buffer();
+    assert_eq!(
+        row.len(),
+        4 * T_STRIDE,
+        "exactly one glyph quad survives: g dropped alone, A kept"
+    );
+
+    // And the survivor IS A: the same spot with the label "A" alone emits the identical vertices.
+    let mut alone =
+        Engine::demo_with_text(one_road_label(label_s, "A", height_m)).expect("valid text builds");
+    alone.core.position = position;
+    assert_eq!(
+        row,
+        alone.text_buffer(),
+        "the surviving quad is A's, drawn as if g were not there"
+    );
+}
+
+#[test]
 fn a_label_whose_base_clears_near_plane_but_a_glyph_corner_dips_inside_it_is_culled() {
     // The residual gap a BASE-only near-clip check leaves open — the scenery
     // `a_card_whose_foot_clears_near_plane_but_a_corner_dips_inside_it_is_culled` twin. `emit_text_into`'s

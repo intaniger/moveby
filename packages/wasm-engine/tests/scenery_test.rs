@@ -8,8 +8,8 @@ use wasm_engine::camera::Camera;
 use wasm_engine::consts::{CAMERA_HEIGHT, NEAR_PLANE, OVERHEAD_CLEARANCE_M, ViewDistance};
 use wasm_engine::vec::Vec3;
 use wasm_engine::{
-    AtlasGrid, Engine, RouteInput, SCENERY_FLOATS_PER_VERTEX, SceneryConfig, SceneryError, SceneryObject,
-    Sprite,
+    AtlasGrid, Engine, PlacedObject, RouteInput, RouteSegment, SCENERY_FLOATS_PER_VERTEX, SceneryAsset,
+    SceneryConfig, SceneryError, SceneryObject, Sprite,
     grid_cell_uv, validate_scenery,
 };
 
@@ -1794,4 +1794,77 @@ fn validate_scenery_accepts_a_fitting_cellspan_block() {
         validate_scenery(scenery, 5000.0).is_ok(),
         "a cellSpan block that fits the grid passes O7"
     );
+}
+
+/// The record's three angles compose in ONE order (`emit_card`'s `rotate` closure, layers/scenery.rs):
+/// ROLL about the card's facing, then PITCH about its right, then YAW about world-up — and the PLACED
+/// record's yaw enters that chain NEGATED (decision 34: the record's yaw is clockwise; the chain's yaw
+/// is not). The card stands on a 400 m straight (world basis: right = +x, facing = +z, forward = +z at
+/// position 0), with the pivot at the foot-centre ([0.5, 0] ⇒ no pivot shift), so the world corners are
+/// pure hand math, metre for metre. yaw = pitch = roll = π/2, foot (0,0,30), half_w 3, height 3:
+///   roll π/2 about ẑ: (x,y,z) → (−y, x, z):  x̂→(0,1,0), ŷ→(−1,0,0)
+///   pitch π/2 about x̂: (x,y,z) → (x, −z, y): x̂→(0,0,1), ŷ→(−1,0,0)
+///   yaw −π/2 (π/2 negated), (x,y,z) → (z, y, −x): x̂→(1,0,0), ŷ→(0,0,1)
+///   ⇒ right' = (1,0,0), up' = (0,0,1) — the card lies FLAT:
+///   BL(−3,0,30) BR(3,0,30) TR(3,0,33) TL(−3,0,33).
+/// A wrong order moves those corners metres (yaw first gives x̂→(0,−1,0), ŷ→(0,0,1)); an un-negated yaw
+/// gives BL(3,0,30) and up' = (0,0,−1). The literals below pin the composition and the negation at once.
+#[test]
+fn the_card_turns_roll_then_pitch_then_yaw() {
+    let mut engine = Engine::from_parts(
+        &RouteInput::Segments(vec![RouteSegment {
+            length: 400.0,
+            turn: 0.0,
+            rise: 0.0,
+        }]),
+        Vec::new(),
+        None,
+        Vec::new(),
+        Some(SceneryConfig {
+            atlas: MOCK_ATLAS,
+            sprites: vec![],
+            objects: vec![],
+            assets: vec![SceneryAsset {
+                cell: 1,
+                cell_span: [1, 1],
+            }],
+            placed: vec![PlacedObject { asset: 0 }],
+        }),
+        None,
+        Some(200.0),
+    )
+    .expect("the placed straight engine builds");
+
+    let quarter = std::f32::consts::FRAC_PI_2;
+    // The record: x y z | yaw pitch roll | scale | origin_x origin_y, with the camera slots and the
+    // asset's width and height ahead of it (`one_card_block`'s order, placed_test.rs).
+    let mut block = vec![0.0, CAMERA_HEIGHT, 6.0, 3.0];
+    block.extend_from_slice(&[0.0, 0.0, 30.0, quarter, quarter, quarter, 1.0, 0.5, 0.0]);
+    engine
+        .set_value_block(&block)
+        .expect("the turned card passes the value check");
+    engine.seek(0.0);
+
+    let quads = engine.scenery_buffer();
+    assert_eq!(
+        quads.len(),
+        4 * STRIDE,
+        "one admitted quad: every corner's cz (30..33) clears the near plane"
+    );
+    let eps = 1e-4;
+    let pin = |k: usize, x: f32, y: f32, z: f32, name: &str| {
+        let at = k * STRIDE;
+        assert!(
+            (quads[at] - x).abs() < eps && (quads[at + 1] - y).abs() < eps && (quads[at + 2] - z).abs() < eps,
+            "{name}: got ({},{},{}), want ({x},{y},{z})",
+            quads[at],
+            quads[at + 1],
+            quads[at + 2],
+        );
+    };
+    // push_quad4! emits BL, BR, TR, TL.
+    pin(0, -3.0, 0.0, 30.0, "BL");
+    pin(1, 3.0, 0.0, 30.0, "BR");
+    pin(2, 3.0, 0.0, 33.0, "TR");
+    pin(3, -3.0, 0.0, 33.0, "TL");
 }
