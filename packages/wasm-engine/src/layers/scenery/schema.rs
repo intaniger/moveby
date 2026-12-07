@@ -82,6 +82,26 @@ impl SceneryAsset {
             && u64::from(col0) + u64::from(span_cols) <= u64::from(atlas.cols)
             && u64::from(row0) + u64::from(span_rows) <= u64::from(atlas.rows)
     }
+
+    /// The asset's cell block as `[x, y, width, height]`, in texels of the sheet the grid
+    /// describes: the rectangle a page image fills when the library writes it into the sheet
+    /// the GPU already holds (`Scene.setAssetImage`, asset-image.md). A pure fn of
+    /// `(self, atlas)`, beside `block_fits_grid` — one home for where a block sits, as the UV
+    /// has its one home in `grid_cell_uv` (`base/atlas.rs`). Preconditions are `grid_cell_uv`'s
+    /// own (O1 and O12 ran): each cell is a whole number of texels and the block fits the grid,
+    /// so `x + width ≤ px_width` and `y + height ≤ px_height` hold by construction.
+    pub fn cell_rect(&self, atlas: &AtlasGrid) -> [u32; 4] {
+        let col = u32::from(self.cell) % atlas.cols;
+        let row = u32::from(self.cell) / atlas.cols;
+        let cell_px_x = atlas.px_width / atlas.cols;
+        let cell_px_y = atlas.px_height / atlas.rows;
+        [
+            col * cell_px_x,
+            row * cell_px_y,
+            self.cell_span[0] * cell_px_x,
+            self.cell_span[1] * cell_px_y,
+        ]
+    }
 }
 
 /// One PLACED object's static row (lib-world-objects, Decision 1): which asset it binds to.
