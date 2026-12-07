@@ -69,6 +69,11 @@ const scene: Scene<{ position: number; time: number }> = createScene<{ position:
 scene.draw({ position: 120, time: 0 });
 scene.reset();
 await scene.ready;
+scene.setAssetImage("tree", sheet);
+// @ts-expect-error — the name is a string
+scene.setAssetImage(0, sheet);
+// @ts-expect-error — @internal: the scene's own seam, stripped from the package's declarations
+track.assetIndex("tree");
 
 // The error surface: a stable code, its message, and the tables that hold every one.
 const fault = new MovebyError("SCENE_ATLAS", "the sheet did not load");

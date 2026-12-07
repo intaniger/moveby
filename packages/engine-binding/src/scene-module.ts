@@ -444,7 +444,9 @@ export interface Asset {
 /**
  * One asset record for `loadTrack`. The library reads a record once, at load (decision 77): its cell
  * and its span go to the engine's asset table, its size to the value block. To swap a cell, declare
- * two assets and two objects, and hide one object with `scale = 0`.
+ * two assets and two objects, and hide one object with `scale = 0`. To change a cell's IMAGE while
+ * the page runs, `scene.setAssetImage(name, image)` writes it into the block; give the record the
+ * image's shape, so the write does not stretch it onto the card.
  */
 export function asset(
   name: string,
