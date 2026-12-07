@@ -21,6 +21,10 @@ export interface Variant {
   id: string;
   title: string;
   summary: string;
+  /// True when the scene writes a light value (`light()`, `ambient_*` or `sky_*`). Such a track needs `lighting()`
+  /// in its layer list, and any other track refuses it (`LAYER_MISSING`): `tests/playground.test.mts` keeps the flag
+  /// equal to the scene.
+  lighting?: boolean;
   assets: VariantAsset[];
   inputs: VariantInput[];
 }
@@ -47,5 +51,10 @@ export const LAYERS = [
   "sky",
   "scenery",
   "text",
+  "lighting",
 ] as const;
 export type LayerName = (typeof LAYERS)[number];
+
+/// The layers a variant can list: the six that every track accepts, and `lighting` for a lit track only.
+export const layersOf = (variant: Variant): LayerName[] =>
+  LAYERS.filter((name) => name !== "lighting" || variant.lighting === true);

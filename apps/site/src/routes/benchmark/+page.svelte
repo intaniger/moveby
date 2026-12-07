@@ -18,7 +18,7 @@
   <div class="eyebrow">Performance</div>
   <h1>Benchmark</h1>
   <p class="intro">
-    How much of a frame does moveby take? We rode the six playground scenes from
+    How much of a frame does moveby take? We rode six of the playground scenes from
     start to finish in Chrome, with the package as npm ships it (<code>
       {bench.package.name}@{bench.package.version}
     </code>), and timed
@@ -134,7 +134,7 @@
 
   <h2 id="per-scene"><a class="anchor" href="#per-scene">Per scene</a></h2>
   <p>
-    Each scene in the <a href="/playground/">playground</a>, all six layers on.
+    Each of those scenes from the <a href="/playground/">playground</a>, all six layers on.
     Times in microseconds. "CPU + GPU" adds the two for each frame, as if they
     never overlapped, so it is an upper bound.
   </p>

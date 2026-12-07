@@ -262,9 +262,10 @@
 
   <h2 id="scene"><a class="anchor" href="#scene">Describing a scene</a></h2>
   <p>
-    A <em class="term">scene</em> describes three things: the
+    A <em class="term">scene</em> describes the
     <em class="term">camera</em>, the
-    <em class="term">scenery</em>, and the <em class="term">text</em>. You write
+    <em class="term">scenery</em> and the <em class="term">text</em>. It can
+    describe the <a href="/lighting/">light</a> too. You write
     it as a program in
     <strong>moveby-lang</strong>, a small language over numbers, in a
     <code>.moveby</code> file. The camera rides the road's route, and the scene sets
@@ -316,8 +317,10 @@
       build stops and names it.
     </li>
     <li>
-      An <code>out field</code> other than <code>camera_x</code> and
-      <code>camera_y</code> is an error.
+      The library reads eight <code>out field</code> names: <code>camera_x</code>
+      and <code>camera_y</code>, and the six names of
+      <a href="/lighting/">light</a>. An <code>out field</code> with any other
+      name is an error.
     </li>
   </ul>
   <p>
@@ -639,9 +642,21 @@
             >a glyph atlas</td
           ></tr
         >
+        <tr
+          ><td><code>lighting()</code></td><td
+            >light on the road, the ground, the images and the text, and a halo around each lamp</td
+          ><td
+            >scene file: <code>light()</code> objects, <code>ambient_*</code>,
+            <code>sky_*</code></td
+          ><td>—</td></tr
+        >
       </tbody>
     </table>
   </div>
+  <p>
+    The scene file writes the light, and the page lists <code>lighting()</code>.
+    <a href="/lighting/">Lighting a scene</a> builds one in steps, with a live canvas.
+  </p>
   <p>
     So a page that only needs its scenery to move can list <code
       >backdrop()</code
@@ -657,7 +672,8 @@
   <p>
     The order of your list does not matter. moveby always draws in the same
     order: ground, road, field, sky, scenery, text. It skips each layer you
-    leave out. The blended layers are correct only in that order, so the library
+    leave out. The halos of <code>lighting()</code> draw between the scenery and
+    the text. The blended layers are correct only in that order, so the library
     keeps it for you.
   </p>
   <Callout kind="pitfall" label="Pitfall">

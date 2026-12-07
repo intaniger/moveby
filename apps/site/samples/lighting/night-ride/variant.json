@@ -1,0 +1,17 @@
+{
+  "title": "Night ride",
+  "summary": "A straight road at night, with eight street lamps, a searchlight that turns, and a sign. Four sliders change the light: dusk, lamps, beam and halo.",
+  "lighting": true,
+  "assets": [
+    { "name": "pole", "cell": 2, "width": 1.2, "height": 10 },
+    { "name": "tree", "cell": 0, "width": 8, "height": 12 }
+  ],
+  "inputs": [
+    { "name": "position", "kind": "position" },
+    { "name": "time", "kind": "clock" },
+    { "name": "dusk", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "initial": 1 },
+    { "name": "lamps", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "initial": 1 },
+    { "name": "beam", "kind": "slider", "min": 0, "max": 1, "step": 1, "initial": 1 },
+    { "name": "halo", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "initial": 1 }
+  ]
+}

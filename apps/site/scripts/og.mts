@@ -120,9 +120,10 @@ async function drawFrame(frame: Frame): Promise<Uint8Array> {
   })()`);
   await until(`${frame.variant} to load`, `${READY} && document.querySelector('.playground select').value === ${JSON.stringify(frame.variant)}`);
   // A running clock moves the picture while the position steps: stop it. It stops at whatever time it reached, so a
-  // card whose frame moves with `time` can differ from run to run. Of the frames in `meta.ts`, only the showcase card shows
-  // an object that reads `time`: Launch Night's comet, a few pixels near the horizon. (Switchbacks'
-  // bush reads it too, and is behind the camera at 193 m and 424 m.)
+  // card whose frame moves with `time` can differ from run to run. Of the frames in `meta.ts`, two cards show
+  // an object that reads `time`: the showcase card, with Launch Night's comet (a few pixels near the horizon), and the
+  // lighting card, with the searchlight of Night ride (its beam may light the ground at the left of the road, or not).
+  // (Switchbacks' bush reads it too, and is behind the camera at 193 m and 424 m.)
   await evaluate(`(() => { const button = document.querySelector('.pg-controls button'); if (button?.textContent.trim() === 'Pause') button.click(); })()`);
   // Drive to the position in steps of 1 m, from 15 m before it: a block on `delta position` starts as it does for a reader.
   for (let position = Math.max(0, frame.at - 15); position <= frame.at; position++) {

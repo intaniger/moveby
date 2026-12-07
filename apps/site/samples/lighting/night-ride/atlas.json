@@ -1,0 +1,5 @@
+{
+  "sprites": { "cols": 8, "rows": 8, "pxWidth": 128, "pxHeight": 128 },
+  "fields": { "cols": 2, "rows": 2, "pxWidth": 128, "pxHeight": 128 },
+  "font": "kenpixel_square_fnt.json"
+}

@@ -18,7 +18,7 @@ export const SENTENCES: Record<string, string> = {
   LoadInputs:
     'The third argument of `loadTrack`: the asset records, each `using` input that is not an asset, and the `viewDistance` in metres — how far ahead the road draws. The page’s value wins over the track’s own; the default is 200.',
   Asset: 'One look record, as `asset()` makes it.',
-  Layer: 'One entry of the layer list: what the six layer functions return.',
+  Layer: 'One entry of the layer list: what the seven layer functions return.',
   backdrop:
     'The ground colour below the horizon (black when left out) and the sky above it (white when left out). `sky` takes a colour, an image, an image URL, or `{ image, color, share }`.',
   road: 'The road surface and its lanes. `asphalt` is the colour of the surface, grey when left out.',
@@ -26,6 +26,8 @@ export const SENTENCES: Record<string, string> = {
   sky: 'The clouds above the horizon.',
   scenery: 'The sprites beside the road, drawn from a sprite sheet: an image or a URL.',
   text: 'The signs in the world, drawn from a glyph sheet: an image or a URL.',
+  lighting:
+    'The light of the scene: its `light()` objects, its ambient colour and its sky colour. List it when the scene writes a light value, and not otherwise. `maxLights` is how many lights shade the pixels at once (8 when left out).',
   Rgb: 'A colour: red, green and blue, each from 0 to 1.',
   MovebyError:
     'The error that the library’s JavaScript throws: an `Error` with a stable `code`. A fault that the engine finds, such as a cut track file in `loadTrack`, is a plain `Error` instead: see `ERROR_MESSAGES`.',

@@ -1,10 +1,12 @@
 // The Chrome check of the playground (docs-site Phase 3): a separate Chrome instance over the DevTools
 // protocol (the pattern of packages/moveby/scripts/smoke.mts) opens the BUILT site, and for each variant
-//   - draws it at three positions, with all six layers and with one layer fewer: the canvas holds drawn
+//   - draws it at three positions, with every layer that the track can use and with one layer fewer: the canvas holds drawn
 //     pixels across a 41 × 23 grid, in more than one colour, and the picture moves with the position;
 //   - removes a layer whose content the track holds, and the page shows the library's error;
 //   - leaves no console error.
-// It also RUNS the Quick Start's TypeScript samples: each one, with its types stripped, in a plain page
+// The lit variant (Night ride) has its own part: the lighting() box is in its layer list and in no other, and the
+// canvas gets brighter with each light (dusk, lamps, halo, a turn of the beam): `lighting: ok`.
+// It also RUNS the Quick Start's and the lighting page's TypeScript samples: each one, with its types stripped, in a plain page
 // with an import map, beside the files its folder built. A sample that throws, or draws nothing, is a
 // fault. And a Chrome with WebGL off shows the library's WEBGL_UNSUPPORTED message in the playground.
 // The home page draws Launch Night at three positions and its three curve rows, each with a canvas of its own, and
@@ -269,9 +271,9 @@ async function checkVariant(page: Page, id: string): Promise<void> {
   const max = Number(await page.evaluate<string>(`document.querySelector('input[type=range][name=position]').max`));
   if (!(max > 100)) throw new Error(`${id}: the position slider spans ${max} m`);
 
-  // Two layer lists: all six, and all but the sky.
+  // Two layer lists: every layer that the track can use, and all but the sky.
   const pictures: string[][] = [];
-  for (const list of ["all six layers", "no sky layer"]) {
+  for (const list of ["all layers", "no sky layer"]) {
     if (list === "no sky layer") {
       await page.evaluate(`document.querySelector('input[type=checkbox][name=sky]').click()`);
       await until(page, "the scene without the sky", READY);
@@ -308,6 +310,124 @@ async function checkVariant(page: Page, id: string): Promise<void> {
   await until(page, "the sky layer back", `${READY} && !document.querySelector('[data-fault]')`);
 }
 
+// ── The lit variant: the light, in numbers ─────────────────────────────────────
+
+/// The mean of red + green + blue over the whole canvas, read in the animation frame that follows the page's own draw.
+/// The 41 × 23 grid of `SAMPLE` is too coarse for a halo that is a few pixels wide. With `shot`, the canvas itself
+/// comes back too, as a PNG data URL taken in the same frame.
+const meanOf = (shot: boolean) => `new Promise((resolve) => requestAnimationFrame(() => {
+  const canvas = document.querySelector('.pg-stage canvas');
+  const gl = canvas.getContext('webgl');
+  const px = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let sum = 0;
+  for (let at = 0; at < px.length; at += 4) sum += px[at] + px[at + 1] + px[at + 2];
+  resolve({ mean: sum / (canvas.width * canvas.height), png: ${shot} ? canvas.toDataURL('image/png') : '' });
+}))`;
+
+/// The `lighting()` checkbox is in a variant's layer list exactly when its manifest says `"lighting": true`. The
+/// manifest equals the scene (`tests/playground.test.mts`), so this reads the Playground's own rule.
+async function checkLightingBox(page: Page, id: string): Promise<void> {
+  const flag = variantFolders()
+    .filter((folder) => variantId(folder) === id)
+    .map((folder) => JSON.parse(readFileSync(join(folder, "variant.json"), "utf8")).lighting === true)[0];
+  const listed = await page.evaluate<boolean>(`Boolean(document.querySelector('.pg-layers input[name="lighting"]'))`);
+  if (listed !== flag) throw new Error(`${id}: the layer list ${listed ? "has" : "lacks"} lighting(), and its manifest says ${flag}`);
+}
+
+/// What the lit variant's light does to the canvas. Each input of the scene is set the way a reader sets it, and
+/// the mean brightness of the canvas is read. Day against night: the ambient colour. Lamps, halo and beam, each on
+/// its own over a dark scene: each one must add light. The clock is paused, so the beam stands still.
+async function checkLighting(page: Page, id: string): Promise<void> {
+  await page.evaluate(`(() => {
+    const select = document.querySelector('.playground select');
+    select.value = ${JSON.stringify(id)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(page, `${id} to load`, `${READY} && document.querySelector('.playground select').value === ${JSON.stringify(id)}`);
+  // The clock keeps its state across variants, so set it by its button's label: "Pause" while it runs, "Run" while it waits.
+  const clock = async (run: boolean): Promise<void> => {
+    const label = await page.evaluate<string>(`document.querySelector('.pg-controls button').textContent.trim()`);
+    if ((label === "Pause") !== run) await page.evaluate(`document.querySelector('.pg-controls button').click()`);
+  };
+  await clock(false);
+
+  const mean = async (label: string, inputs: Record<string, number>): Promise<number> => {
+    for (const [name, value] of Object.entries(inputs)) await page.evaluate(setRange(name, value));
+    await Bun.sleep(150);
+    const read = await page.evaluate<{ mean: number; png: string }>(meanOf(Boolean(process.env.SCREENSHOTS)));
+    if (process.env.SCREENSHOTS) {
+      await Bun.write(join(process.env.SCREENSHOTS, `${id}-light-${label}.png`), Buffer.from(read.png.split(",")[1]!, "base64"));
+    }
+    return read.mean;
+  };
+  const dark = { dusk: 1, lamps: 0, beam: 0, halo: 0 };
+  // The first lamp stands 20 m ahead of the camera at 10 m. The searchlight tower is 50 m ahead of 150 m.
+  await page.evaluate(setRange("position", 10));
+  const night = await mean("night", dark);
+  const day = await mean("day", { ...dark, dusk: 0 });
+  const lamps = await mean("lamps", { ...dark, lamps: 1 });
+  const halo = await mean("halo", { ...dark, halo: 1 });
+  // The beam turns with the clock, so one read can catch it aimed away from the camera. The tower is 25 m ahead of
+  // 125 m. Let the clock run for one turn (2 pi s), and read every 0.45 s: the beam must light the canvas at some
+  // moment, and the picture must change as it turns.
+  await page.evaluate(setRange("position", 125));
+  const nightFar = await mean("night-125", dark);
+  await page.evaluate(setRange("beam", 1));
+  await clock(true);
+  const turn: number[] = [];
+  for (let read = 0; read < 16; read++) {
+    await Bun.sleep(450);
+    turn.push((await page.evaluate<{ mean: number }>(meanOf(false))).mean);
+  }
+  await clock(false);
+  const beam = Math.max(...turn);
+  const dim = Math.min(...turn);
+  await mean("all-125", { dusk: 1, lamps: 1, beam: 1, halo: 1 });
+  console.log(
+    `lighting: mean red+green+blue: night ${night.toFixed(2)}, day ${day.toFixed(2)}, lamps ${lamps.toFixed(2)}, halo ${halo.toFixed(2)}; ` +
+      `at 125 m: night ${nightFar.toFixed(2)}, beam from ${dim.toFixed(2)} to ${beam.toFixed(2)}`,
+  );
+  if (!(day > 2 * night)) throw new Error(`${id}: dusk 0 (${day}) is not twice as bright as dusk 1 (${night})`);
+  if (!(lamps > night + 1)) throw new Error(`${id}: the lamps add no light: ${night} with them off, ${lamps} on`);
+  if (!(halo > night + 0.05)) throw new Error(`${id}: the halos add no light: ${night} with them off, ${halo} on`);
+  if (!(beam > nightFar + 1)) throw new Error(`${id}: the beam adds no light: ${nightFar} with it off, ${beam} at its best`);
+  if (!(beam - dim > 1)) throw new Error(`${id}: the beam does not move: ${dim} to ${beam} over one turn`);
+
+  // The library's own refusal: a lit track without lighting() is LAYER_UNLISTED, and the last scene keeps drawing.
+  await page.evaluate(`document.querySelector('input[type=checkbox][name=lighting]').click()`);
+  await until(page, "the library's error", `document.querySelector('[data-fault]')`);
+  const fault = await page.evaluate<string>(`document.querySelector('[data-fault]').dataset.fault`);
+  if (fault !== "LAYER_UNLISTED") throw new Error(`${id}: removing lighting() gave ${fault}, not LAYER_UNLISTED`);
+  const back = await page.evaluate<boolean>(`document.querySelector('input[type=checkbox][name=lighting]').checked`);
+  if (!back) throw new Error(`${id}: the lighting checkbox stayed off after the refusal`);
+  drawn(await page.evaluate<string[]>(SAMPLE), `${id}, after the refused list`);
+}
+
+/// The playground of the lighting page itself (`<Playground variant="night-ride" autoplay />`). The Playground
+/// checks above drive the variant through the picker of `/playground/`. A first mount takes its layers from another
+/// path, so this one reads the page as a reader gets it: `lighting()` is ticked and there is no refusal, the canvas
+/// draws, and the lamps add light.
+async function checkLightingPage(page: Page): Promise<void> {
+  const shown = await page.evaluate<string>(`document.querySelector('.playground select').value`);
+  if (shown !== "night-ride") throw new Error(`the lighting page shows ${shown}, not night-ride`);
+  const ticked = await page.evaluate<boolean>(`document.querySelector('input[type=checkbox][name=lighting]')?.checked === true`);
+  if (!ticked) throw new Error("the lighting page starts with lighting() not ticked");
+  if (await page.evaluate<boolean>(`Boolean(document.querySelector('[data-fault]'))`)) throw new Error("the lighting page starts with a refusal");
+  drawn(await page.evaluate<string[]>(SAMPLE), "the lighting page");
+  // A reader's first touch stops the autoplay. The first lamp stands 20 m ahead of the camera at 10 m.
+  const mean = async (inputs: Record<string, number>): Promise<number> => {
+    for (const [name, value] of Object.entries(inputs)) await page.evaluate(setRange(name, value));
+    await Bun.sleep(150);
+    return (await page.evaluate<{ mean: number }>(meanOf(false))).mean;
+  };
+  await page.evaluate(setRange("position", 10));
+  const dark = await mean({ dusk: 1, lamps: 0, beam: 0, halo: 0 });
+  const lit = await mean({ lamps: 1 });
+  if (!(lit > dark + 1)) throw new Error(`the lighting page: the lamps add no light: ${dark} with them off, ${lit} on`);
+  console.log(`lighting page: mean red+green+blue ${dark.toFixed(2)} with the lamps off, ${lit.toFixed(2)} on`);
+}
+
 // ── The Quick Start samples, run ───────────────────────────────────────────────
 
 /// What a drawn canvas must show. `black` is the share of pure-black pixels the sample may leave: the library
@@ -325,6 +445,9 @@ const RUNNABLE: Runnable[] = [
   // road() alone: the pixels beside the road stay black.
   { file: "quick-start/smallest-road/driving.ts", expect: { kind: "draw", maxBlack: 0.95, minColours: 2 } },
   { file: "quick-start/errors.ts", expect: { kind: "log", lines: 2 } },
+  // The lighting page's code: the seven layers with lighting() last, a lit night scene. Its picture holds the dark
+  // ground, the lit road and the sky, and a pixel that no layer drew would read as black.
+  { file: "lighting/night-ride/main.ts", expect: { kind: "draw", maxBlack: 0.5, minColours: 3 } },
 ];
 
 /// Make every WebGL context keep its drawing buffer. The browser clears that buffer after it shows a frame, and
@@ -830,14 +953,23 @@ try {
   if (ids.length < 2) throw new Error(`the playground needs at least two variants, and found ${ids}`);
   for (const id of ids) {
     await checkVariant(page, id);
+    await checkLightingBox(page, id);
     console.log(`playground: ${id} ok`);
   }
+  await checkLighting(page, "night-ride");
+  console.log("lighting: ok");
 
   // The Quick Start's own embedded example draws as well.
   await page.navigate(`http://127.0.0.1:${server.port}/quick-start/`);
   await until(page, "the Quick Start example", READY);
   await Bun.sleep(300);
   drawn(await page.evaluate<string[]>(SAMPLE), "the Quick Start example");
+
+  // The lighting page draws its own night-ride playground, lit from the first mount.
+  await page.navigate(`http://127.0.0.1:${server.port}/lighting/`);
+  await until(page, "the lighting page's scene", READY);
+  await checkLightingPage(page);
+  console.log("lighting page: ok");
 
   // The home page draws Launch Night, and the picture moves with the position. The clock is paused, so
   // the reads differ only by the position: the parcel hangs in the air at 90, is mid-bounce at 130, and

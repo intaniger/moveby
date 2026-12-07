@@ -61,10 +61,10 @@
   </p>
   <ul>
     <li>
-      <code>LAYER_UNLISTED</code>: the track holds lanes, fields, sprites or signs, and the list does not have their
+      <code>LAYER_UNLISTED</code>: the track holds lanes, fields, sprites, signs or light, and the list does not have their
       layer.
     </li>
-    <li><code>LAYER_MISSING</code>: the list has <code>field()</code>, <code>scenery()</code> or <code>text()</code>, and the track holds nothing for it.</li>
+    <li><code>LAYER_MISSING</code>: the list has <code>field()</code>, <code>scenery()</code>, <code>text()</code> or <code>lighting()</code>, and the track holds nothing for it.</li>
   </ul>
   <p>The message names the layer. <code>track.d.ts</code> does not hold the list of layers.</p>
   <Callout kind="pitfall" label="Pitfall">
