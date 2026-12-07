@@ -530,6 +530,64 @@
     no reference to the record. The record is the one object a frame makes.
   </p>
 
+  <h2 id="asset-image">
+    <a class="anchor" href="#asset-image">Changing an asset's image while the page runs</a>
+  </h2>
+  <p>
+    The build declares an asset and its objects. The load fixes the cell of the
+    asset in the sprite atlas. The page can still change the image in that cell
+    while it runs, for example a drawing that the visitor makes on a canvas.
+    Call <code>scene.setAssetImage(name, image)</code> with the name that
+    <code>asset()</code> gave and any image the browser can upload to a
+    texture: a canvas, an <code>ImageBitmap</code>, an <code>ImageData</code>
+    or an <code>img</code> element.
+  </p>
+  <p>
+    The image goes into the cell on the sprite atlas that the GPU already holds.
+    The next <code>scene.draw()</code> shows it on every object that binds the
+    asset. A second call for the same asset replaces the first image.
+  </p>
+  <ul>
+    <li>
+      The cell is transparent until the first call. A cell that
+      <code>atlas.json</code> does not describe holds nothing.
+    </li>
+    <li>
+      The image fills the whole cell block. Give the asset the shape of the
+      image (<code>width</code> and <code>height</code> in <code>asset()</code>).
+      An image of another shape stretches onto the card.
+    </li>
+    <li>
+      The library scales an image of another size to the pixel size of the block.
+      An <code>ImageData</code> is the exception: it must have the size of the
+      block.
+    </li>
+    <li>
+      The cell is sampled with <code>NEAREST</code>. A small cell looks blocky
+      when its card is large on the canvas.
+    </li>
+    <li>
+      A call before the sprite atlas is there is refused. When the atlas is a
+      URL, call <code>await scene.ready</code> first.
+    </li>
+  </ul>
+  <p>
+    A refused call throws <code>SCENE_ASSET_IMAGE</code> before it makes any GL
+    call. The cases are: a scene over an engine that the page moves itself, a
+    name that no asset has, a scene with no <code>scenery()</code> in its list,
+    an image of 0 × 0, an <code>ImageData</code> of the wrong size, and a sheet
+    whose pixel size differs from its grid.
+  </p>
+  <Callout kind="note" label="Not in the installed version yet">
+    <p>
+      <code>setAssetImage</code> is not in 0.21.4-ywc, the version that this site
+      installs. It ships with the next release. Its sample and its error code
+      are not on the API and error pages until then. Every sample on this site
+      is type-checked against the installed package, so no sample shows the call
+      yet.
+    </p>
+  </Callout>
+
   <h2 id="layers"><a class="anchor" href="#layers">Choosing layers</a></h2>
   <p>
     A <em class="term">layer</em> is one thing moveby draws. Each layer has two halves:
