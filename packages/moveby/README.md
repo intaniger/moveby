@@ -101,6 +101,62 @@ The image stands on the horizon and moves sideways with the heading of the road.
 - An image larger than the device's largest texture is a `SCENE_IMAGE_SIZE` error: `createScene` throws
   it for an image, and `scene.ready` rejects with it for a URL.
 
+## Light
+
+A scene without light draws every pixel at its full colour. Light comes from the scene file: an ambient
+colour, a sky colour, and `light()` objects.
+
+```
+// Dusk: the colour of everything falls as the ride goes on.
+out field ambient_r = interpolate position: 0 .. 200 -> 1 .. 0.10
+out field ambient_g = interpolate position: 0 .. 200 -> 1 .. 0.12
+out field ambient_b = interpolate position: 0 .. 200 -> 1 .. 0.25
+
+// A street lamp: it shines in all directions.
+object lamp = light() {
+    x = 4, y = 5, z = 50, radius = 12,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 2
+}
+
+// A lighthouse: yaw, pitch and cone make the light a beam.
+object tower = light() {
+    x = -30, y = 14, z = 160, radius = 80,
+    color_r = 1, color_g = 1, color_b = 0.9, glow = 12,
+    yaw = time, pitch = 0.1, cone = 0.2
+}
+```
+
+The page lists `lighting()`. A scene that writes any light value needs it (`LAYER_UNLISTED`), and a scene
+that writes none refuses it (`LAYER_MISSING`):
+
+```ts
+createScene(canvas, track, [backdrop(), road(), scenery({ atlas: "/sprites.png" }), lighting()]);
+```
+
+| Property | Meaning |
+|---|---|
+| `x, y, z` | the place, in world metres |
+| `radius` | how far the light reaches, in metres. `0` lights nothing |
+| `color_r, color_g, color_b` | the colour, each 0 to 1. A darker colour is a dimmer light |
+| `glow` | the radius of the visible halo, in metres. `0` shows no halo |
+| `yaw, pitch` | the aim of a beam, in radians. `yaw = 0` aims along +Z, and a positive `pitch` aims down |
+| `cone` | the angle from the aim to the edge of the beam, in radians, 0 to π |
+
+- A light declares all of `yaw`, `pitch` and `cone`, or none of them.
+- `ambient_r, ambient_g, ambient_b` colour the road, the ground, the images and the text. Each is 0 to 1,
+  and 1 when the scene leaves it out.
+- `sky_r, sky_g, sky_b` colour the sky: its colour, its image and the clouds. One that the scene leaves out
+  follows its `ambient_*`. Write 1, 1, 1 for a starry sky over a dark road.
+- The nearest 8 lights in view light the scene. `lighting({ maxLights: 12 })` changes the limit, and each
+  light costs GPU time at every pixel. A device with few shader uniforms holds fewer, at least 4. Every
+  halo draws, whatever the limit is.
+- The camera is wide, so a halo needs a large number: on a canvas 720 pixels high, a `glow` of 2 at 20
+  metres has a radius of about 10 pixels.
+- There are no shadows: a light shines through a hill and through a sign. A hill hides a halo. An image does
+  not, so a lamp behind a tree still shows its halo.
+- `backdrop({ ground })` is a plain colour. The ambient colour dims it, but a lamp shows there only with
+  `field()`.
+
 ## An image for an asset while the page runs
 
 The scene declares an asset and its objects at the build, and the load fixes the cell. The image the

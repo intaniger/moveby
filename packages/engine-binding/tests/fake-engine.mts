@@ -46,15 +46,22 @@ export const TEXT_RANGES = new Float32Array([0, 4, 1, 1, 1, 1, 4, 4, 1, 0, 0, 0.
 // (16383 quads × 80 B = 1,310,640) must not.
 export const BYTES_OVER_CAP_STRIDE5 = 16384 * 80
 export const BYTES_AT_CAP_STRIDE5 = 16383 * 80
+// Light seam (light-sources.md): the light scratch lives in the same WebAssembly memory, at its own
+// address. `fill_lights` writes one frame's colours there, as the real engine writes its own scratch.
+export const LIGHT_ADDRESS = 96
+/** One frame's light for a fake engine: ambient 0.2 · 0.3 · 0.4, and the sky at full colour. */
+export const LIGHT_FRAME = new Float32Array([0.2, 0.3, 0.4, 1, 1, 1, 1, 1])
 
 // A fake engine: render() drives the sim step itself, then uploads. The GL-spy pins only the UPLOAD +
 // draw contract. `maxFieldBytes` 0 ⇒ road-only baseline (no field program); > 0 ⇒ the field pass runs.
 // `maxSceneryBytes` 0 ⇒ no scenery program is compiled (the gate); > 0 ⇒ the scenery program is built
 // and the pass runs once an atlas is registered (engine-scenery-objects.v1 ST3 / Appendix A).
-export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0, lanes = false) {
+// `lighting` true ⇒ the scene's rows declared a light value: section tag 6, and the light scratch. `lights` is
+// how many `light()` objects the scene declares: the scratch holds three vec4 for each, all zeros here.
+export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTextBytes = 0, lanes = false, lighting = false, lights = 0) {
   // The camera scratch lives in a WebAssembly memory of its own, as the real one does in the engine's: the scene
   // reads it through two views (`CameraViews`), so the stand-in must be a real `WebAssembly.Memory`.
-  const memory = new WebAssembly.Memory({ initial: 1 })
+  const memory = new WebAssembly.Memory({ initial: 16 }) // room for the light scratch of 16 383 lights
   const CAMERA_ADDRESS = 64
   return {
     // The track's section tags, from the same sizes as the stores below, so the two cannot disagree.
@@ -65,6 +72,7 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
         ...(maxFieldBytes > 0 ? [3] : []),
         ...(maxSceneryBytes > 0 ? [4] : []),
         ...(maxTextBytes > 0 ? [5] : []),
+        ...(lighting ? [6] : []), // the scene's light value: no section of the file
       ]),
     set_aspect: () => {}, // render() reports the live canvas aspect; the GL-spy pins upload+draw, so a no-op stands in
     depth_bounds: () => new Float32Array([100, 1]),
@@ -98,6 +106,14 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
     max_text_draw_bytes: () => maxTextBytes,
     fill_text_and_view: () => TEXT_FRAME,
     text_draw_ranges: () => TEXT_RANGES,
+    // Light seam (light-sources.md): the scratch's address, and the frame's write into it. Only reached
+    // when the page lists lighting().
+    light_count: () => lights,
+    // One quad of 4 × 8 floats per light. The fake shows the first light's halo alone.
+    max_glow_draw_bytes: () => lights * 128,
+    fill_glow_and_view: () => new Float32Array(lights > 0 ? 32 : 0),
+    lights_ptr: () => LIGHT_ADDRESS,
+    fill_lights: () => new Float32Array(memory.buffer, LIGHT_ADDRESS, 8).set(LIGHT_FRAME),
     // asset-image.md: the block of asset 0 on the sheet the grid describes — 2 cells of 256 px from
     // cell 9, on a 2048² grid (the RFC's Context numbers). Asset 1 and past: nothing to name.
     asset_cell_rect: (asset: number) => (asset === 0 ? [256, 256, 512, 256, 2048, 2048] : []),

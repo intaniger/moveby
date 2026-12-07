@@ -104,6 +104,21 @@ impl Camera {
         world.sub(self.pos).dot(self.forward)
     }
 
+    /// A world point in camera space: metres right of the eye (`x`), up (`y`) and ahead (`z`). What
+    /// `project` divides by the depth; the light reads it undivided (layers/light.rs).
+    pub(crate) fn view_place(&self, world: Vec3) -> Vec3 {
+        self.view_direction(world.sub(self.pos))
+    }
+
+    /// A world direction in camera space: its parts along the camera's right, up and forward.
+    pub(crate) fn view_direction(&self, world: Vec3) -> Vec3 {
+        Vec3 {
+            x: world.dot(self.right()),
+            y: world.y,
+            z: world.dot(self.forward),
+        }
+    }
+
     /// Project a world-space point into NDC, returning (ndc_x, ndc_y, scale).
     ///
     /// Steps:

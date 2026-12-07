@@ -102,6 +102,11 @@ pub trait EngineTestExt {
     fn field_draw_ranges(&self) -> Vec<u32>;
     fn field_atlas_draw_ranges(&self) -> Vec<f32>;
     fn text_draw_ranges(&self) -> Vec<f32>;
+    /// The frame's light uniforms as `fill_lights` wrote them, copied out. The JS surface gives the
+    /// scratch's address (`lights_ptr`), which a native test cannot view the same way.
+    fn light_uniforms(&self) -> Vec<f32>;
+    /// The frame's glow quads, refilled as `fill_glow_and_view` refills them, and copied out.
+    fn glow_buffer(&mut self) -> Vec<f32>;
 }
 
 impl EngineTestExt for Engine {
@@ -291,6 +296,19 @@ impl EngineTestExt for Engine {
 
     fn text_draw_ranges(&self) -> Vec<f32> {
         self.text.as_ref().map_or_else(Vec::new, |text| text.ranges.clone())
+    }
+
+    fn light_uniforms(&self) -> Vec<f32> {
+        self.lighting
+            .as_ref()
+            .map_or_else(Vec::new, |light| light.uniforms.clone())
+    }
+
+    fn glow_buffer(&mut self) -> Vec<f32> {
+        self.refill_glow();
+        self.lighting
+            .as_ref()
+            .map_or_else(Vec::new, |light| light.glow_vbuf.clone())
     }
 
     /// Pure `cargo test` seam for the scenery emit — the deterministic billboard verts the GL pass

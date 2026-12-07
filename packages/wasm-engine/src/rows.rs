@@ -18,6 +18,9 @@ pub struct Rows {
     pub(crate) assets: Vec<SceneryAsset>,
     pub(crate) placed: Vec<PlacedObject>,
     pub(crate) labels: Vec<PlacedLabel>,
+    /// The scene's lights, in the order of the `light` calls: `true` for a beam, `false` for a lamp.
+    /// `None` while the scene writes no light value (light-sources.md).
+    pub(crate) lights: Option<Vec<bool>>,
 }
 
 #[cfg_attr(not(feature = "tooling"), wasm_bindgen)]
@@ -26,6 +29,19 @@ impl Rows {
     #[cfg_attr(not(feature = "tooling"), wasm_bindgen(constructor))]
     pub fn new() -> Rows {
         Rows::default()
+    }
+
+    /// The scene writes a light value: an ambient colour, a sky colour, or a light. The engine then
+    /// holds a light layer, and the page must list `lighting()`. A `light` call implies it.
+    pub fn lighting(&mut self) {
+        self.lights.get_or_insert_with(Vec::new);
+    }
+
+    /// One light of the scene. `beam` is `true` when the scene declares `yaw`, `pitch` and `cone` on
+    /// it: it shines inside a cone. `false` is a lamp: it shines in all directions. Its record (11 values
+    /// a frame) follows the order of the `light` calls.
+    pub fn light(&mut self, beam: bool) {
+        self.lights.get_or_insert_with(Vec::new).push(beam);
     }
 
     /// One asset: the atlas cell at its block's top-left, and the block's span in cells. Its index

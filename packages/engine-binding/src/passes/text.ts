@@ -27,6 +27,11 @@ import {
   disableAttributes,
   drawQuadRange,
   VERTS_PER_QUAD_INDEXED,
+  type LightUniforms,
+  type Lighting,
+  lightLocations,
+  litSources,
+  uploadLights,
 } from "../utils";
 
 // Text stride [ndc_x, ndc_y, scale, uScaled, vScaled] — matches base/consts.rs TEXT_FLOATS_PER_VERTEX.
@@ -76,8 +81,15 @@ export class TextPass {
   // u_color is set PER LABEL in draw() (each label has one colour but the buffer is one contiguous emit).
   private uColor: WebGLUniformLocation | null = null;
   private textTexture: WebGLTexture | null = null;
+  /// The light uniforms, for a program compiled lit; `null` for an unlit scene, which makes no light call.
+  private textLight: LightUniforms | null = null;
+  /// The aspect a lit program's VERTEX stage reads to send each corner's place to the fragment stage
+  /// (light-sources.md); `null` for an unlit scene.
+  private textAspect: WebGLUniformLocation | null = null;
 
-  constructor(gl: WebGLRenderingContext, engine: Engine) {
+  /// `lights` is how many lights the program loops over. `null` — left out — is an unlit scene: the
+  /// shader files compile as they are.
+  constructor(gl: WebGLRenderingContext, engine: Engine, lights: number | null = null) {
     this.gl = gl;
     this.engine = engine;
     const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists
@@ -85,11 +97,11 @@ export class TextPass {
     // Compiled ONLY when text is declared (max_text_draw_bytes > 0). With no text the program is never built
     // and the pass is never reached ⇒ road + field + scenery are byte-identical to today (contract 6.1).
     if (engine.max_text_draw_bytes() > 0) {
-      this.textProgram = createProgram(
-        gl,
-        TEXT_VERTEX_SHADER_SRC,
-        TEXT_FRAGMENT_SHADER_SRC,
-      );
+      this.textProgram = lights === null
+        ? createProgram(gl, TEXT_VERTEX_SHADER_SRC, TEXT_FRAGMENT_SHADER_SRC)
+        : createProgram(gl, ...litSources(TEXT_VERTEX_SHADER_SRC, TEXT_FRAGMENT_SHADER_SRC, lights));
+      this.textLight = lights === null ? null : lightLocations(gl, this.textProgram);
+      this.textAspect = lights === null ? null : gl.getUniformLocation(this.textProgram, "u_aspect");
       this.textLoc = {
         a_ndcX: gl.getAttribLocation(this.textProgram, "a_ndcX"),
         a_ndcY: gl.getAttribLocation(this.textProgram, "a_ndcY"),
@@ -110,6 +122,11 @@ export class TextPass {
         bounds[1]!,
       );
       gl.uniform1i(gl.getUniformLocation(this.textProgram, "u_atlas"), 0); // u_atlas samples texture unit 0
+      // The focal length is a Rust const, read once. Only a lit program declares it: its vertex stage sends
+      // each corner's place to the light.
+      if (lights !== null) {
+        gl.uniform1f(gl.getUniformLocation(this.textProgram, "u_cameraDepth"), engine.camera_depth());
+      }
       this.uColor = gl.getUniformLocation(this.textProgram, "u_color");
       // Size the text GL store ONCE to the worst case (road/field/scenery-store parity), null data; per-frame
       // bufferSubData fills a sized sub-range from the zero-copy view — no realloc, no overflow.
@@ -185,11 +202,16 @@ export class TextPass {
   // ONE drawElements per label (text_draw_ranges' [start, count, r, g, b] tuples): set u_color, draw. All
   // labels are road-anchored (depth-TESTED, occluded by hills/scenery per-pixel). depthMask is off for the
   // WHOLE pass (text never writes depth); BLEND is straight-alpha OVER.
-  draw(): void {
+  // `lights` is the frame's light, for a lit scene: the scene filled it for this frame.
+  draw(lights: Lighting | null = null): void {
     const gl = this.gl;
     if (!this.textProgram || !this.textLoc || !this.textTexture) return;
 
     gl.useProgram(this.textProgram);
+    if (this.textLight && lights) uploadLights(gl, this.textLight, lights);
+    // A lit program finds each corner's place from the corner Rust projected: ndc_x = scale · right /
+    // aspect. So the vertex stage reads the aspect back.
+    if (this.textAspect) gl.uniform1f(this.textAspect, this.engine.aspect());
     gl.bindBuffer(gl.ARRAY_BUFFER, this.textBuffer);
     // Zero-copy text upload (the scenery seam): fill_text_and_view() refills the reused text_vbuf and returns
     // a VIEW over WASM memory — consume it (bufferSubData) before any further WASM call. text_draw_ranges()

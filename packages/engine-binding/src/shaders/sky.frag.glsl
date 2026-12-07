@@ -12,6 +12,12 @@ varying vec2 v_uv; // ~[-1,1]², the static NDC quad's interpolated corner.
 uniform float u_aspect;    // canvasW / canvasH — corrects a lobe from an oval to a circle on screen.
 uniform float u_skyOffset; // camera-yaw parallax offset (Engine::sky_parallax(), sky-cloud.md Decision 5).
 
+#ifdef LIGHTS
+// The sky colour of the frame (`sky_r, sky_g, sky_b` of the scene). This sky pass takes that one uniform
+// and not light.glsl: no light reaches the sky, so it spends none of the light's uniform vectors.
+uniform vec4 u_sky;
+#endif
+
 // ── Tunable constants (2026-08-03 tuning pass) ────────────────────────────────────────────────────
 // A BIGGER CLOUD_OPACITY makes clouds more solid; a SMALLER one makes them wispier.
 const float CLOUD_OPACITY = 0.85;
@@ -59,4 +65,9 @@ void main() {
   a = max(a, lobe(p, vec2(-0.68, 0.92), 0.08));
 
   gl_FragColor = vec4(CLOUD_WHITE, a * CLOUD_OPACITY);
+#ifdef LIGHTS
+  // A lit scene: the clouds take the sky colour. They stay white on a starry night, and dim at a dusk
+  // whose sky follows its ambient colour.
+  gl_FragColor.rgb *= u_sky.rgb;
+#endif
 }

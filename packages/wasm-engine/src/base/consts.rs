@@ -173,6 +173,17 @@ pub fn depth_ndc(scale: f32, scale_far: f32) -> f32 {
     (-1.0 + 2.0 * (SCALE_NEAR - scale) / (SCALE_NEAR - scale_far)).clamp(-1.0, 1.0)
 }
 
+// ── Light ───────────────────────────────────────────────────────────────────────
+//
+// light-sources.md. The light maths runs in the fragment shader (`light.glsl`), which a device with no
+// `highp` there runs in `mediump`.
+
+/// The cap on the two light uniforms that come from a division: `1 / radius`, and a beam's `k` (the slope
+/// of its edge). `mediump` guarantees a range that ends at 2^14 (GLSL ES 1.00 §4.5.2), and a value past it
+/// would read as infinity. So a radius under 0.12 mm reaches 0.12 mm, and a beam whose `cone` is under
+/// 0.0156 rad (0.9°) gets dimmer as it narrows, to nothing at 0.
+pub const LIGHT_UNIFORM_MAX: f32 = 8192.0;
+
 
 // ── Vertex layout ─────────────────────────────────────────────────────────────
 //
@@ -227,12 +238,16 @@ pub const FIELD_FLOATS_PER_VERTEX: usize = 5;
 pub const SCENERY_FLOATS_PER_VERTEX: usize = 5;
 
 /// Text (glyph-billboard) vertex stride: [ndc_x, ndc_y, scale, uScaled, vScaled] (engine-text.v1 §4) —
-/// the one pass still projected in Rust (the scenery stride moved to world-space corners under
+/// projected in Rust, as the glow is (the scenery stride moved to world-space corners under
 /// project-in-shader; text's layout is unchanged). `scale` at index 2 is the depth source AND the
 /// fragment's ÷ divisor. The per-label `u_color` tint + the coverage-blend live in the text FRAGMENT
 /// shader, not the stride. Named
 /// distinctly (equal today) so a future change to one stride can't silently shift the others.
 pub const TEXT_FLOATS_PER_VERTEX: usize = 5;
+
+/// Glow vertex stride: [ndc_x, ndc_y, scale, corner_x, corner_y, r, g, b] (light-sources.md). Projected in
+/// Rust, as the text is. The corner is ±1 on each axis: the fragment shader draws the round shape from it.
+pub const GLOW_FLOATS_PER_VERTEX: usize = 8;
 
 /// One quad = 4 UNIQUE corners, drawn via `ELEMENT_ARRAY_BUFFER` + the static index pattern
 /// `[0,1,2,0,2,3]` (quad-index-buffer RFC). Used by all 4 passes (road/field/scenery/text) — the

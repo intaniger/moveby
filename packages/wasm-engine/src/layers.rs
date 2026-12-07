@@ -3,6 +3,7 @@
 //! another layer (page 6, seam 1).
 
 pub(crate) mod field;
+pub(crate) mod light;
 pub(crate) mod road;
 pub(crate) mod scenery;
 pub(crate) mod text;

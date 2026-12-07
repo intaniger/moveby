@@ -6,6 +6,9 @@ uniform vec4 u_cellRect;   // [u0, v0, u1, v1] — this ground cell's ½-texel-i
 varying float v_scale;     // CAMERA_DEPTH / cz — the ÷ divisor
 varying float v_uScaled;   // u·scale ∝ u/cz — affine in screen space
 varying float v_vScaled;   // v·scale ∝ v/cz — affine
+#ifdef LIGHTS
+varying vec3 v_viewScaled; // this pixel's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 void main() {
   // Recover the perspective-correct world-tile UV (the dash ÷scale trick — IDENTICAL to field.frag), then
@@ -16,4 +19,8 @@ void main() {
   vec2 worldUV = vec2(v_uScaled, v_vScaled) / v_scale;
   vec2 cellUV  = mix(u_cellRect.xy, u_cellRect.zw, fract(worldUV));
   gl_FragColor = vec4(texture2D(u_atlas, cellUV).rgb, 1.0); // opaque ground: alpha 1, no branch, no discard
+#ifdef LIGHTS
+  // A lit scene: the ground takes the light at this pixel (light.glsl, in front of this file).
+  gl_FragColor.rgb *= lightAt(v_viewScaled / v_scale);
+#endif
 }

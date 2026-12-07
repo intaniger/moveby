@@ -13,6 +13,9 @@ import backdropVert from '../src/shaders/backdrop.vert.glsl'
 import fieldAtlasFrag from '../src/shaders/field-atlas.frag.glsl'
 import fieldFrag from '../src/shaders/field.frag.glsl'
 import fieldVert from '../src/shaders/field.vert.glsl'
+import glowFrag from '../src/shaders/glow.frag.glsl'
+import glowVert from '../src/shaders/glow.vert.glsl'
+import lightGlsl from '../src/shaders/light.glsl'
 import roadFrag from '../src/shaders/road.frag.glsl'
 import roadVert from '../src/shaders/road.vert.glsl'
 import sceneryFrag from '../src/shaders/scenery.frag.glsl'
@@ -27,7 +30,19 @@ const SHADER_FILES = new Map<string, string>([
   [roadFrag, 'road.frag'], [roadVert, 'road.vert'], [sceneryFrag, 'scenery.frag'],
   [sceneryVert, 'scenery.vert'], [skyFrag, 'sky.frag'], [skyVert, 'sky.vert'],
   [textFrag, 'text.frag'], [textVert, 'text.vert'], [backdropFrag, 'backdrop.frag'], [backdropVert, 'backdrop.vert'],
+  [glowFrag, 'glow.frag'], [glowVert, 'glow.vert'],
 ])
+
+/// The file a shader source comes from. A LIT scene's source (light-sources.md) carries `#define LIGHTS N`
+/// in front, and a world pass's fragment carries light.glsl after it: that file's name gets `(lit)`.
+function shaderFile(source: string): string {
+  const file = SHADER_FILES.get(source)
+  if (file) return file
+  const stripped = source.replace(/^#define LIGHTS \d+\n/, '')
+  const base = SHADER_FILES.get(stripped.startsWith(lightGlsl) ? stripped.slice(lightGlsl.length) : stripped)
+  if (stripped === source || !base) throw new Error('a shader source this spy does not know')
+  return `${base}(lit)`
+}
 
 // The real WebGL 1 values, so every constant is distinct and bit masks still combine.
 const CONSTANTS = {
@@ -40,6 +55,7 @@ const CONSTANTS = {
   TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800,
   REPEAT: 0x2901, CLAMP_TO_EDGE: 0x812f, NEAREST: 0x2600, LINEAR_MIPMAP_LINEAR: 0x2703,
   ONE: 1, LINEAR: 0x2601, MAX_TEXTURE_SIZE: 0x0d33, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+  MAX_FRAGMENT_UNIFORM_VECTORS: 0x8b4d,
 } as const
 
 /// Calls with no effect on naming: recorded as they come.
@@ -73,7 +89,7 @@ function digest(text: string): string {
   return hash.toString(16).padStart(8, '0')
 }
 
-export function makeRecordingGl(canvas: unknown, { maxTextureSize = 4096 } = {}) {
+export function makeRecordingGl(canvas: unknown, { maxTextureSize = 4096, maxFragmentUniformVectors = 1024 } = {}) {
   const calls: Array<{ name: string; args: unknown[] }> = []
   const names = new Map<unknown, string>()
   const enabledArrays = new Set<number>()
@@ -122,9 +138,7 @@ export function makeRecordingGl(canvas: unknown, { maxTextureSize = 4096 } = {})
     },
     createShader: () => ({}),
     shaderSource: (shader: object, source: string) => {
-      const file = SHADER_FILES.get(source)
-      if (!file) throw new Error('a shader source this spy does not know')
-      shaderFiles.set(shader, file)
+      shaderFiles.set(shader, shaderFile(source))
     },
     getShaderParameter: () => true,
     getShaderInfoLog: () => '',
@@ -177,10 +191,13 @@ export function makeRecordingGl(canvas: unknown, { maxTextureSize = 4096 } = {})
     },
     getExtension: () => null,
     getParameter: (name: number) => {
-      if (name !== CONSTANTS.MAX_TEXTURE_SIZE) throw new Error(`a parameter this spy does not know: ${name}`)
-      return maxTextureSize
+      if (name === CONSTANTS.MAX_TEXTURE_SIZE) return maxTextureSize
+      // The weakest device answers 16 (OpenGL ES 2.0's floor); a desktop answers hundreds.
+      if (name === CONSTANTS.MAX_FRAGMENT_UNIFORM_VECTORS) return maxFragmentUniformVectors
+      throw new Error(`a parameter this spy does not know: ${name}`)
     },
   })
 
-  return { gl, calls, render, enabledArrays, draws }
+  const name = (value: unknown) => names.get(value) ?? ''
+  return { gl, calls, render, enabledArrays, draws, name }
 }

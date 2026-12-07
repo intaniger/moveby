@@ -123,12 +123,12 @@ macro_rules! zero_copy_pass {
 pub(crate) use zero_copy_pass;
 
 /// Push a quad's 4 UNIQUE corners once each, no duplication, in the winding BL,BR,TR,TL — the shared
-/// single source of the 2-triangle winding for road/field/scenery/text, drawn via `ELEMENT_ARRAY_BUFFER`
+/// single source of the 2-triangle winding for road/field/scenery/text/glow, drawn via `ELEMENT_ARRAY_BUFFER`
 /// and the static index pattern `[0,1,2,0,2,3]` (built once in TS, `buildQuadIndices`). Each caller
 /// builds its own 4 vertex records (distinct strides, §C.1) and hands them here; only the winding order
 /// centralizes. A macro (not a fn) so it inlines at every call site with no fn boundary. quad-index-buffer
 /// RFC: the strangler-migration replacement for the retired `push_quad!` (6-record, BL,BR,TR,BL,TR,TL —
-/// duplicated BL/TR for a non-indexed `drawArrays`), which every one of this macro's 4 call sites used
+/// duplicated BL/TR for a non-indexed `drawArrays`), which the 4 older call sites used
 /// until Phase 7 (text, the last) landed.
 macro_rules! push_quad4 {
     ($buf:expr, $bl:expr, $br:expr, $tr:expr, $tl:expr $(,)?) => {{
@@ -144,7 +144,8 @@ mod tests {
     //! `push_quad4!` sanity — the macro is a literal 4-slice concat, so this pins its winding ORDER
     //! (BL,BR,TR,TL, matching the retired `push_quad!`'s first-3-plus-TL kept records — the emitted
     //! index pattern `[0,1,2,0,2,3]` depends on this order never silently reordering) at any stride.
-    //! One stride-parameterized test covers all 4 passes' call sites (road 12, field/scenery/text 5).
+    //! One stride-parameterized test covers the road (12) and field/scenery/text (5); the glow's 8 is
+    //! pinned by `light_test.rs`.
 
     fn emits_corners_in_winding_order(bl: &[f32], br: &[f32], tr: &[f32], tl: &[f32]) {
         let mut buf = Vec::new();

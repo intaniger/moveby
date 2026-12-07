@@ -2,6 +2,7 @@
 
 import type { Engine } from "@repo/wasm-engine";
 import { MovebyError } from "./errors";
+import LIGHT_GLSL from "./shaders/light.glsl";
 
 // quad-index-buffer RFC: one quad = 4 UNIQUE corners (BL,BR,TR,TL), drawn via ELEMENT_ARRAY_BUFFER
 // + this static index pattern instead of the old 6-record-per-quad duplication. MUST match Rust
@@ -144,6 +145,135 @@ export class CameraViews {
       this.forward = new Float32Array(this.buffer, this.address + CAMERA_PART_BYTES, CAMERA_PART_FLOATS);
     }
     return this;
+  }
+}
+
+// ── Light ───────────────────────────────────────────────────────────────────────
+// light-sources.md. A scene that lists `lighting()` compiles its programs LIT: `#define LIGHTS N` in
+// front of both sources of each, and light.glsl in front of a world pass's fragment source. A world
+// pass draws a surface the lights fall on (the road, the ground, the cards, the labels). A scene
+// without `lighting()` compiles each file as it is, so it makes the GL calls it always made.
+
+/// The uniform vectors one light takes in a fragment program (`light.glsl`): its place, its colour and
+/// its aim.
+export const LIGHT_VECTORS = 3;
+/// The uniform vectors a lit program keeps outside the lights: `u_ambient`, and the three a pass may
+/// own (the text pass owns three: a sampler, `u_color` and `u_scaleFar`).
+const LIGHT_PASS_VECTORS = 4;
+
+/// How many lights the programs of a lit scene loop over: the scene's, the page's `maxLights`, and what
+/// the device holds. The device's count is its fragment uniform vectors, at least 16 everywhere
+/// (OpenGL ES 2.0), so the weakest device draws 4 lights. A weak device shows fewer far lights than a
+/// better one: a refusal would lose more, because a weak device is not the author's fault.
+export function lightCount(gl: WebGLRenderingContext, declared: number, maxLights: number): number {
+  const vectors = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
+  return Math.max(0, Math.min(declared, maxLights, Math.floor((vectors - LIGHT_PASS_VECTORS) / LIGHT_VECTORS)));
+}
+
+/// The two sources of a lit world program: `#define LIGHTS N` in front of both, and light.glsl in front
+/// of the fragment. `lights` is 0 for the ambient colour alone.
+export function litSources(vertex: string, fragment: string, lights: number): [string, string] {
+  const define = `#define LIGHTS ${lights}\n`;
+  return [define + vertex, `${define}${LIGHT_GLSL}${fragment}`];
+}
+
+/// The fragment source of a lit sky program: `#define LIGHTS N` in front of the file, and no light.glsl.
+/// No light reaches the sky, so its program declares no light array and spends none of their vectors.
+export function litSkySource(fragment: string, lights: number): string {
+  return `#define LIGHTS ${lights}\n${fragment}`;
+}
+
+/// Where a lit world program keeps its light uniforms. Built once, in the pass's constructor.
+export interface LightUniforms {
+  u_ambient: WebGLUniformLocation | null;
+  u_lightPlace: WebGLUniformLocation | null;
+  u_lightColor: WebGLUniformLocation | null;
+  u_lightAim: WebGLUniformLocation | null;
+}
+
+export function lightLocations(gl: WebGLRenderingContext, program: WebGLProgram): LightUniforms {
+  return {
+    u_ambient: gl.getUniformLocation(program, "u_ambient"),
+    u_lightPlace: gl.getUniformLocation(program, "u_lightPlace"),
+    u_lightColor: gl.getUniformLocation(program, "u_lightColor"),
+    u_lightAim: gl.getUniformLocation(program, "u_lightAim"),
+  };
+}
+
+/// Send the frame's light to a lit world program. The program must be the one in use. A program compiled
+/// for no light declares no light array: there is nothing to send it.
+export function uploadLights(gl: WebGLRenderingContext, uniforms: LightUniforms, lights: Lighting): void {
+  const views = lights.current();
+  gl.uniform4fv(uniforms.u_ambient, views.ambient);
+  if (views.count > 0) {
+    gl.uniform4fv(uniforms.u_lightPlace, views.place);
+    gl.uniform4fv(uniforms.u_lightColor, views.color);
+    gl.uniform4fv(uniforms.u_lightAim, views.aim);
+  }
+}
+
+/// The light of a lit scene: how many lights its programs loop over, and the frame's light as views
+/// over the engine's own scratch (`Engine::fill_lights`, the `CameraViews` form). The views are made
+/// once and read every frame; they are made again when the engine's memory grows.
+///
+///   scratch   [ambient r, g, b, 1][sky r, g, b, 1][place 4·L][colour 4·L][aim 4·L]    L = the scene's lights
+///   a view    of each list, its first `count` vec4: the nearest lights, as the engine sorted them
+export class Lighting {
+  /// How many lights the programs of this scene loop over (`#define LIGHTS N`).
+  readonly count: number;
+  /// The ambient colour of the frame: what a pixel keeps where no light reaches.
+  ambient: Float32Array;
+  /// The sky colour of the frame: the sky colour, the sky image and the clouds take it.
+  sky: Float32Array;
+  /// Each light's place in camera space (right, up, ahead, in metres) and `1 / radius`: `u_lightPlace`.
+  place: Float32Array;
+  /// Each light's colour, and the slope `k` of its edge: `u_lightColor`.
+  color: Float32Array;
+  /// Each light's aim in camera space, and the offset `m` of its edge: `u_lightAim`.
+  aim: Float32Array;
+  private readonly memory: WebAssembly.Memory;
+  /// The byte address of the scratch in `memory`: the engine's, and it does not move.
+  private readonly address: number;
+  /// How many lights the scene declares: each list of the scratch holds one vec4 for each.
+  private readonly declared: number;
+  /// The buffer that the views are over. Another buffer in `memory` means that memory grew.
+  private buffer: ArrayBufferLike;
+
+  constructor(engine: Engine, count: number) {
+    this.count = count;
+    this.memory = engine.wasm_memory();
+    this.address = engine.lights_ptr();
+    this.declared = engine.light_count();
+    this.buffer = this.memory.buffer;
+    this.ambient = this.vectors(0, 1);
+    this.sky = this.vectors(1, 1);
+    this.place = this.list(0);
+    this.color = this.list(1);
+    this.aim = this.list(2);
+  }
+
+  /// The views, over the memory as it is now. The scene calls `engine.fill_lights()` once a frame, before
+  /// the first reader; each reader then asks for the views here, as with `CameraViews`.
+  current(): Lighting {
+    if (this.memory.buffer !== this.buffer) {
+      this.buffer = this.memory.buffer;
+      this.ambient = this.vectors(0, 1);
+      this.sky = this.vectors(1, 1);
+      this.place = this.list(0);
+      this.color = this.list(1);
+      this.aim = this.list(2);
+    }
+    return this;
+  }
+
+  /// A view of `length` vec4 of the scratch, from the vec4 `first`.
+  private vectors(first: number, length: number): Float32Array {
+    return new Float32Array(this.buffer, this.address + first * 4 * Float32Array.BYTES_PER_ELEMENT, length * 4);
+  }
+
+  /// A view of the first `count` vec4 of a light list. The lists follow the two colours.
+  private list(index: number): Float32Array {
+    return this.vectors(2 + index * this.declared, this.count);
   }
 }
 

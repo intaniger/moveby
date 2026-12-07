@@ -26,6 +26,9 @@ uniform float u_scaleFar;   // = CAMERA_DEPTH / (NEAR_PLANE + VIEW_DISTANCE) →
 varying float v_scale;
 varying float v_uScaled;
 varying float v_vScaled;
+#ifdef LIGHTS
+varying vec3 v_viewScaled; // this vertex's place in camera space (right, up, cameraDepth), × scale
+#endif
 
 // IDENTICAL to road/field's depthNdc (pre-existing, from depth-test.md, unaffected by this cut-down) —
 // same uniforms ⇒ billboards share their depth space exactly, so a sprite depth-tests per-pixel against
@@ -68,4 +71,12 @@ void main() {
   v_scale   = scale;
   v_uScaled = a_u * scale;
   v_vScaled = a_v * scale;
+
+#ifdef LIGHTS
+  // The place the light is computed for (light.glsl): camera space × scale. `project()` found the
+  // same right and ray; they are spelled again here, so an unlit compile of this file stays as it is.
+  vec3 right = vec3(u_camForward.z, 0.0, -u_camForward.x);
+  vec3 ray = corner - u_camPos;
+  v_viewScaled = vec3(scale * dot(ray, right), scale * ray.y, u_cameraDepth);
+#endif
 }

@@ -26,6 +26,11 @@ import {
   uploadGridAtlas,
   VERTS_PER_QUAD_INDEXED,
   type CameraViews,
+  type LightUniforms,
+  type Lighting,
+  lightLocations,
+  litSources,
+  uploadLights,
 } from "../utils";
 import { MovebyError } from "../errors";
 
@@ -87,12 +92,16 @@ export class SceneryPass {
     u_aspect: WebGLUniformLocation | null;
   } | null = null;
   private sceneryTexture: WebGLTexture | null = null;
+  /// The light uniforms, for a program compiled lit; `null` for an unlit scene, which makes no light call.
+  private sceneryLight: LightUniforms | null = null;
   /// The sheet's pixel size, kept at its upload (asset-image.md): the write of a page image
   /// compares it with the pixel size the track's atlas grid describes, and refuses a sheet of
   /// another size than its grid.
   private sheetPixels: { width: number; height: number } | null = null;
 
-  constructor(gl: WebGLRenderingContext, engine: Engine) {
+  /// `lights` is how many lights the program loops over. `null` — left out — is an unlit scene: the
+  /// shader files compile as they are.
+  constructor(gl: WebGLRenderingContext, engine: Engine, lights: number | null = null) {
     this.gl = gl;
     this.engine = engine;
     const bounds = engine.depth_bounds(); // exactly [SCALE_NEAR, SCALE_FAR] from Rust; static, persists on the program
@@ -102,11 +111,10 @@ export class SceneryPass {
     // pass is never reached ⇒ the road + field are byte-identical to today (contract 6.1). When scenery IS
     // declared, the pass still waits for an atlas (setSceneryAtlas) before drawing — the async image lag.
     if (engine.max_scenery_draw_bytes() > 0) {
-      this.sceneryProgram = createProgram(
-        gl,
-        SCENERY_VERTEX_SHADER_SRC,
-        SCENERY_FRAGMENT_SHADER_SRC,
-      );
+      this.sceneryProgram = lights === null
+        ? createProgram(gl, SCENERY_VERTEX_SHADER_SRC, SCENERY_FRAGMENT_SHADER_SRC)
+        : createProgram(gl, ...litSources(SCENERY_VERTEX_SHADER_SRC, SCENERY_FRAGMENT_SHADER_SRC, lights));
+      this.sceneryLight = lights === null ? null : lightLocations(gl, this.sceneryProgram);
       this.sceneryLoc = {
         a_cornerX: gl.getAttribLocation(this.sceneryProgram, "a_cornerX"),
         a_cornerY: gl.getAttribLocation(this.sceneryProgram, "a_cornerY"),
@@ -239,12 +247,14 @@ export class SceneryPass {
   // The textured-billboard pass (roadside-objects ST3). Runs after the road, the field, and the sky — so
   // above-horizon sprite pixels draw onto the FRESH sky (the sky fill is colour-only; depth survives it,
   // so behind-crest sprites still depth-reject against the road/ground).
-  draw(camera: CameraViews): void {
+  // `lights` is the frame's light, for a lit scene: the scene filled it for this frame.
+  draw(camera: CameraViews, lights: Lighting | null = null): void {
     const gl = this.gl;
     if (!this.sceneryProgram || !this.sceneryLoc || !this.sceneryTexture)
       return;
 
     gl.useProgram(this.sceneryProgram);
+    if (this.sceneryLight && lights) uploadLights(gl, this.sceneryLight, lights);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sceneryBuffer);
     // Zero-copy scenery upload (the field seam): fill_scenery_and_view() refills the reused scenery_vbuf
     // and returns a VIEW over WASM memory — consume it (bufferSubData into the sized-once store) before
