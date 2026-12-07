@@ -4,9 +4,9 @@
 
 ## Status — latest (2026-12-07)
 
-**Build state:** Phase 1 and Phase 2 are in the working tree on branch `docs/site-lighting` (base `6cab09e`, the squash of PR #13). Nothing is committed. Nothing is pushed.
+**Build state:** Phases 1 and 2 are committed as `bba94cf` on branch `docs/site-lighting`, pushed, and open as PR #16. Rebased onto `10b7a05` (PR #14 merged) the same day: one conflict, the board's debt table; the quick-start page merged cleanly, and the asset-image Callout now names 0.21.5 as the installed version (the pin move made its "0.21.4-ywc" sentence stale; 0.21.5 ships no `setAssetImage` — probed on the npm tarball). Gates on the rebased tree: `build` 0, `check-types` 0, `bun test` 93 pass / 8 fail (the same 8).
 
-**The pin moved (2026-12-07).** The site installs `@i7r.tech/moveby` at one exact version (decisions 107, 112). The pinned `0.21.4-ywc` had no lighting: its compiler refused `ambient_r` with `SCENE_NAME`. The first release of lighting, `0.21.5`, failed to publish at first, because its tag did not match `packages/moveby/package.json`. Tiger reported it published, and `npm view` shows `0.21.5` as `latest`. `apps/site/package.json` and `apps/site/bun.lock` now name `0.21.5`. The gates ran again on the published package (see "Gates"). Nothing is committed: nobody has asked for a commit. The site-radians precedent applies: the pin, `bun.lock`, the samples, the page and the tests go in one commit.
+**The pin moved (2026-12-07).** The site installs `@i7r.tech/moveby` at one exact version (decisions 107, 112). The pinned `0.21.4-ywc` had no lighting: its compiler refused `ambient_r` with `SCENE_NAME`. The first release of lighting, `0.21.5`, failed to publish at first, because its tag did not match `packages/moveby/package.json`. Tiger reported it published, and `npm view` shows `0.21.5` as `latest`. `apps/site/package.json` and `apps/site/bun.lock` name `0.21.5`, in the PR's one commit. The gates ran again on the published package (see "Gates").
 
 **Gates.** Both phases passed their test gate alone (executive order, standing T5 deferral). D100 and D101 are booked on the board. The row stops at `implemented`.
 
