@@ -21,6 +21,8 @@ import {
   buildQuadIndices,
   createProgram,
   disableAttributes,
+  pixelSize,
+  scaleToSize,
   uploadGridAtlas,
   VERTS_PER_QUAD_INDEXED,
   type CameraViews,
@@ -30,6 +32,7 @@ import {
   litSources,
   uploadLights,
 } from "../utils";
+import { MovebyError } from "../errors";
 
 // Scenery stride [cornerX, cornerY, cornerZ, u, v] — matches base/consts.rs SCENERY_FLOATS_PER_VERTEX.
 // project-in-shader: WORLD-SPACE corner + RAW UV; the shader projects and applies its own scale.
@@ -91,6 +94,10 @@ export class SceneryPass {
   private sceneryTexture: WebGLTexture | null = null;
   /// The light uniforms, for a program compiled lit; `null` for an unlit scene, which makes no light call.
   private sceneryLight: LightUniforms | null = null;
+  /// The sheet's pixel size, kept at its upload (asset-image.md): the write of a page image
+  /// compares it with the pixel size the track's atlas grid describes, and refuses a sheet of
+  /// another size than its grid.
+  private sheetPixels: { width: number; height: number } | null = null;
 
   /// `lights` is how many lights the program loops over. `null` — left out — is an unlit scene: the
   /// shader files compile as they are.
@@ -179,11 +186,62 @@ export class SceneryPass {
   /// Register the JS-owned sprite atlas for the scenery pass (contract §7). Straight (non-premult)
   /// RGBA + CLAMP_TO_EDGE + NEAREST + NO mipmaps ⇒ NPOT-legal (no power-of-two requirement, unlike the
   /// field's REPEAT/mipmapped tile) and hazard-free (the §12/§13 black-fringe / mip-coverage traps are
-  /// LINEAR/mip artifacts). `createScene` calls it with `scenery({ atlas })`.
+  /// LINEAR/mip artifacts). `createScene` calls it with `scenery({ atlas })`. The sheet's pixel size is
+  /// kept here: `setCellImage` refuses a write into a sheet of another size than its grid describes.
   setSceneryAtlas(bitmap: TexImageSource): void {
     if (!this.sceneryProgram) return; // no scenery program ⇒ nothing will ever bind this atlas
     // Straight RGBA — alpha IS the blend source (the field uploads RGB, opaque). The H1 JS-only path.
+    this.sheetPixels = pixelSize(bitmap);
     this.sceneryTexture = uploadGridAtlas(this.gl, bitmap);
+  }
+
+  /// Write a page image into one asset's cell block, on the sheet the GPU already holds
+  /// (`Scene.setAssetImage`, asset-image.md). Every check runs before the first GL call
+  /// (PRINCIPLES §7): the sheet must be uploaded, the block's rectangle comes from the engine
+  /// (the engine owns the grid), the sheet must be the pixel size the grid describes, the image
+  /// must have pixels, and an `ImageData` must be the block's own size (`drawImage` takes none).
+  /// Then exactly three calls: unit 0 active, the sheet bound there, `texSubImage2D` into the
+  /// block. The format and type match the sheet's own upload (`RGBA`, `UNSIGNED_BYTE`,
+  /// `uploadGridAtlas`) — the type must match what defined the texture (WebGL 1.0, "Texture
+  /// Type in TexSubImage2D Calls"); no pixel-store parameter is set (its initial values hold).
+  /// The scene gives `code` and `message`: the pass cannot import `SCENE_ERRORS` without a
+  /// cycle, as the sky image cannot (`BackdropPass.setSkyImage`).
+  setCellImage(asset: number, image: TexImageSource, code: string, message: string): void {
+    const gl = this.gl;
+    if (!this.sceneryTexture || !this.sheetPixels) {
+      throw new MovebyError(code, `${message} (the sheet has not arrived yet)`);
+    }
+    const rect = this.engine.asset_cell_rect(asset);
+    if (rect.length === 0) {
+      throw new MovebyError(code, `${message} (asset ${asset}: the engine names no block)`);
+    }
+    // Six parts, named one by one: the guard above proved each is there (`noUncheckedIndexedAccess`).
+    const x = rect[0]!;
+    const y = rect[1]!;
+    const width = rect[2]!;
+    const height = rect[3]!;
+    const gridPxWidth = rect[4]!;
+    const gridPxHeight = rect[5]!;
+    if (this.sheetPixels.width !== gridPxWidth || this.sheetPixels.height !== gridPxHeight) {
+      throw new MovebyError(
+        code,
+        `${message} (the sheet is ${this.sheetPixels.width} × ${this.sheetPixels.height} texels, the grid describes ${gridPxWidth} × ${gridPxHeight})`,
+      );
+    }
+    const { width: imageWidth, height: imageHeight } = pixelSize(image);
+    if (imageWidth === 0 || imageHeight === 0) {
+      throw new MovebyError(code, `${message} (the image is ${imageWidth} × ${imageHeight})`);
+    }
+    if ("data" in image && (imageWidth !== width || imageHeight !== height)) {
+      throw new MovebyError(
+        code,
+        `${message} (ImageData ${imageWidth} × ${imageHeight}, the block is ${width} × ${height})`,
+      );
+    }
+    const source = scaleToSize(image, width, height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.sceneryTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
 
   // The textured-billboard pass (roadside-objects ST3). Runs after the road, the field, and the sky — so

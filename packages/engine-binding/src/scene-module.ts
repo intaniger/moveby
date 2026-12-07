@@ -552,7 +552,9 @@ export interface Asset {
 /**
  * One asset record for `loadTrack`. The library reads a record once, at load (decision 77): its cell
  * and its span go to the engine's asset table, its size to the value block. To swap a cell, declare
- * two assets and two objects, and hide one object with `scale = 0`.
+ * two assets and two objects, and hide one object with `scale = 0`. To change a cell's IMAGE while
+ * the page runs, `scene.setAssetImage(name, image)` writes it into the block; give the record the
+ * image's shape, so the write does not stretch it onto the card.
  */
 export function asset(
   name: string,
@@ -767,7 +769,18 @@ export class Track {
     this.scene.$reset();
   }
 
-  /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, `lamp.radius`, or
+  /**
+   * The index of `name` in the engine's asset table, or −1 when the scene binds no such name.
+   * The table is the load's own: the records the page gave, in the order the scene binds them
+   * (`GatherPlan.assets`), so an index here is an index for `Engine.asset_cell_rect` and for the
+   * pass's write. `@internal` — the scene's `setAssetImage` reads it; a page never calls it, and
+   * the package's build strips it from the declarations (`stripInternal`).
+   */
+  assetIndex(name: string): number {
+    return this.plan.assets.indexOf(name);
+  }
+
+    /// What a block slot gathers, for a fault's detail: `tree_1.scale`, `camera_x`, `lamp.radius`, or
   /// `tree.width`.
   private pathOf(slot: number): string {
     const leaf = this.plan.map[slot]!;

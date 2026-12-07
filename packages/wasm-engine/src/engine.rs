@@ -260,6 +260,31 @@ impl Engine {
             .map_or(-1, |index| index as i32))
     }
 
+    /// The cell block of the asset `asset` on the sheet the track's atlas grid describes:
+    /// `[x, y, width, height, px_width, px_height]` — the block's rectangle in texels, then the
+    /// pixel size of the grid. Empty when the track has no scenery layer, or `asset` is past
+    /// the asset table. The engine owns the grid, so the rectangle is the engine's answer, and
+    /// the grid's pixel size rides it so the library can compare it with its sheet's own before
+    /// it writes a page image into the block (`Scene.setAssetImage`, asset-image.md). A query a
+    /// page makes once, so a `Vec` is the `layers()` idiom; it is not on the frame path.
+    pub fn asset_cell_rect(&self, asset: u32) -> Vec<u32> {
+        let Some(scenery) = &self.scenery else {
+            return Vec::new();
+        };
+        let Some(record) = scenery.config.assets.get(asset as usize) else {
+            return Vec::new();
+        };
+        let [x, y, width, height] = record.cell_rect(&scenery.config.atlas);
+        vec![
+            x,
+            y,
+            width,
+            height,
+            scenery.config.atlas.px_width,
+            scenery.config.atlas.px_height,
+        ]
+    }
+
     /// The layers this track declares, as the track file's section tags, ascending: 1 ROUTE (always),
     /// 2 LANES, 3 FIELD, 4 SCENERY, 5 TEXT — and 6 LIGHTING, which is no section of the file: the
     /// scene's rows bring it. A track built from a JS object answers the same way. The binding

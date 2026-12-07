@@ -114,5 +114,8 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
     fill_glow_and_view: () => new Float32Array(lights > 0 ? 32 : 0),
     lights_ptr: () => LIGHT_ADDRESS,
     fill_lights: () => new Float32Array(memory.buffer, LIGHT_ADDRESS, 8).set(LIGHT_FRAME),
+    // asset-image.md: the block of asset 0 on the sheet the grid describes — 2 cells of 256 px from
+    // cell 9, on a 2048² grid (the RFC's Context numbers). Asset 1 and past: nothing to name.
+    asset_cell_rect: (asset: number) => (asset === 0 ? [256, 256, 512, 256, 2048, 2048] : []),
   }
 }

@@ -447,3 +447,40 @@ fn first_asset_outside_grid_survives_a_degenerate_atlas() {
         assert_eq!(config.first_asset_outside_grid(&assets(&[(0, [1, 1])])), None, "{atlas:?}");
     }
 }
+
+// ── The rectangle of a block, for the page's image write ───────────────────────────────────────────
+
+/// `cell_rect` is the block in texels of the sheet the grid describes: the top-left cell's corner,
+/// then the span. On the 2×2 grid of 64 px a cell is 32 texels, so cell 1 is the top-right block
+/// and a block of 2 × 2 from cell 0 is the whole sheet.
+#[test]
+fn cell_rect_is_the_block_in_texels_of_the_sheet() {
+    let at = |cell: u16, span: [u32; 2]| SceneryAsset { cell, cell_span: span }.cell_rect(&GRID);
+    assert_eq!(at(1, [1, 1]), [32, 0, 32, 32]);
+    assert_eq!(at(0, [2, 2]), [0, 0, 64, 64]);
+    assert_eq!(at(1, [1, 2]), [32, 0, 32, 64]);
+}
+
+/// The engine's query: six numbers — the block's rectangle, then the grid's pixel size — for an
+/// asset of the table, an empty list past it, and an empty list when the track has no scenery
+/// layer at all.
+#[test]
+fn asset_cell_rect_is_empty_past_the_table_and_without_a_scenery_layer() {
+    let engine = Engine::from_config(
+        decode_config(&scene_track()).expect("the scene track decodes"),
+        assets(&[(1, [1, 1])]),
+        None,
+    )
+    .expect("the engine builds from the rows");
+    assert_eq!(engine.asset_cell_rect(0), vec![32, 0, 32, 32, 64, 64]);
+    assert_eq!(engine.asset_cell_rect(1), Vec::<u32>::new());
+
+    let bare = Engine::from_config(
+        decode_config(&encode_config(&track(None, None)).expect("the bare track encodes"))
+            .expect("the bare track decodes"),
+        Rows::default(),
+        None,
+    )
+    .expect("the bare engine builds");
+    assert_eq!(bare.asset_cell_rect(0), Vec::<u32>::new());
+}

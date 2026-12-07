@@ -18,11 +18,11 @@
 
 | | base | now |
 |---|---:|---:|
-| ship core `.wasm` | 144 065 B | 150 580 B (+4.5 %) |
+| ship core `.wasm` | 144 065 B | 151 039 B with asset-image merged (+4.8 %) |
 | `index.js` | 95 628 B | 117 642 B |
 | `index.js`, gzip | 25 957 B | 31 415 B |
 
-The pack test allows 151 692 B for the `.wasm`. 1 112 B are left. With 8 lights the `paired` p99 is 1.193 ms, and the limit is 8.33 ms. The light loop costs 0.078 ms of GPU at p50. The table is in `.claude/research/light-cost-20261207.md`.
+The pack test allows 151 692 B for the `.wasm`. 653 B are left, with asset-image merged. With 8 lights the `paired` p99 is 1.193 ms, and the limit is 8.33 ms. The light loop costs 0.078 ms of GPU at p50. The table is in `.claude/research/light-cost-20261207.md`.
 
 **Where the build differs from the plan.**
 

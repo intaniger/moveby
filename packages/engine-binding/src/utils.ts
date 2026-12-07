@@ -51,6 +51,26 @@ export function pixelSize(bitmap: TexImageSource): { width: number; height: numb
   return { width: bitmap.width, height: bitmap.height };
 }
 
+/// An image at a block's own pixel size: the image itself when its size already is the block's,
+/// else a canvas of the block's size with the image drawn over the whole of it. `texSubImage2D`
+/// takes the source's own width and height (WebGL 1.0, "Texture Upload Width and Height"), so a
+/// larger image written as it is would run over the block and over the cells beside it, with no
+/// error. The caller refuses an `ImageData` of another size before this: `drawImage` takes none
+/// (HTML §4.12.5.1, `CanvasImageSource`), and one of the block's size is written as it is.
+/// `imageSmoothingQuality` "high" is a hint; the browser picks the algorithm.
+export function scaleToSize(image: TexImageSource, width: number, height: number): TexImageSource {
+  const { width: own, height: ownHeight } = pixelSize(image);
+  if (own === width && ownHeight === height) return image;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("the document gave no 2d context for the scale");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image as CanvasImageSource, 0, 0, width, height);
+  return canvas;
+}
+
 const isPowerOfTwo = (n: number) => n > 0 && (n & (n - 1)) === 0;
 
 /// Fail loud when an image cannot be mipmapped in WebGL 1: any size that is not a power of two (and

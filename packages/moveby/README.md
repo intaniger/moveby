@@ -157,6 +157,26 @@ createScene(canvas, track, [backdrop(), road(), scenery({ atlas: "/sprites.png" 
 - `backdrop({ ground })` is a plain colour. The ambient colour dims it, but a lamp shows there only with
   `field()`.
 
+## An image for an asset while the page runs
+
+The scene declares an asset and its objects at the build, and the load fixes the cell. The image the
+cell shows, the page gives while it runs:
+
+```ts
+const pad = document.querySelector<HTMLCanvasElement>("canvas.pad")!;
+pad.addEventListener("pointerup", () => scene.setAssetImage("drawing", pad));
+```
+
+The write goes into the asset's cell block, on the scenery sheet the GPU already holds. The next
+`draw` shows it on every object that binds the asset. A second write replaces the first.
+
+- The cell is transparent until the first write — a cell with no entry in `atlas.json` holds nothing.
+  The write is refused with `SCENE_ASSET_IMAGE` until the sheet is there, so await `scene.ready`
+  first when the sheet is a URL.
+- The image fills the block: give the record the image's shape (`width`, `height`), or the image
+  stretches onto the card. An image of another size is scaled to the block's own pixel size first.
+- The cell samples `NEAREST`, so a small cell draws blocky when its card is large on the canvas.
+
 ## Errors
 
 Every fault the library raises is a `MovebyError` with a stable `code` and a readable message.
