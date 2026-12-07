@@ -112,18 +112,41 @@ const scene = createScene(canvas, track, [
   scenery({ atlas: "./sprites.png" }),
   text({ atlas: "./glyphs.png" }),
 ]);
-scene.draw({ position: 30, time: 0.5 }); // before the sheets: the passes that wait draw nothing
-await scene.ready;
-scene.draw({ position: 30, time: 0.5 }); // after them: every layer draws
+await scene.ready; // a URL sheet: the write needs the sheet
 
+// The pad: a 2 × 2 canvas. Its top row is magenta, its bottom row is cyan.
+const pad = document.createElement("canvas");
+pad.width = 2;
+pad.height = 2;
+const pad2d = pad.getContext("2d");
+const padPixels = pad2d.createImageData(2, 2);
+padPixels.data.set([255, 0, 255, 255, 255, 0, 255, 255]); // the top row: magenta
+padPixels.data.set([0, 255, 255, 255, 0, 255, 255, 255], 8); // the bottom row: cyan
+pad2d.putImageData(padPixels, 0, 0);
+
+// The whole canvas, in GL rows (0 is the bottom row): the pad's colours, counted, and the lowest
+// magenta row and the highest cyan row among them.
 const gl = canvas.getContext("webgl");
-const pixel = (x, y) => {
-  const rgba = new Uint8Array(4);
-  gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-  return Array.from(rgba);
+const counts = () => {
+  const all = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, all);
+  let magenta = 0, cyan = 0, magentaLowestRow = canvas.height, cyanHighestRow = -1;
+  for (let i = 0; i < all.length; i += 4) {
+    const row = Math.floor(i / 4 / canvas.width);
+    const r = all[i], g = all[i + 1], b = all[i + 2];
+    if (r === 255 && g === 0 && b === 255) { magenta++; if (row < magentaLowestRow) magentaLowestRow = row; }
+    if (r === 0 && g === 255 && b === 255) { cyan++; if (row > cyanHighestRow) cyanHighestRow = row; }
+  }
+  return { magenta, cyan, magentaLowestRow, cyanHighestRow };
 };
-const samples = [pixel(400, 50), pixel(400, 300), pixel(400, 550)];
-await fetch("/result", { method: "POST", body: JSON.stringify({ run: "${run}", problems, samples }) });
+
+scene.draw({ position: 0, time: 0 }); // the tree stands 20 m ahead; the cell is still the sheet's green
+const before = counts();
+scene.setAssetImage("tree", pad);
+scene.draw({ position: 0, time: 0 }); // the same frame: the card now shows the pad
+const after = counts();
+
+await fetch("/result", { method: "POST", body: JSON.stringify({ run: "${run}", problems, before, after }) });
 `;
 }
 
@@ -133,27 +156,34 @@ const pageHtml = (module: string) => `<!doctype html>
 <script type="module" src="${module}"></script>
 `;
 
+/// One count of the pad's colours on the canvas, with the rows that order them.
+interface ColourCounts {
+  magenta: number;
+  cyan: number;
+  magentaLowestRow: number;
+  cyanHighestRow: number;
+}
+
 interface PageResult {
   run: string;
   problems: string[];
-  samples: number[][];
+  before: ColourCounts;
+  after: ColourCounts;
 }
 
-/// What the harness accepts: no console error, and the three pixel rows are drawn (none is the
-/// browser's blank black) and not all one colour (the scene composed, not a flat fill).
+/// What the harness accepts: no console error, none of the pad's colours before the write, at least
+/// 100 pixels of each after it, and the pad's top row (magenta) above its bottom row (cyan) on the
+/// canvas — in GL rows, where a higher number is higher on the screen.
 function accept(result: PageResult): string | undefined {
   if (result.problems.length > 0) return `the console holds: ${result.problems.join("; ")}`;
-  for (const [row, sample] of result.samples.entries()) {
-    if (sample.slice(0, 3).every((part) => part === 0)) {
-      return `the canvas row ${row} is the blank black: ${sample}`;
-    }
+  if (result.before.magenta !== 0 || result.before.cyan !== 0) {
+    return `the pad's colours show before the write: ${JSON.stringify(result.before)}`;
   }
-  const flat = result.samples.every((sample) => sample.join() === result.samples[0]!.join());
-  if (flat) return `the canvas is one colour everywhere: ${result.samples[0]}`;
-  // The third row is above the horizon and inside the sky image: its texel, not the colour under it.
-  const above = result.samples[2]!;
-  if (SKY_TEXEL.some((part, at) => Math.abs(part - above[at]!) > 2)) {
-    return `the canvas above the horizon is not the sky image's texel: ${above}`;
+  if (result.after.magenta < 100 || result.after.cyan < 100) {
+    return `the pad's colours are not on the card after the write: ${JSON.stringify(result.after)}`;
+  }
+  if (result.after.magentaLowestRow <= result.after.cyanHighestRow) {
+    return `the pad's top row is not the top of the card: ${JSON.stringify(result.after)}`;
   }
   return undefined;
 }
@@ -184,6 +214,11 @@ async function drawInChrome(folder: string, run: string): Promise<void> {
     await chromeOpen(`${origin}/`, () => posted !== undefined);
     const fault = posted ? accept(posted) : `${run}: the page posted no result within 90 s`;
     if (fault) throw new Error(fault);
+    const { before, after } = posted!;
+    console.log(
+      `${run}: pad before ${before.magenta}/${before.cyan}, after ${after.magenta}/${after.cyan}, ` +
+        `pad top row ${after.magentaLowestRow} above pad bottom row ${after.cyanHighestRow}`,
+    );
   } finally {
     server.stop(true);
   }
@@ -272,11 +307,17 @@ function movebyBuild(cwd: string, where: string): void {
 
 /// The guide fixtures, the two sheets and the sky image, copied into a project: the files `moveby build`
 /// reads (the scene, the road, `atlas.json`, the font it names) and the three images the page's layers fetch.
+/// The sprite sheet follows its description: `atlas.json` says a grid of 8 × 8 cells on a 16 px sheet, so
+/// the sheet is the 16 × 16 px its grid names — 2 px a cell (asset-image.md: the write refuses a sheet of
+/// another pixel size than its grid).
+const SHEET_COLS = 8;
+const SHEET_PX = 16;
+
 function copyFixtures(folder: string): void {
   for (const name of ["main.moveby", "road.json", "atlas.json", "minecraft_fnt.json", "glyphs.png"]) {
     cpSync(join(FIXTURES, name), join(folder, name));
   }
-  writeFileSync(join(folder, "sprites.png"), spritesSheet(8, 16));
+  writeFileSync(join(folder, "sprites.png"), spritesSheet(SHEET_COLS, SHEET_PX / SHEET_COLS));
   writeFileSync(join(folder, "sky.png"), png(1024, 256, () => SKY_TEXEL));
 }
 
