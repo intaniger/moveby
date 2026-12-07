@@ -583,8 +583,8 @@
   </p>
   <Callout kind="note" label="Not in the installed version yet">
     <p>
-      <code>setAssetImage</code> is not in 0.21.4-ywc, the version that this site
-      installs. It ships with the next release. Its sample and its error code
+      <code>setAssetImage</code> is not in 0.21.5, the version that this site
+      installs. It ships with a later release. Its sample and its error code
       are not on the API and error pages until then. Every sample on this site
       is type-checked against the installed package, so no sample shows the call
       yet.
