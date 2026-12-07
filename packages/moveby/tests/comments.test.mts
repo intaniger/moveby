@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { packed, packedText } from "./tarball.mts";
 
-const TEXT_SUFFIXES = [".js", ".cjs", ".mjs", ".d.ts", ".json", ".md"];
+const TEXT_SUFFIXES = [".js", ".cjs", ".mjs", ".d.ts", ".json", ".md", ".txt"];
 
 describe("shipped", () => {
   test("no .claude/ path and no person name in the packed files", () => {

@@ -5,5 +5,7 @@ dist-core/
 pkg/
 .DS_Store
 packages/moveby/bin/
+packages/moveby/docs/llms.txt
+packages/moveby/docs/llms-full.txt
 *.tgz
 .claude/worktrees/

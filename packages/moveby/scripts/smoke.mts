@@ -12,7 +12,7 @@
 //   bun run packages/moveby/scripts/smoke.mts
 //
 // The Vite install needs the npm registry. Chrome is the one this machine has.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -622,6 +622,24 @@ function movebyBuild(cwd: string, where: string): void {
   }
 }
 
+/// The agent files (llms-txt.md): both must sit in the installed tree, and each must name the
+/// installed version. The check reads the tarball's own bytes — `npm pack` staged `docs/`, so what the
+/// smoke installed is what a consumer gets.
+function llmsCheck(project: string): void {
+  const installed = join(project, "node_modules", "@i7r.tech", "moveby");
+  const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as {
+    version: string;
+  };
+  for (const name of ["docs/llms.txt", "docs/llms-full.txt"]) {
+    const text = readFileSync(join(installed, ...name.split("/")), "utf8");
+    const versionLine = `These pages document \`@i7r.tech/moveby\` ${manifest.version}.`;
+    if (!text.includes(versionLine)) {
+      throw new Error(`${name} does not name the installed version ${manifest.version}`);
+    }
+  }
+  console.log("llms: ok");
+}
+
 /// The guide fixtures, the two sheets and the sky image, copied into a project: the files `moveby build`
 /// reads (the scene, the road, `atlas.json`, the font it names) and the three images the page's layers fetch.
 function copyFixtures(folder: string): void {
@@ -641,6 +659,7 @@ async function viteProject(root: string, tarball: string): Promise<void> {
     JSON.stringify({ name: "smoke-vite", private: true, type: "module" }),
   );
   npmInstall(project, [`vite@${VITE_VERSION}`, tarball]);
+  llmsCheck(project);
   copyFixtures(join(project, "public"));
   writeFileSync(join(project, "index.html"), pageHtml("/src/main.ts"));
   writeFileSync(join(project, "src/main.ts"), pageModule("vite"));

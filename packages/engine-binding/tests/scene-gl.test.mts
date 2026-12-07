@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { Engine, encode_config_bytes } from '@repo/wasm-engine'
 import {
-  type Layer, MovebyError, backdrop, createScene, field, road, scenery, sky, text,
+  type Layer, MovebyError, backdrop, createScene, field, lighting, road, scenery, sky, text,
 } from '@repo/engine-binding/scene'
 import { FieldPass, RoadPass, SceneryPass, SkyPass, TextPass } from '../src/passes'
 import { FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES, makeFakeEngine } from './fake-engine.mts'
@@ -537,4 +537,26 @@ describe('the GL call log of 60 frames', () => {
     const changed = now.frames.map(sha).findIndex((digest, i) => digest !== golden.frames[i])
     expect(changed).toBe(-1) // the first frame whose calls differ
   })
+})
+
+// ENGINE_FOUNDATIONS §15: backface culling is deliberately absent — a card's back is a legal view, and
+// the text row's right vector assumes it (no facing flip). So no pass may turn CULL_FACE on (GL
+// constant 0x0BE2 = 2884) or name a cull face. The recording spy hears every call of the setup and of
+// one frame, for the unlit six-pass scene and for a lit one — the glow pass rides lighting().
+it('no_pass_enables_back_face_culling', () => {
+  const lit = (canvas: HTMLCanvasElement) => {
+    // lanes ⇒ the road section: every layer of the list is declared.
+    const engine = makeFakeEngine(FIELD_MAX_BYTES, SCENERY_MAX_BYTES, TEXT_MAX_BYTES, true, true, 2) as never
+    const scene = createScene(canvas, engine, [...everyLayer(), lighting()])
+    return () => scene.draw()
+  }
+  for (const calls of [record(composed(everyLayer())), record(lit)]) {
+    for (const half of [calls.setup, calls.frame]) {
+      expect(half.length).toBeGreaterThan(0) // the scan has a subject
+      for (const line of half) {
+        expect(line.startsWith('cullFace('), line).toBe(false)
+        expect(line, line).not.toBe('enable(2884)')
+      }
+    }
+  }
 })
