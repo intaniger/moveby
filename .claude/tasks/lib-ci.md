@@ -16,6 +16,13 @@ and `npm dist-tag ls` shows `ywc` → `0.21.4-ywc` and `latest` → `0.21.3-ywc`
 The registry holds six versions. npm publishes through **trusted publishing**, so no token existed
 at any point of the run. T8 is Tiger's to ask for.
 
+**The tag became the only version — owner-directed, 2026-12-07 (Decision 3).** Two releases stopped
+at the old guard: `0.21.4` (run `47694551761`) and `0.21.5` (run `47739259368`). Each tagged commit
+still held `0.21.4-ywc`. Tiger ordered: "make package.json always agree with tag of the release", and
+picked "Tag only" from a menu of three. The repository now holds the placeholder `0.0.0-dev`. The
+workflow writes the tag into `package.json`. The first release after this change is its first run on
+a real tag. D99 is booked.
+
 **Trusted publisher.** Tiger registered it on 2026-12-07 as "Pending validation", with a two-day
 window (to 2026-12-08 19:32 UTC). The first successful OIDC publish is the validation (npm docs,
 "Trusted publishing"); the publish landed on 2026-12-06 19:48 UTC by the runner's clock, inside the
@@ -110,7 +117,7 @@ executor.
 
 **The cost:** new infrastructure. A hosted macOS arm64 runner (the goldens demand it) at about ten
 Linux minutes per minute in this private repository. An npm token held as one repository secret. And
-one release ritual: bump the version, push, cut the release.
+one release ritual: push, then cut the release. The release's tag is the version.
 
 ## Context
 
@@ -159,7 +166,7 @@ Tiger                GitHub                      runner                       np
   │                    │                            │                           │
   │ releases/new       │                            │                           │
   │ (tag v0.21.4-ywc)  │ release published          │                           │
-  ├───────────────────►├── publish.yml ────────────►│ the tag guard             │
+  ├───────────────────►├── publish.yml ────────────►│ the tag → package.json    │
   │                    │ GITHUB_REF = the tag       │ the gates, again          │
   │                    │                            │ the ship build + the pack │
   │                    │                            │ the smoke (Chrome)        │
@@ -184,12 +191,16 @@ every push. The cost concentrates there.
 2. **The trigger is `release: types: [published]`.** It covers a release published straight, a draft
    published later, a stable release, and a prerelease. The GitHub docs recommend exactly this for
    "stable and pre-releases".
-3. **The tag and the package version must agree.** The tag names the version `0.21.4-ywc` in
-   `packages/moveby/package.json`. A leading `v` is optional: `v0.21.4-ywc` and `0.21.4-ywc` both
-   pass, because the guard strips one `v`. A mismatch refuses the run before any build. The workflow
-   never edits the version; stamping the version from the tag (`npm version`) was rejected — the
-   registry's version and the repository's would drift. **Cost:** one ritual — bump, commit, push,
-   tag. A forgotten bump is a red run, not a wrong publish.
+3. **The tag is the only version.** `packages/moveby/package.json` holds the placeholder `0.0.0-dev`
+   in the repository. On a release, the workflow writes the tag into that file before any build. A
+   leading `v` is optional: the step strips one `v`. A tag that is not a version (`0.21`, `0.21.05`)
+   refuses the run. The repository holds no real version, so it cannot drift from the registry. Three
+   other forms were rejected. A guard that compares a committed version with the tag: a forgotten
+   bump stopped two releases. A commit back to `main` after the publish: the job would need
+   `contents: write`, and the tagged commit would still hold the previous version. A local release
+   command: a release from the GitHub page could still disagree. **Cost:** the repository does not
+   show the current version; read the releases page or `npm view`. No second number checks the tag: a
+   valid but wrong tag publishes, and npm never takes the same version twice.
 4. **The publish job re-proves the gates on the tagged commit**, then builds, smokes, and publishes.
    A release may name a commit whose push-run was never watched. The publish is the act with the
    widest blast radius. The cheaper form — build and smoke only, gates trusted from the push run —
@@ -256,9 +267,9 @@ every push. The cost concentrates there.
 1. Write `.github/workflows/publish.yml`: `on: release: types: [published]` plus `workflow_dispatch`
    with a `dry_run` input (default `true`). `permissions: contents: read` (the job adds
    `id-token: write`, Decision 8). `concurrency: publish`, never cancelled.
-2. The guards, before any expensive step: read the tag from the release; strip one leading `v`; read
-   `packages/moveby/package.json`; refuse on mismatch, printing both values. A dispatch holds no tag:
-   the guard is skipped, and the run stops at the dry run.
+2. The version, before any expensive step: read the tag from the release; strip one leading `v`;
+   refuse a tag that is not a version; write it into `packages/moveby/package.json`. A dispatch holds
+   no tag: the step is skipped, the package keeps `0.0.0-dev`, and the run stops at the dry run.
 3. The gates (the Phase 1 list, in the same order; its one package build also serves the smoke and
    the publish below). Then a report step prints the ship core's `.wasm` size and the tarball's file
    count. Then `bun run packages/moveby/scripts/smoke.mts`. The smoke closes with
@@ -276,9 +287,8 @@ every push. The cost concentrates there.
 
 ### Phase 3 — the first real release
 
-1. Tiger bumps the version (a commit like `157ee20`), pushes, and publishes the release at
-   https://github.com/intaniger/moveby/releases/new with the tag on that commit (a leading `v` is
-   optional; the guard takes both). The tagged commit must already hold `publish.yml`: the run starts
+1. Tiger pushes, and publishes the release at https://github.com/intaniger/moveby/releases/new with
+   the version as its tag (a leading `v` is optional). The tagged commit must already hold `publish.yml`: the run starts
    at the tag's ref, so the file lands on `main` before the first tag is cut.
 2. The workflow runs the full path and publishes.
 3. **Test gate (objective):** `npm view @i7r.tech/moveby@<version>` answers, and `npm dist-tag ls`
@@ -298,7 +308,8 @@ every push. The cost concentrates there.
       commit.
 - [ ] The publish step derives the dist-tag from the version form: a prerelease suffix → `ywc`, a
       full version → `latest`. The step prints both before it publishes.
-- [ ] A tag that disagrees with `packages/moveby/package.json` refuses the run before any build.
+- [ ] The published `package.json` holds the release's tag, with one leading `v` removed. A tag that
+      is not a version refuses the run before any build.
 - [ ] A dispatch dry run proves the whole path and publishes nothing.
 - [ ] A re-run of a finished publish fails loudly (the version exists), and never overwrites.
 
