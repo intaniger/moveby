@@ -98,5 +98,8 @@ export function makeFakeEngine(maxFieldBytes: number, maxSceneryBytes = 0, maxTe
     max_text_draw_bytes: () => maxTextBytes,
     fill_text_and_view: () => TEXT_FRAME,
     text_draw_ranges: () => TEXT_RANGES,
+    // asset-image.md: the block of asset 0 on the sheet the grid describes — 2 cells of 256 px from
+    // cell 9, on a 2048² grid (the RFC's Context numbers). Asset 1 and past: nothing to name.
+    asset_cell_rect: (asset: number) => (asset === 0 ? [256, 256, 512, 256, 2048, 2048] : []),
   }
 }

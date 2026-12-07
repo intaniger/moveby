@@ -48,6 +48,7 @@ const PLAIN_CALLS = [
   'depthFunc', 'uniform1f', 'uniform1i', 'uniform3f', 'uniform3fv', 'uniform4f',
   'vertexAttribPointer', 'compileShader', 'linkProgram', 'deleteShader',
   'generateMipmap', 'texParameteri', 'activeTexture', 'bufferSubData', 'uniform4fv', 'pixelStorei',
+  'texSubImage2D',
 ] as const
 
 /// A stand-in image whose name labels the texture it is uploaded into. 256 × 256: a LOADED,
