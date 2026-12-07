@@ -31,7 +31,13 @@ export const NAV: NavSection[] = [
       { title: 'Showcase', href: '/showcase/' }
     ]
   },
-  { heading: 'Learn moveby', pages: [{ title: 'Scenes in moveby-lang', href: '/language/' }] },
+  {
+    heading: 'Learn moveby',
+    pages: [
+      { title: 'Scenes in moveby-lang', href: '/language/' },
+      { title: 'Lighting a scene', href: '/lighting/' }
+    ]
+  },
   {
     heading: 'Reference',
     pages: [

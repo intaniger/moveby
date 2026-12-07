@@ -1,1 +1,1 @@
-scene.moveby  SCENE_NAME  An out field of the scene is not camera_x or camera_y. (sun_height)
+scene.moveby  SCENE_NAME  An out field of the scene is not one the library reads: camera_x, camera_y, ambient_r, ambient_g, ambient_b, sky_r, sky_g or sky_b. (sun_height)

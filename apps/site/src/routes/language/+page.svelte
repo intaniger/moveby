@@ -105,12 +105,17 @@
     </li>
   </ul>
 
-  <h2 id="out-field"><a class="anchor" href="#out-field">The camera: out field</a></h2>
+  <h2 id="out-field"><a class="anchor" href="#out-field">The camera and the light: out field</a></h2>
   <p>
-    An <code>out field</code> is a number that the scene gives to the engine. A scene can have two.
+    An <code>out field</code> is a number that the scene gives to the engine. The camera has two.
     <code>camera_x</code> is the distance of the camera to the side of the route (positive is right).
     <code>camera_y</code> is its height above the road. The camera stands <code>position</code> metres along the route and
     faces along it.
+  </p>
+  <p>
+    Light has six: <code>ambient_r</code>, <code>ambient_g</code> and <code>ambient_b</code> for the colour that a pixel
+    keeps in the dark, and <code>sky_r</code>, <code>sky_g</code> and <code>sky_b</code> for the sky.
+    <a href="/lighting/">Lighting a scene</a> shows them.
   </p>
   <p>Each other <code>out field</code> is an error. For a helper value, use <code>let</code>.</p>
   <Output folder="failing/other-out-field" command="npx moveby build scene.moveby road.json" />

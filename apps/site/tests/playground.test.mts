@@ -2,7 +2,7 @@
 // for its scene, and its track is published for the page to fetch. The drawing itself is the Chrome
 // check, `bun run apps/site/scripts/check.mts`.
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { TRACKS, buildSample, findNode, publishVariant, variantFolders, variantId } from "../scripts/samples.mts";
 
@@ -41,6 +41,25 @@ describe("playground", () => {
         }
       }
     }
+  });
+
+  test("a variant lists lighting() exactly when its scene writes a light value", () => {
+    // A light value: a `light()` object, or an `ambient_*` or `sky_*` out field. The scene may keep its objects in
+    // files that it imports, so every `.moveby` file of the folder counts. The Playground lists `lighting()` for a
+    // flagged variant only: a lit track without it is LAYER_UNLISTED, and an unlit track with it is LAYER_MISSING.
+    const WRITES_LIGHT = /\blight\s*\(|\bout\s+field\s+(?:ambient|sky)_[rgb]\b/;
+    for (const folder of folders) {
+      const manifest = JSON.parse(readFileSync(join(folder, "variant.json"), "utf8"));
+      const writes = readdirSync(folder)
+        .filter((name) => name.endsWith(".moveby"))
+        .some((name) => WRITES_LIGHT.test(readFileSync(join(folder, name), "utf8")));
+      expect({ id: variantId(folder), lighting: manifest.lighting === true }).toEqual({
+        id: variantId(folder),
+        lighting: writes,
+      });
+    }
+    // The track of this plan is lit, so the rule has a variant that bites.
+    expect(folders.map(variantId)).toContain("night-ride");
   });
 
   test("the build publishes each variant's track and scene module", () => {

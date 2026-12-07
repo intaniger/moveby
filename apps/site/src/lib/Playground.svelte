@@ -5,7 +5,7 @@
   import { onMount, untrack } from "svelte";
   import { analytics } from "./analytics";
   import { faultEvent, playgroundLayersEvent, playgroundVariantEvent } from "./analytics-core";
-  import { LAYERS, VARIANTS, type LayerName, type Variant } from "./variants";
+  import { LAYERS, VARIANTS, layersOf, type LayerName, type Variant } from "./variants";
 
   // `autoplay` runs the position input along the track by itself, and loops at the end. The reader can still
   // drag the slider: the drawing follows the thumb while the pointer is down, then runs on from there.
@@ -20,8 +20,9 @@
     seconds: number;
   }
   //
-  // `layers` names the layers that a track starts with. The default is every layer. A compact playground has no
-  // layer list for the reader, so this prop is its only way to leave a layer out.
+  // `layers` names the layers that a track starts with. The default is every layer that the track can use: the
+  // six, and `lighting` for a lit track (`layersOf`). A compact playground has no layer list for the reader, so
+  // this prop is its only way to leave a layer out.
   let {
     variant: first = VARIANTS[0]!.id,
     compact = false,
@@ -46,6 +47,7 @@
   // The prop names the variant to start with. Later the reader's pick owns the value.
   let variantId = $state(untrack(() => first));
   const variant = $derived(VARIANTS.find((entry) => entry.id === variantId)!);
+  const listed = $derived(layersOf(variant));
   let enabled = $state<Record<LayerName, boolean>>({
     backdrop: true,
     road: true,
@@ -53,6 +55,7 @@
     sky: true,
     scenery: true,
     text: true,
+    lighting: false,
   });
   let values = $state<Record<string, number>>({});
   let playing = $state(true);
@@ -112,6 +115,7 @@
     sky: () => moveby.sky(),
     scenery: () => moveby.scenery({ atlas: "/sprites.png" }),
     text: () => moveby.text({ atlas: "/glyphs.png" }),
+    lighting: () => moveby.lighting(),
   });
 
   /// Free the GPU objects of a scene that the reader replaced. A scene has no dispose of its own, so the
@@ -179,9 +183,10 @@
       return;
     }
     // A new track starts with the `layers` prop (every layer by default), not with the reader's last list: a list
-    // that suited the last track can leave out content of this one.
+    // that suited the last track can leave out content of this one. A layer that the track cannot use is never in it.
+    const usable = layersOf(chosen);
     const initial = Object.fromEntries(
-      LAYERS.map((name) => [name, layers.includes(name)]),
+      LAYERS.map((name) => [name, layers.includes(name) && usable.includes(name)]),
     ) as Record<LayerName, boolean>;
     if (!(await buildScene(loaded, initial))) {
       status = scene ? "ready" : "failed";
@@ -405,7 +410,7 @@
   {#if !compact}
     <fieldset class="pg-layers">
       <legend>Layers</legend>
-      {#each LAYERS as name (name)}
+      {#each listed as name (name)}
         <label>
           <input
             type="checkbox"

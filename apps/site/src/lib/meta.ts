@@ -120,6 +120,18 @@ export const META: Record<string, PageMeta> = {
       alt: 'The language share card: "A scene is plain math.", beside a road with a ball in a bounce.'
     }
   },
+  '/lighting/': {
+    title: 'Lighting: lamps, beams and halos on a 3D road',
+    description:
+      'Add dusk, street lamps, a searchlight and halos to a scene, one step at a time, and watch each one change a live 3D road.',
+    card: {
+      file: 'lighting.jpg',
+      eyebrow: 'Lighting',
+      headline: 'Light a road, one lamp at a time.',
+      picture: play('night-ride', 125),
+      alt: 'The lighting share card: "Light a road, one lamp at a time.", beside a night road with a street lamp, its halo and a lit sign.'
+    }
+  },
   '/reference/cli/': {
     title: 'moveby build: from scene to track in one command',
     description:
@@ -183,7 +195,7 @@ export const META: Record<string, PageMeta> = {
   '/benchmark/': {
     title: 'Benchmark: what a frame of moveby costs',
     description:
-      'How much of each frame does moveby take? We timed every frame of the six playground scenes in Chrome, with the package as npm ships it.',
+      'How much of each frame does moveby take? We timed every frame of six playground scenes in Chrome, with the package as npm ships it.',
     card: {
       file: 'benchmark.jpg',
       eyebrow: 'Benchmark',

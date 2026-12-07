@@ -1,0 +1,101 @@
+// A night ride. The page gives six numbers every frame: how far along (position), the clock (time),
+// and four sliders that change the light: dusk, lamps, beam and halo.
+dynamic { position, time, dusk, lamps, beam, halo }
+using { moveby { asset { pole, tree } } }
+
+out field camera_y = 5
+
+// The ambient colour is what a pixel keeps where no light reaches it. At dusk = 0 it is 1, 1, 1 and the
+// day shows at its full colour. At dusk = 1 it is dark blue. The sky follows it, so the scene writes no sky_*.
+out field ambient_r = 1 - 0.9 dusk
+out field ambient_g = 1 - 0.88 dusk
+out field ambient_b = 1 - 0.7 dusk
+
+// A lamp shines in all directions. It lights what lies within `radius` metres, and less the farther it is.
+// `lamps` scales the radius: at 0 the lamp lights nothing. `glow` is the radius of the visible halo.
+object lamp_1 = light() {
+    x = 7, y = 10, z = 30, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_2 = light() {
+    x = -7, y = 10, z = 80, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_3 = light() {
+    x = 7, y = 10, z = 130, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_4 = light() {
+    x = -7, y = 10, z = 180, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_5 = light() {
+    x = 7, y = 10, z = 230, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_6 = light() {
+    x = -7, y = 10, z = 280, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_7 = light() {
+    x = 7, y = 10, z = 330, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+object lamp_8 = light() {
+    x = -7, y = 10, z = 380, radius = 36 lamps,
+    color_r = 1, color_g = 0.8, color_b = 0.5, glow = 10 halo
+}
+
+// A searchlight on a tower beside the road. Writing yaw, pitch and cone makes the light a beam.
+// yaw = 0 aims along +z, and it grows clockwise. A positive pitch aims down: 0.6 rad is about 34 degrees
+// below the horizon. cone is the angle from the aim to the edge of the beam. The beam turns once every
+// 2 pi seconds, because yaw is the clock.
+object search = light() {
+    x = -16, y = 14, z = 150, radius = 60 beam,
+    color_r = 0.7, color_g = 0.85, color_b = 1, glow = 0,
+    yaw = time, pitch = 0.6, cone = 0.35
+}
+
+// The poles and the trees are images. The light of a lamp reaches them as it reaches the road.
+object pole_1 = image(moveby.asset.pole) {
+    x = 7, y = 0, z = 30, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_2 = image(moveby.asset.pole) {
+    x = -7, y = 0, z = 80, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_3 = image(moveby.asset.pole) {
+    x = 7, y = 0, z = 130, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_4 = image(moveby.asset.pole) {
+    x = -7, y = 0, z = 180, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_5 = image(moveby.asset.pole) {
+    x = 7, y = 0, z = 230, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_6 = image(moveby.asset.pole) {
+    x = -7, y = 0, z = 280, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_7 = image(moveby.asset.pole) {
+    x = 7, y = 0, z = 330, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object pole_8 = image(moveby.asset.pole) {
+    x = -7, y = 0, z = 380, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object tree_1 = image(moveby.asset.tree) {
+    x = 15, y = 0, z = 38, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object tree_2 = image(moveby.asset.tree) {
+    x = -15, y = 0, z = 88, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object tree_3 = image(moveby.asset.tree) {
+    x = 15, y = 0, z = 138, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+object tree_4 = image(moveby.asset.tree) {
+    x = -15, y = 0, z = 188, yaw = 0, pitch = 0, roll = 0, scale = 1, origin_x = 0.5, origin_y = 0
+}
+
+// A sign is lit too. This one hangs over the road, next to the third lamp.
+object sign = text("NIGHT RIDE") {
+    x = 0, y = 14, z = 128, yaw = 0, alpha = 1, height = 4,
+    color_r = 1, color_g = 1, color_b = 1
+}

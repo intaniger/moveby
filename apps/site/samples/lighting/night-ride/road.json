@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "route": { "segments": [{ "length": 420 }] },
+  "lanes": [{ "from": 0, "count": 2, "color": "#e8e8e8" }],
+  "fields": {
+    "tiles": { "grass": 0 },
+    "along": [{ "from": 0, "left": "grass", "right": "grass" }]
+  }
+}
