@@ -313,3 +313,22 @@ fn the_rows_pass_the_construction_rules() {
         "TEXT_CODEPOINT"
     );
 }
+
+/// The rectangle query crosses the seam as numbers — the block's rectangle, then the grid's pixel
+/// size — and as an empty list where there is nothing to name: past the asset table, and without
+/// a scenery layer.
+#[wasm_bindgen_test]
+fn asset_cell_rect_crosses_the_seam_as_numbers_or_an_empty_list() {
+    let scene_bytes = scene_track(); // a 2×2 grid of 64 px
+    let mut rows = Rows::new();
+    rows.asset(1, 1, 1);
+    let engine = Engine::from_config_bytes_with_rows(&scene_bytes, rows, None)
+        .expect("the engine builds from the rows");
+    assert_eq!(engine.asset_cell_rect(0), vec![32, 0, 32, 32, 64, 64]);
+    assert_eq!(engine.asset_cell_rect(1), Vec::<u32>::new());
+
+    let bare_bytes = track(None, None);
+    let engine = Engine::from_config_bytes_with_rows(&bare_bytes, Rows::new(), None)
+        .expect("the bare engine builds");
+    assert_eq!(engine.asset_cell_rect(0), Vec::<u32>::new());
+}
